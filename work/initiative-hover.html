@@ -1,0 +1,58 @@
+<div id="fg-hover" class="viz-carousel viz-dotted-background" aria-label="Initiative hover details">
+  <section data-variant="Normal cooldown"></section>
+  <section data-variant="Time remaining" hidden></section>
+  <section data-variant="Normal and remaining" hidden></section>
+  <section data-variant="After AP savings" hidden></section>
+</div>
+<template id="fg-row">
+  <div class="fg-panel" aria-label="Initiative">
+    <div class="fg-line">
+      <button aria-label="Friendly infantry"><svg viewBox="0 0 48 32"><path d="M7 20h34v-4H39A15 15 0 0 0 9 16H7zM14 22q10 17 20 0Z"/></svg>Infantry</button>
+      <span>›</span>
+      <button aria-label="Enemy tank"><svg viewBox="0 0 48 32"><path d="M12 15l3-10h15l4 5h13v4H33v1ZM8 17h30a7 7 0 0 1 0 14H8a7 7 0 0 1 0-14Z"/><path class="holes" d="M9 24h28" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 8"/></svg>Tank</button>
+      <span>›</span>
+      <button aria-label="Friendly fighter"><svg viewBox="0 0 48 32"><path d="M2 14L8 3h5v9l8-1L16 0h7l11 11Q57 16 34 21L23 32h-7l5-11-8-1v9H8Z"/></svg>Fighter</button>
+    </div>
+    <div class="fg-tip"><strong></strong><div class="fg-bars"></div><div class="fg-speed"></div></div>
+  </div>
+</template>
+<style>
+#fg-hover .fg-panel{--paper:light-dark(#faf9f1,#202d33);--ink:light-dark(#203038,#f6f5e9);--team:light-dark(#17629e,#81c7ff);--enemy:light-dark(#b43d29,#ff9478);--track:light-dark(#e1e6e5,#41515a);color:var(--ink);font:14px system-ui;padding:28px 6px 0;height:310px}
+#fg-hover .fg-line,#fg-hover .fg-tip{background:var(--paper);box-shadow:0 3px 12px #0002;border-radius:13px;margin:auto}
+#fg-hover .fg-line{display:flex;align-items:center;justify-content:space-evenly;max-width:350px;padding:7px}
+#fg-hover button{background:transparent;color:var(--team);border:0;border-radius:9px;font:600 12px system-ui;padding:7px;width:26%}
+#fg-hover button:nth-of-type(2){color:var(--enemy)}
+#fg-hover button[aria-pressed=true]{background:color-mix(in srgb,currentColor 12%,var(--paper));box-shadow:inset 0 0 0 2px currentColor}
+#fg-hover svg{display:block;width:42px;margin:0 auto 4px;fill:currentColor}
+#fg-hover .holes{stroke:var(--paper)}
+#fg-hover .fg-tip{position:relative;margin-top:14px;max-width:250px;padding:13px 16px;font-variant-numeric:tabular-nums}
+#fg-hover .fg-tip:before{content:"";position:absolute;left:var(--anchor);top:-7px;width:15px;height:15px;transform:translateX(-50%) rotate(45deg);background:var(--paper)}
+#fg-hover .fg-label,#fg-hover .fg-speed{display:flex;justify-content:space-between;margin-top:8px;font-size:13px}
+#fg-hover .fg-track{display:flex;gap:3px;margin-top:5px}
+#fg-hover .fg-track i{height:7px;border-radius:2px;background:var(--track);flex:1}
+#fg-hover .fg-track i.on{background:var(--tone)}
+</style>
+<script>
+(()=>{
+ const root=document.getElementById('fg-hover')
+ const units=[['Infantry · Blue',100,12,2,12],['Tank · Red',100,12,4,9],['Fighter · Blue',150,8,6,6]]
+ const labels=['Normal cooldown','Remaining','After AP savings']
+ root.querySelectorAll('section').forEach((section,index)=>{
+   section.append(document.getElementById('fg-row').content.cloneNode(true))
+   const buttons=section.querySelectorAll('button'),tip=section.querySelector('.fg-tip')
+   function show(n){
+     const [name,speed,...ticks]=units[n]
+     buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===n)))
+     tip.style.setProperty('--anchor',[12,50,88][n]+'%')
+     tip.style.setProperty('--tone',n===1?'var(--enemy)':'var(--team)')
+     tip.querySelector('strong').textContent=name
+     tip.querySelector('.fg-bars').innerHTML=[[0],[1],[0,1],[2]][index].map(k=>
+       '<div class="fg-label">'+labels[k]+'<b>'+ticks[k]+' ticks</b></div><div class="fg-track" aria-hidden="true">'+
+       '<i class="on"></i>'.repeat(ticks[k])+'<i></i>'.repeat(12-ticks[k])+'</div>').join('')
+     tip.querySelector('.fg-speed').innerHTML='Speed <b>'+speed+'</b>'
+   }
+   buttons.forEach((b,n)=>['mouseenter','focus','click'].forEach(event=>b.addEventListener(event,()=>show(n))))
+   show(1)
+ })
+})()
+</script>

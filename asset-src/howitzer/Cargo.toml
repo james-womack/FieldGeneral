@@ -1,0 +1,13 @@
+[package]
+name = "howitzer-preview"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "wayland", "x11"] }
+
+[profile.dev]
+debug = 0
+
+[workspace]

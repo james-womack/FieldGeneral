@@ -1,0 +1,4 @@
+/target/
+/assets/models/abrams-bake.glb
+/art/*.blend[0-9]*
+/art/frames/

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field General | Timeline grouping</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111b21;color:#f1f3ea;font:16px/1.5 system-ui}
+main{max-width:1050px;margin:7vh auto;padding:20px}
+small{color:#a8c8b3;font-weight:700;letter-spacing:2px}
+h1{font-size:clamp(25px,4vw,36px);margin:6px 0 25px}
+article{background:radial-gradient(ellipse at top,#2b4144,transparent 80%),#19282e;border:1px solid #365056;border-radius:18px;padding:34px 10px 20px}
+#line,.group{display:flex;align-items:center;justify-content:center}
+#line{gap:12px;flex-wrap:wrap}
+.group{gap:4px;background:color-mix(in srgb,currentColor 10%,#152129);border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:16px;padding:7px}
+.F{color:#86caff}.E{color:#ff9982}
+button{font:inherit;color:inherit;background:transparent;border:0;border-radius:10px;padding:10px 12px;font-weight:700;cursor:pointer}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}button:hover,button:focus-visible{background:#ffffff17}
+button svg{display:block;width:52px;height:36px;margin:0 auto 5px;fill:currentColor}
+.arrow{color:#afc3c4;font-size:21px}
+#area{height:144px;position:relative;margin-top:14px}
+#tip{position:absolute;top:0;width:min(230px,100%);background:#0c161c;border-radius:11px;padding:13px 18px;box-shadow:0 5px 15px #0003;font-size:14px}
+#tip div{display:flex;justify-content:space-between;color:#d2dfe2;margin-top:7px}
+#tip b{color:white}
+#tip:before{content:"";position:absolute;left:var(--x);top:-6px;width:12px;height:12px;transform:rotate(45deg);background:#0c161c}
+footer{display:flex;justify-content:center;gap:24px;font-size:14px}
+aside{margin:24px auto;max-width:740px;color:#c5d5d7}
+label{display:flex;align-items:center;gap:10px;font-weight:600;color:white;cursor:pointer}
+input{width:19px;height:19px;accent-color:#ffa48d}
+@media(max-width:750px){main{margin:1vh auto;padding:10px}button{padding:7px 5px}button svg{width:34px}#line{gap:5px}.group{padding:4px}.arrow{display:none}}
+</style>
+<main>
+<small>FIELD GENERAL &nbsp; / &nbsp; INITIATIVE</small>
+<h1>Upcoming activations</h1>
+<article>
+<div id="line"></div>
+<div id="area"><div id="tip" hidden></div></div>
+<footer><span class="F">● Friendly</span><span class="E">● Enemy</span></footer>
+</article>
+<aside>
+<small>PREVIEW CONTROLS</small>
+<p>Hover over a unit or focus it with the keyboard to see its remaining ticks and speed. Select F1 or F2 to preview which unit acts first at tick 8.</p>
+<label><input id="reveal" type="checkbox">Spot the enemy at tick 9</label>
+<p id="note" aria-live="polite"></p>
+</aside>
+</main>
+<script>
+const line=document.querySelector('#line'),area=document.querySelector('#area'),tip=document.querySelector('#tip'),reveal=document.querySelector('#reveal')
+const icons={
+Tank:'M12 15l3-10h15l4 5h13v4H33v1ZM8 17h30a7 7 0 0 1 0 14H8a7 7 0 0 1 0-14Z M9 22v4h5v-4zm10 0v4h5v-4zm10 0v4h5v-4z',
+Infantry:'M7 20h34v-4H39A15 15 0 0 0 9 16H7zM14 22q10 17 20 0Z',
+Fighter:'M2 14L8 3h5v9l8-1L16 0h7l11 11Q57 16 34 21L23 32h-7l5-11-8-1v9H8Z'}
+const actors=[['E1','Fighter',6,150],['E2','Tank',7,100],['F1','Fighter',8,150],['F2','Tank',8,100],['E4','Infantry',9,90],['F3','Infantry',10,90],['E3','Tank',12,100]]
+let first='F1'
+function describe(){
+ document.querySelector('#note').textContent='Tick 8 — '+first+' acts first, then '+(first==='F1'?'F2':'F1')+'. '+(reveal.checked?'E4 appears at tick 9. ':'')+'F3 stays in its own group at tick 10.'
+}
+function render(){
+ line.replaceChildren();tip.hidden=true
+ let last,group
+ for(const [id,name,ticks,speed] of actors){
+ if(id==='E4'&&!reveal.checked)continue
+ const side=id[0]
+ if(side+ticks!==last){
+ if(last){const a=document.createElement('span');a.className='arrow';a.textContent='→';line.append(a)}
+ group=document.createElement('div');group.className='group '+side;line.append(group);last=side+ticks
+ }
+ const b=document.createElement('button')
+ b.innerHTML='<svg viewBox="0 0 48 32" aria-hidden="true"><path fill-rule="evenodd" d="'+icons[name]+'"/></svg>'+id
+ b.setAttribute('aria-label',id+' '+name)
+ group.append(b)
+ function show(){
+ tip.hidden=false;tip.className=side
+ tip.innerHTML='<strong>'+id+' · '+name+'</strong><div>Remaining <b>'+ticks+' ticks</b></div><div>Speed <b>'+speed+'</b></div>'
+ const x=b.getBoundingClientRect().left+b.offsetWidth/2-area.getBoundingClientRect().left
+ const left=Math.max(0,Math.min(x-tip.offsetWidth/2,area.clientWidth-tip.offsetWidth))
+ tip.style.left=left+'px';tip.style.setProperty('--x',x-left-6+'px')
+ }
+ b.onmouseenter=b.onfocus=b.onclick=show
+ if(ticks===8){
+ b.setAttribute('aria-pressed',String(first===id))
+ b.onclick=()=>{
+ first=id
+ line.querySelectorAll('[aria-pressed]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)))
+ describe();show()
+ }
+ }
+ b.onmouseleave=b.onblur=()=>tip.hidden=true
+ }
+ describe()
+}
+reveal.onchange=render
+render()
+</script>
+</html>

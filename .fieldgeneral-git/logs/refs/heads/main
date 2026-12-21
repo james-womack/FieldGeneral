@@ -1,0 +1,3 @@
+0000000000000000000000000000000000000000 0bc361984540d64bf93c79fc92b648caebff4516 James Womack <womackrjames@gmail.com> 1797404168 -0800	commit (initial): Plan Field General gameplay and staged Bevy implementation
+0bc361984540d64bf93c79fc92b648caebff4516 b6e97880ca1b2e1bc810c2111a65c360300166ce James Womack <womackrjames@gmail.com> 1797556633 -0800	commit: Add a tracked howitzer and document green camouflage for ground vehicles
+b6e97880ca1b2e1bc810c2111a65c360300166ce e00d35d139dfe0cbd9900b10dc451138ae22aa87 James Womack <womackrjames@gmail.com> 1797556674 -0800	commit: Add Abrams and Raptor models, Bevy previews and Blender tooling

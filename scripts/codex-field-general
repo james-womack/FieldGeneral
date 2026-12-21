@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script=$(realpath -- "${BASH_SOURCE[0]}")
+project=$(dirname -- "$(dirname -- "$script")")
+if [[ ${1:-} == --install ]]; then
+    mkdir -p "$HOME/.local/bin"
+    dest="$HOME/.local/bin/codex-field-general"
+    if [[ ! "$dest" -ef "$script" ]]; then
+        ln -sT -- "$script" "$dest"
+    fi
+    echo "Installed $dest"
+    exit 0
+fi
+
+/usr/bin/python3 -I "$project/scripts/ensure-blender.py"
+
+# Use the local stdio server configured by install-blender-mcp.sh.
+# Fail visibly if Codex cannot initialize this server.
+exec codex -C "$project" -c 'mcp_servers.blender.required=true' "$@"
