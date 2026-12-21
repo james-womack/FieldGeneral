@@ -1,0 +1,41 @@
+# Occupation, victory and multiplayer
+
+[Testing register](../GAMEPLAY_CALLBACKS.md) · [Index](../INDEX.md)
+
+## [Occupation and capture](../rules/buildings.md)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Suspension | Cross, stop briefly, stay through End or timeout, then leave, undo or destroy occupier. Compare ground unit vs parked aircraft and beached lander where permitted. Verify exact delay, private undo and separate exit blockage. Track denial without capture. |
+| Due release | Occupy before due action. Release at zero between faster and slower remaining actors. Repeat on final tick, undo, destruction and HQ elimination. Check ordering after results and no duplicate activation. |
+| Foot capture | Replace tank on HQ with foot unit. Compare response before vs after second activation, spare movement detour vs stationary capture. Track scouting and exposure. Remove foot units and production on disconnected fronts, check cross-gap attacks. |
+| Progress | Compare replacement, repair, survival at 1 HP, departure and return vs valid or sighting-locked undo. Attack, wait or time out on second turn. Check resets, ongoing occupation and stacked defense. |
+| Commitment | Switch with pending capture, try using future sight, undo vs End and timeout. Board or kill capturer before commitment. Compare hidden HQ and factory warnings across owner, third party and replay. No early transfer or targeting. |
+
+## [Victory](../rules/victory.md)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Recovery | Compare HQ capture against surviving army vs occupation. Lose last unit with funded cooldown, guaranteed income, irrelevant event or sole factory crossed, occupied or vacated. Compare undo, End and timeout. Test stranded tank and hidden submarine. Measure searching, stalling and denial. |
+| Elimination notice | Blindly sink last hidden craft empty vs loaded without recovery, then leave hidden survivor. Compare attacker, third party and local playback. Check identity-only announcement and unchanged markers and countdowns. |
+| Ties | Blast destroys both last units without recovery → draw. Separately compare lethal friendly splash on pending HQ capturer vs survival at 1 HP. Track sacrificial draws. **Synthetic only** simultaneous normal claims with one completed HQ capture give capturer priority. |
+| Third parties | Raid HQ while army faces rival. Bombard defenders without destroying HQ. Compare third-party factory denial with concurrent HQ loss releasing factory before production check vs surviving occupier. Check hidden release and stored delay. Reverse action order. |
+| Neutralization | Finish uninterrupted partial capture after owner eliminated vs timeout, departure or replacement. Compare already transferred building, former vs original HQ, no redistribution and no survivors vs uninvolved survivor. Measure spoils and incentives to hide or spend early. |
+| Teams | Eliminate one member with only allied funding vs guaranteed own production. Check bridge release and neutral factory race. Measure waiting and solo comeback. Test simultaneous last-member loss without decisive capture vs earlier capture by eliminated ally. |
+
+## [Draws](../rules/victory.md#draws) and [surrender](../rules/multiplayer.md)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Stalling | Compare permanent island separation and refusal to draw with hidden transport, cross-gap weapon or future recovery. Remove last route. Repeat patrol with hidden progress. Compare adjacent helpless forces cycling futile orders against one reachable win via cancellation, joint funding or a later deployment. Check B2 even without a tick limit. Check false draws and timing leaks. Test decisive last tick, next tick, jump past limit and viable late delivery protecting until limit. |
+| Order | Vote after elimination, then submit late approval with decisive capture pending vs undone. Combine surrender, unanimous draw and permanent separation on final tick. Check reasons, End vs timeout and delays with timer off. |
+| Votes | Concede while blocking third parties, reverse initiative. Remove dissenter, change vote, replace approver or eliminate after surrender. Check private feedback, no vote inheritance and no special AI draw consent. |
+| AI | Leave with partial AP and hidden unit. Compare divided vs unanimous human surrender votes. Let last humans leave without surrender. Track position continuity, fog, incentives and remaining AI-only match length. |
+| Batch | Reverse all concessions in duel, teams and free-for-all at End, timeout and limit. Capture Red HQ then all remaining sides surrender vs only one. Verify no earlier HQ priority in zero-survivor draw. |
+
+## [Results](../rules/results.md)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Privacy | Eliminate early then sink hidden loaded craft by enemy or friendly fire. Compare administrative removal and destruction just before elimination. Check losses, kill credit, full totals and viewpoint switching only after match. Monitor marker leaks and rematch knowledge. |
+| Outcomes | Compare low-kill HQ winner vs higher kills, early attacker vs hiding, eliminated teammate victory and AI takeover. Verify one marked row, no score or rankings. Earlier HQ loser loses while later simultaneous conceders draw. Compare same-check losses. |

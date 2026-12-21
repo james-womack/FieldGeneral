@@ -1,0 +1,20 @@
+# Field General planning
+
+## Resume
+
+**Paused after the [Round 6 audit](reviews/round-6-audit.md).** Rounds 1–6 complete through 6.61, including 6.26a. [R4–5 audit](reviews/completed-audits.md) and B1–B10 resolved. [B2 stalemate](rules/victory.md#draws) extends A2. [B9 mixed groups](rules/scheduling.md#groups) share opening payments. No open audit decisions.
+
+Next, only when requested, start [Round 7](rounds/07.md). No gameplay implementation authorized. [P1–P5](GAMEPLAY_CALLBACKS.md) await playtesting.
+
+Carry forward [6.26a supply growth](rules/supply.md#budget) and [6.42 first delay from deployment](rules/scheduling.md#delay). Starting funds and all income amounts await [R8](rounds/08.md).
+
+## Load only what you need
+
+- **Review** — Read the [short workflow](REVIEW_GUIDE.md) and the current round. Follow only relevant rule sections and their dependencies. Load tests for the specific tradeoff.
+- **Lookup** — Go directly to the [rules by topic](design-decisions.md). Shared rules link back to related rounds. Confirmed rules govern over README concepts.
+- **Planning** — [Round order and titles](PLANNING_ROADMAP.md) · [Playtesting register](GAMEPLAY_CALLBACKS.md).
+
+| Scheduled reviews complete | Future planning |
+| --- | --- |
+| [1 AP](rounds/01.md) · [2 Schedule](rounds/02.md) · [3 Fog](rounds/03.md) | [7 Buildings](rounds/07.md) · [8 Units](rounds/08.md) · [9 Multiplayer](rounds/09.md) |
+| [4 Movement and combat](rounds/04.md) · [5 Victory](rounds/05.md) · [6 Economy](rounds/06.md) | [10 Maps](rounds/10.md) · [11 AI](rounds/11.md) · [12 UX](rounds/12.md) · [13 Architecture](rounds/13.md) |

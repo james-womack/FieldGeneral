@@ -1,0 +1,43 @@
+# Landers and passengers
+
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Domains tests](../playtesting/domains.md)
+
+## Shoreline
+
+Only beaches permit landing. **Revision** offshore unloading onto beach is also allowed, superseding beach-first-only. Beaching uses the vacant single ground slot and prevents another ground stop there. No building suspension. Targetable as ground or surface vessel. A blast eligible for either or both hits once.
+
+Orthogonal steps within ordinary movement, no extra AP. Craft height difference ≤1 per step. Add 1 point uphill to the following costs.
+
+| Crossing | Base movement |
+| --- | ---: |
+| Water ↔ beach | 1 |
+| Beach ↔ beach | 2 |
+
+Every beach entered must have orthogonally adjacent water within one level. Ignore occupants for this terrain check. **Revision** permit lateral beach travel and immediate exit from any beach to any legal adjacent water, including a disconnected body, with or without shifting. Supersedes both earlier exit restrictions. Apply normal [surface passage](naval.md#navigation), stopping and contact.
+
+## Transfers
+
+- Board or unload between a lander in water and an orthogonally adjacent beach, or between a beached lander and orthogonally adjacent land. Apply passenger elevation step limits either way regardless of initiator (**provisional** for offshore). Unload only into a vacant legal ground slot respecting passenger terrain restrictions.
+- Either participant may initiate boarding on its own activation. Only the lander initiates unloading. Initiator pays 1 AP per passenger. Other participant needs no simultaneous activation and gains no extra turn. Remaining lander AP usable normally.
+- Each eligible passenger uses one slot regardless of type. **Provisional** two slots. Eligibility and lander AP await [Round 8](../rounds/08.md).
+- Success is irreversible for both. Lock [prerequisites](commitment.md#dependencies), including approach, frozen recovery inputs and canceled stances. Boarding cancels pending or armed passenger overwatch without refund or restoration. A pending stance may be undone before boarding.
+- Boarding adds no overwatch check. Approaches and lander movement still trigger normally. Check [sightings](movement.md#sightings) and eligible overwatch against a successfully unloaded passenger. Spent reactions stay spent. Remove casualties immediately.
+- Hidden occupants cannot affect preview or eligibility. Blocked unload costs 1 lander AP, locks attempt and prerequisites, keeps passenger aboard and countdown frozen. Apply normal five-second contact reveal and timer pause, then normal visibility and markers. No passenger entry or reaction.
+
+## Timing
+
+Freeze passenger countdown aboard. No activation, skip or extra savings. Apply recovery once including at timeout. No AP carries over.
+
+| Passenger when boarding | Delay stored |
+| --- | --- |
+| Not started, including later group on same tick | Remaining ticks, possibly zero |
+| Active, including unselected group member | End activation. Use own AP remaining after boarding for adjusted delay |
+| Already finished or skipped | Freeze resulting delay without recalculating. Skipped passenger cannot initiate |
+
+On unloading resume with minimum one tick. Neither initiator can board that passenger onto any craft until its next activation **starts**. Lift before [group skip checks](scheduling.md#groups). A legal passenger pickup counts as an action. A genuine skip satisfies the wait, allowing a later lander pickup.
+
+## Cargo
+
+No passenger vision. Reevaluate sight immediately using lander and independent observers. Passengers aboard cannot be directly targeted or damaged by direct fire or blasts. Destroy all aboard with the craft afloat or ashore and discard frozen turns. No effect on those already unloaded.
+
+Opponents cannot inspect contents, emptiness or delays. Show only independently visible transfer changes at event time including replay. Neither participant reveals a hidden counterpart. Preserve ordinary markers and casualty secrecy. Inference from visible transfers and [initiative](visibility.md#forecast) is allowed.
