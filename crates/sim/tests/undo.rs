@@ -279,3 +279,31 @@ fn a_destroyed_spotter_leaves_markers_behind() {
         assert_eq!((known[&tank].tile, known[&tank].visible), (at, false));
     }
 }
+
+#[test]
+fn a_unit_seen_leaving_leaves_no_marker_even_if_its_watcher_dies_first() {
+    // The Infantry walks out of sight, then the Tanks destroy the only unit that saw it go.
+    let mut start = setup(&[
+        "h..t......",
+        "..........",
+        "...I.t....",
+        "..........",
+        "..........",
+        "...i......",
+        "..........",
+        "I........H",
+    ]);
+    let kind = start.data.unit_id("infantry").unwrap();
+    start.data.units[kind.0].health = 60;
+    let (left, right, walker) = (unit(3, 0), unit(5, 2), unit(3, 5));
+    start.seed = seed_for(&start, &[left, right, walker]);
+    let mut game = Game::new(start);
+    game.try_move(walker, &[tile(4, 5), tile(5, 5)]).unwrap();
+    game.try_attack(left, unit(3, 2)).unwrap();
+    game.try_attack(right, unit(3, 2)).unwrap();
+    assert!(game.state.actor(unit(3, 2)).is_none());
+    // Until the move is committed they remember it where they last saw it.
+    assert_eq!(game.state.known(B)[&walker].tile, tile(3, 5));
+    game.end();
+    assert!(!game.state.known(B).contains_key(&walker));
+}

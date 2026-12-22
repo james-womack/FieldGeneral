@@ -97,7 +97,11 @@ fn act(
                 _ => true,
             });
             let mut steps = moves(&data, &view, own);
-            steps.retain(|(tile, _)| allowed(*tile));
+            // Contact can end a move on any tile of its route.
+            steps.retain(|(_, order)| match order {
+                GroupOrder::Move { route, .. } => route.iter().all(|&tile| allowed(tile)),
+                _ => false,
+            });
             if random.percent(30)
                 && let Some(shot) = random.pick(&shots)
             {

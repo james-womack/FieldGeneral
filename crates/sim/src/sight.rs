@@ -162,17 +162,14 @@ impl State {
         };
         match &action.effect {
             Effect::Moved(moved) => {
-                let steps = moved.steps.iter().map(|step| (step.tile, step.seen));
-                let stop = [(moved.stop, moved.stop_seen)];
-                for (tile, seen) in [(moved.from, moved.from_seen)]
-                    .into_iter()
-                    .chain(steps)
-                    .chain(stop)
-                {
-                    if seen.has(viewer) {
-                        let health = health.expect("nothing hits a unit in its own group");
-                        place(moved.actor, moved.player, moved.kind, tile, health);
-                    }
+                // Nobody else moves during a move, so whoever saw the unit leave a tile also saw
+                // that tile empty. It leaves no marker, even if the watcher is gone by now.
+                let mut steps = moved.steps.iter();
+                if moved.stop_seen.has(viewer) {
+                    let health = health.expect("nothing hits a unit in its own group");
+                    place(moved.actor, moved.player, moved.kind, moved.stop, health);
+                } else if moved.from_seen.has(viewer) || steps.any(|step| step.seen.has(viewer)) {
+                    known.remove(&moved.actor);
                 }
             }
             Effect::Attacked(shot) => {
