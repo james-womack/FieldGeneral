@@ -1,10 +1,10 @@
 # Ships, submarines and sonar
 
-[Index](../INDEX.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [Domains tests](../playtesting/domains.md)
+[Index](../INDEX.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [Domains tests](../playtesting/domains.md)
 
 ## Navigation
 
-Rivers and water under bridges follow ordinary navigation. One endpoint per water tile per layer. Pass through friendlies at normal cost within a layer. Enemies block passage there, including [hidden contact](movement.md#contact-and-fallback).
+Rivers and water under bridges follow ordinary navigation. One endpoint per water tile per layer. Pass through own and [teammates'](multiplayer.md#allied-access) vessels at normal cost within a layer. Enemies block passage there, including [hidden contact](movement.md#contact-and-fallback).
 
 | Layer | Access | Orthogonal step |
 | --- | --- | --- |
@@ -25,6 +25,8 @@ The Missile Submarine fires land-attack missiles in either state:
 **8.6** Both submarines have 3 AP, offset by slower submerged movement. Every launch still [ends the activation](activation.md#actions). Movement after a surfaced launch was declined. Apply [normal attack reveals](combat.md#targeting) including the overwatch exception.
 
 ## Detection
+
+With [fog off](multiplayer.md#match-settings) (**9.16**) submerged submarines are always spotted, except for overwatch.
 
 Detect submerged submarines with active sonar or directly overhead on the same tile without a deck between, including from a ship under a bridge. No passive sonar or adjacency detection.
 

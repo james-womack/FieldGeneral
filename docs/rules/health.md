@@ -16,11 +16,11 @@
 | Cost | Require ≥1 AP, spend all remaining provider AP. No recovery saving, recipient AP or resource cost |
 | Range | Same tile or orthogonally adjacent, elevation difference ≤1 |
 | Scaling | Each additional AP adds less than the first |
-| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. Allied permission awaits [R9](../rounds/09.md) |
+| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. **9.6** Includes [teammates'](multiplayer.md#allied-access) units |
 
-**7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at an owned Airfield](aircraft.md#landing), or aboard the [Carrier](aircraft.md#carrier) repairing them (**[F1](../reviews/round-8-audit.md#findings)**). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
+**7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at the repairing Airfield](aircraft.md#landing), or aboard the [Carrier](aircraft.md#carrier) repairing them (**[F1](../reviews/round-8-audit.md#findings)**). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
 
-**7.29–7.30** An Engineer may also repair a damaged, surviving [building](buildings.md#damage-and-removal) it owns under the same range, rate, all-AP cost and repeat rules. Cap at maximum building HP. Repair uses the Engineer's activation, so it cannot restart or advance suspended operations or break capture.
+**7.29–7.30** An Engineer may also repair a damaged, surviving [building](buildings.md#damage-and-removal) owned by its player or a [teammate](multiplayer.md#allied-access) (**9.6**) under the same range, rate, all-AP cost and repeat rules. Cap at maximum building HP. Repair uses the Engineer's activation, so it cannot restart or advance suspended operations or break capture.
 
 ## Deferred effects
 

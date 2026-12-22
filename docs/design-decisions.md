@@ -13,6 +13,6 @@ Rules are confirmed unless marked provisional, initial playtest, proposed, defer
 | Domains | [Aircraft](rules/aircraft.md) · [Naval and sonar](rules/naval.md) · [Transport](rules/transport.md) |
 | Economy | [Income and transfers](rules/economy.md) · [Supply](rules/supply.md) · [Orders](rules/production.md) · [Deployment](rules/deployment.md) |
 | Objectives | [Facilities](rules/buildings.md#facilities) · [Construction](rules/buildings.md#construction) · [Upgrades](rules/buildings.md#upgrades) · [Occupation and capture](rules/buildings.md#occupation) · [Victory, recovery and draws](rules/victory.md) |
-| Players | [Fog, timeline and handoffs](rules/visibility.md) · [Votes and takeover](rules/multiplayer.md) · [Results and replay](rules/results.md) |
+| Players | [Fog, timeline and handoffs](rules/visibility.md) · [Teams, votes and takeover](rules/multiplayer.md) · [Results and replay](rules/results.md) |
 
 Plan for deterministic simulation, AI and multiplayer with up to eight players from the first prototype. [Architecture planning](rounds/13.md) follows gameplay clarification.

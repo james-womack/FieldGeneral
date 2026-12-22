@@ -1,6 +1,6 @@
 # Buildings, occupation and capture
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R10](../rounds/10.md) · [Victory tests](../playtesting/victory.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Victory tests](../playtesting/victory.md)
 
 ## Facilities
 
@@ -75,7 +75,7 @@ Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute mo
 
 ## Occupation
 
-One ground unit can coexist with its own building. Any ground unit able to reach an unguarded enemy building may occupy it regardless of capture ability. A defending ground unit blocks entry. HQs are indestructible. Eligible units there can still take damage. See [shared targets](combat.md#targeting).
+One ground unit can coexist with its own or a [teammate's](multiplayer.md#allied-access) building (**9.4**). Any ground unit able to reach an unguarded enemy building may occupy it regardless of capture ability. A defending ground unit blocks entry. HQs are indestructible. Eligible units there can still take damage. See [shared targets](combat.md#targeting).
 
 At End or timeout after accepted actions finish, begin occupation only if an enemy ground unit remains. Crossing or a temporary stop neither suspends nor locks undo by itself. A parked aircraft or beached lander holds the ground slot but cannot suspend or capture. No new placement, landing or repair rights. A physical [exit blockage](deployment.md) is separate.
 
@@ -87,7 +87,7 @@ At End or timeout after accepted actions finish, begin occupation only if an ene
 
 Only foot units capture eligible buildings including HQs. The same unit must use two separate consecutive activations. Each action requires ≥1 AP and spends all remaining AP, no recovery saving. A legal capture counts for skip checks.
 
-Both actions stay private and pending until End or timeout. [Normal undo](commitment.md) removes the pending action and restores AP. At commitment apply progress, ownership, [order removal](production.md#interruption), [supply](supply.md) and resulting vision before checking victory. Warn the owner on committed start even under fog, identifying the building alone. No detection, targeting vision, identity, timeline or countdown disclosure.
+Both actions stay private from opponents and pending until End or timeout. [Normal undo](commitment.md) removes the pending action and restores AP. At commitment apply progress, ownership, [order removal](production.md#interruption), [supply](supply.md) and resulting vision before checking victory. Warn the owner on committed start even under fog, identifying the building alone. No detection, targeting vision, identity, timeline or countdown disclosure.
 
 - Nonlethal damage leaves progress intact. Destruction or departure including boarding immediately erases unfinished and pending progress. Returning or substituting a unit cannot restore it. Valid departure undo restores progress and suspension.
 - After committed start, finish on that unit's very next activation or erase progress, including after undo of the second action followed by timeout. Staying still maintains occupation.

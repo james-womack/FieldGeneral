@@ -11,7 +11,7 @@ Check once after each simultaneous [independent event batch](scheduling.md#tick-
 3. Negotiated draw among current survivors.
 4. Permanent stalemate in the resulting position.
 
-While play continues announce only the eliminated player's identity at the check, even under fog. No cause, attacker, place, hidden timestamp, asset or casualty details in notices, logs or playback. Apply event-time visibility independently. No marker, frozen countdown or access changes. Allow timing inference. At match end use [shared results](results.md).
+While play continues announce only the eliminated player's identity at the check, even under fog. No cause, attacker, place, hidden timestamp, asset or casualty details in notices, logs or playback. Apply event-time visibility independently. No marker, frozen countdown or access changes, except the [team view](multiplayer.md#spectators-and-eliminated-players) (**9.13**). Allow timing inference. At match end use [shared results](results.md).
 
 ## Elimination
 
@@ -23,7 +23,7 @@ Defeat by capture of a player's **original** HQ or by having zero living units a
 | Free-for-all (3+) | Eliminate individually. Last survivor wins. With none, sole decisive original HQ capturer at this check wins, otherwise draw |
 | Teams | Eliminate individually even if allies have units or production. Last team with survivors wins. With none, sole team with decisive original HQ capture at this check wins, otherwise draw |
 
-For free-for-all and teams remove original HQ losers and release their occupations **before** testing remaining players for production. On elimination immediately remove all surviving units including embarked units. Cancel their schedules and stances and end their occupations. Resume released countdowns. Preserve fog and markers. Neutralize and deactivate still-owned buildings until capture, preserving [uninterrupted progress](buildings.md#capture). Keep completed ownership transfers. Remove unspent balances and [discard remaining orders](production.md#interruption) without redistribution or inheritance. See [surrender exceptions](multiplayer.md#surrender).
+For free-for-all and teams remove original HQ losers and release their occupations **before** testing remaining players for production. On elimination immediately remove all surviving units including embarked units and [teammates' units aboard](multiplayer.md#allied-access) (**9.8**). Cancel their schedules and stances and end their occupations. Resume released countdowns. Preserve fog and markers. Neutralize and deactivate still-owned buildings until capture, preserving [uninterrupted progress](buildings.md#capture). Keep completed ownership transfers. Remove unspent balances and [discard remaining orders](production.md#interruption) without redistribution or inheritance. See [surrender exceptions](multiplayer.md#surrender).
 
 ## Recovery
 
@@ -37,7 +37,7 @@ Count a waiting order as a delivery path only if it can become active and deploy
 
 ## Draws
 
-Optional simulation tick limit, off by default and independent of real-time timers. Include all normal checks through the limit tick. If unresolved, draw before passing it even on a jump. Repetition grants no draw or entitlement. [Negotiated draws](multiplayer.md#votes) require unanimity.
+Optional simulation tick limit with [presets](multiplayer.md#match-settings) (**9.20**), off by default and independent of real-time timers. Include all normal checks through the limit tick. If unresolved, draw before passing it even on a jump. Repetition grants no draw or entitlement. [Negotiated draws](multiplayer.md#votes) require unanimity.
 
 Permanent stalemate applies with or without a limit. Preserve fog. Neither waiting, repetition nor elapsed time establishes it. Either test suffices after earlier checks.
 

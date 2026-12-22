@@ -10,7 +10,7 @@ These are proposed checks. No playtest findings yet. For each tradeoff, link the
 | [Movement](playtesting/movement.md) | Standing review of all current and future movement, routes, terrain, bridges |
 | [Combat](playtesting/combat.md) | Lines, cover, damage, blasts, repairs, status effects |
 | [Domains](playtesting/domains.md) | Aircraft, submarines, sonar review, landers, cargo and P1 pickup timing |
-| [Victory](playtesting/victory.md) | Occupation, capture, elimination, draws, votes, AI takeover, results and [P7 defense](playtesting/victory.md#building-defense) |
+| [Victory](playtesting/victory.md) | Occupation, capture, elimination, draws, votes, AI takeover, [allied access](playtesting/victory.md#allied-access), results and [P7 defense](playtesting/victory.md#building-defense) |
 | [Economy](playtesting/economy.md) | Income, claims, balances, supply, orders, recovery, deployment, accounting, [P3–P5](reviews/round-6-audit.md) and [P6 and P8 construction](playtesting/economy.md#construction), [P9 Refinery payback](playtesting/economy.md#calculated-814-pace) |
 
 Keep balance risks separate from [consistency review](reviews/round-8-audit.md).

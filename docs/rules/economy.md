@@ -49,4 +49,4 @@ Survivors see surviving teammates' available balances during own input. Only par
 | Oil Well payment | 50 per holder activation |
 | [Building price step](buildings.md#prices) | 200 |
 
-- **Deferred** [Round 9](../rounds/09.md) reviews allowed starting values and controls.
+- **9.19** Hosts choose the starting amount from [presets or a custom value](multiplayer.md#match-settings).

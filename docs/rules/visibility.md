@@ -4,6 +4,8 @@
 
 ## Observation
 
+**9.2** In team play, sight means sight [shared by the team](multiplayer.md#teams) throughout this topic. **9.15** A [match setting](multiplayer.md#match-settings) can turn fog off before the start.
+
 On losing sight, immediately remove the enemy's forecast entry and tooltip. Leave a static marker at its last observed tile. Hidden movement, activation or destruction never updates it or reveals a schedule. Clear only on seeing that enemy again or confirming its absence there. Seeing terrain alone cannot clear a potentially concealed occupant.
 
 **[D1](../reviews/round-7-audit.md#decision)** Each player keeps the last seen terrain and building state of every tile, including existence, owner and damage, until seeing it again. Unseen [clearing, construction](buildings.md#construction), capture, damage, destruction and neutralization change nothing on that map and give no cue. Owners always know their own buildings. Previews use the remembered map. Movement, sight and combat resolve on the actual board, so real costs can differ. [Capture warnings](buildings.md#capture) and elimination notices stand. Knowledge at match start awaits [Round 10](../rounds/10.md).
@@ -14,10 +16,12 @@ Show only order and [groups](scheduling.md#groups) on the timeline. Each visible
 
 Freeze countdowns per observer through hidden activations, even on reopening a tooltip. Refresh together when the next activation visible to that observer begins. Use accurate order and ticks at normal refreshes even when unseen actions changed visible recovery. Allow inference. Hidden actions never cause early refreshes or disclose actors, timestamps, AP breakdowns, reasons or replay cues.
 
-Online, show steady neutral **Waiting** between all turns. No hidden player identity, turn timers or restarts between consecutive hidden activations. Elapsed time may suggest activity.
+Online, show steady neutral **Waiting** between all turns, except during a [teammate's live turn](multiplayer.md#teammate-information) (**9.9**). No hidden player identity, turn timers or restarts between consecutive hidden activations. Elapsed time may suggest activity.
 
 ## Playback
 
-Keep reversible movement private. On commitment mid-group, End or timeout, show each opponent only portions visible to them when they occurred. Include earlier dependent moves before their effects. Undone moves leave no trace in views or logs. Filter [Engineer work](buildings.md#construction) and [Radar contacts](lines.md#radar) by detection at the time.
+Keep reversible movement private from opponents. [Teammates](multiplayer.md#teammate-information) see it live. On commitment mid-group, End or timeout, show each opponent only portions visible to them when they occurred. Include earlier dependent moves before their effects. Undone moves leave no trace in views or logs. Filter [Engineer work](buildings.md#construction) and [Radar contacts](lines.md#radar) by detection at the time.
 
 For local human handoffs, hide board and all private UI before naming the next player, even if their acting unit was hidden. Wait for **Ready** before revealing their view. Replay committed events since their previous control, filtered by visibility at event time. Omit hidden intervals and undone actions. Allow skipping, bypass empty replays and start the timer only afterward. [Post-match access](results.md) is separate.
+
+**9.36** Between consecutive [teammates](multiplayer.md#teams) on one device, keep the board visible. Hide private orders and purchases, name the next player and wait for **Ready** before starting the timer. Replay only visible enemy events the team has not yet been shown. If an enemy human had control in between, use the full handoff above.

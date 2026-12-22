@@ -1,10 +1,10 @@
 # Movement, routing and contact
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Movement tests](../playtesting/movement.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R12](../rounds/12.md) · [Movement tests](../playtesting/movement.md)
 
 ## Steps
 
-Use square tiles. Each step moves one tile north, east, south or west. Diagonal neighbors require at least two steps and may require a detour. Apply [terrain and elevation](terrain.md) per step. Ground units may pass through their own friendly ground units at normal cost. One ground unit may stop per tile. See [buildings](buildings.md), [air](aircraft.md), [sea](naval.md) and [landers](transport.md) for other occupancy.
+Use square tiles. Each step moves one tile north, east, south or west. Diagonal neighbors require at least two steps and may require a detour. Apply [terrain and elevation](terrain.md) per step. Ground units may pass through their own and [teammates'](multiplayer.md#allied-access) ground units at normal cost (**9.3**). One ground unit may stop per tile. See [buildings](buildings.md), [air](aircraft.md), [sea](naval.md) and [landers](transport.md) for other occupancy.
 
 With the full movement allowance intact a ground unit may spend it all on one otherwise legal step costing more than the allowance for normal 1 AP. No bypassing terrain or elevation restrictions. Set minimum allowances per mobile class. **Provisional** foot 2, wheeled 3, tracked 3. See [individual allowances](roster.md#movement-and-tempo). [Revisit all movement after testing](../playtesting/movement.md).
 

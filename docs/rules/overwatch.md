@@ -1,10 +1,10 @@
 # Overwatch and interception
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Initiative tests](../playtesting/initiative.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R12](../rounds/12.md) · [Initiative tests](../playtesting/initiative.md)
 
 ## Stance
 
-Only designated units may deliberately arm on their own activation. [Parked aircraft](aircraft.md#flight) cannot. Require ≥1 AP and spend all remaining AP, with no recovery saving. Until End or timeout the pending stance is private and undo restores exactly the committed AP subject to [dependencies](commitment.md#dependencies).
+Only designated units may deliberately arm on their own activation. [Parked aircraft](aircraft.md#flight) cannot. Require ≥1 AP and spend all remaining AP, with no recovery saving. Until End or timeout the pending stance is private from opponents and undo restores exactly the committed AP subject to [dependencies](commitment.md#dependencies).
 
 On commitment show a small icon on visible armed enemies. Show coverage only on inspection, using observer information alone. Hidden blockers cannot alter it. Clear both when stance or visibility ends.
 

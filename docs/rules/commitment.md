@@ -14,7 +14,7 @@ Unless specifically committed, an action can be undone if it affected no other u
 
 ## Deadline
 
-One real-time timer per group, separate from simulation ticks. Multiplayer can change or disable it. Default seconds = 60 + 30 × (opening member count − 1). Count units and buildings once each in a [B9 group](scheduling.md#groups). Moving, switching and undo share it. Exhausting actions neither pauses nor resets it.
+One real-time timer per group, separate from simulation ticks. Multiplayer can change or disable it, including [mid-match by unanimous agreement](multiplayer.md#match-settings) (**9.17**). Default seconds = 60 + 30 × (opening member count − 1), with [other presets](multiplayer.md#match-settings) (**9.18**). Count units and buildings once each in a [B9 group](scheduling.md#groups). Moving, switching and undo share it. Exhausting actions neither pauses nor resets it.
 
 Eligible actions remain reversible through the last AP of the last actor until **End** or expiry. End commits all remaining reversible actions. With no timer, use End for an input group.
 

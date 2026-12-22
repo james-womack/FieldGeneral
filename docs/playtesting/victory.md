@@ -27,11 +27,29 @@
 | Neutralization | Finish uninterrupted partial capture after owner eliminated vs timeout, departure or replacement. Compare already transferred building, former vs original HQ, no redistribution and no survivors vs uninvolved survivor. Measure spoils and incentives to hide or spend early. |
 | Teams | Eliminate one member with only allied funding vs guaranteed own production. Check bridge release and neutral factory race. Measure waiting and solo comeback. Test simultaneous last-member loss without decisive capture vs earlier capture by eliminated ally. |
 
+## [Allied access](../rules/multiplayer.md#allied-access)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Shared sight | Compare long-range units firing on allied spotting vs own scouts, 2v2 vs larger teams. Track AWACS and Radar dominance. Verify overwatch never fires on allied detection alone. |
+| Blocking | Garrison an ally's Airfield, producer and only exit, then leave late. Track blocked landings, late deliveries and avoidable eliminations. |
+| Dependence | Fill an ally's Carrier or lander, then sink it or eliminate its owner. Leave passengers aboard while the owner delays or an AI takes over. Track stranded units and swings. |
+| Live turns | Watch an ally move and undo beside a hidden enemy turn. Check neutral Waiting, logs, private purchases, coaching and time spent. |
+
+## [Disconnects](../rules/multiplayer.md#disconnects)
+
+| Concern | Compare or observe |
+| --- | --- |
+| Abuse | Drop repeatedly, just before expiry, mid-animation, on a hidden turn and right after AI takeover. Check the total pause, frozen timer, committed actions, neutral Waiting and no extra information. Track extra thinking time and whether 2 minutes suits real outages. |
+| Idle votes | With the timer off, vote out a slow thinker, an absent player and a hidden turn. Compare first and later votes. Track pressure on slow players and stalling with occasional input. |
+
 ## [Draws](../rules/victory.md#draws) and [surrender](../rules/multiplayer.md)
 
 | Concern | Compare or observe |
 | --- | --- |
+| Match length | Compare [Short, Medium and Long limits](../rules/multiplayer.md#match-settings) with matches played without one, by map size and player count. Track ticks to a decision, draws at the limit and stalling near it. |
 | Stalling | Compare permanent island separation and refusal to draw with hidden transport, cross-gap weapon or future recovery. Remove last route. Repeat patrol with hidden progress. Compare adjacent helpless forces cycling futile orders against one reachable win via cancellation, joint funding or a later deployment. Check B2 even without a tick limit. Check false draws and timing leaks. Test decisive last tick, next tick, jump past limit and viable late delivery protecting until limit. |
+| Proposals | Compare 24-tick [draw and surrender proposals](../rules/multiplayer.md#votes) with longer ones in slow and fast armies. Track missed votes on shared screens, repeated requests and inferred holdouts. |
 | Order | Vote after elimination, then submit late approval with decisive capture pending vs undone. Combine surrender, unanimous draw and permanent separation on final tick. Check reasons, End vs timeout and delays with timer off. |
 | Votes | Concede while blocking third parties, reverse initiative. Remove dissenter, change vote, replace approver or eliminate after surrender. Check private feedback, no vote inheritance and no special AI draw consent. |
 | AI | Leave with partial AP and hidden unit. Compare divided vs unanimous human surrender votes. Let last humans leave without surrender. Track position continuity, fog, incentives and remaining AI-only match length. |

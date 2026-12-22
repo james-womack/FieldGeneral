@@ -14,7 +14,7 @@ Takeoff is part of the first move for 1 AP total. Check airborne [interception](
 
 ## Landing
 
-Only operational owned [Airfields](buildings.md#facilities) allow land-based landing and parking for [repair](health.md#repairs). The [Carrier](roster.md#naval) follows [8.2](#carrier) and allied access [R9](../rounds/09.md). Declare within a move, even on last AP, or order from directly overhead without a step with ≥1 AP. No late addition after ending airborne at 0 AP. **Revision** success spends all remaining AP and ends activation without recovery savings, replacing fixed 1 AP landing. See [blocked transitions](movement.md#contact-and-fallback).
+Only operational [Airfields](buildings.md#facilities) owned by the player or a [teammate](multiplayer.md#allied-access) (**9.5**) allow land-based landing and parking for [repair](health.md#repairs). The [Carrier](roster.md#naval) follows [8.2](#carrier) and the same allied access. Declare within a move, even on last AP, or order from directly overhead without a step with ≥1 AP. No late addition after ending airborne at 0 AP. **Revision** success spends all remaining AP and ends activation without recovery savings, replacing fixed 1 AP landing. See [blocked transitions](movement.md#contact-and-fallback).
 
 Touchdown frees airspace and requires the single ground unit slot vacant. A parked aircraft counts as a ground target until takeoff. Ground weapons may engage, air-only weapons cannot. It does not [suspend operations](buildings.md#occupation). Check ground overwatch on touchdown in addition to airborne approach checks. A defender that fired has spent its shot. Apply [transition sightings](movement.md#sightings).
 
@@ -22,7 +22,7 @@ See [7.35 deployment](deployment.md#exits) for newly produced aircraft.
 
 ## Carrier
 
-**8.2** The [Carrier](roster.md#naval) holds up to two owned aircraft, excluding the Bomber and Strategic Bomber. It never produces aircraft.
+**8.2** The [Carrier](roster.md#naval) holds up to two aircraft in total, its owner's or [teammates'](multiplayer.md#allied-access) (**9.5**), excluding the Bomber and Strategic Bomber. It never produces aircraft.
 
 - Use [declared landing](#landing) with a vacant Carrier slot in place of the ground slot. **[F1](../reviews/round-8-audit.md#findings)** Approach steps draw overwatch normally. Touchdown aboard adds no ground overwatch check, since aircraft aboard cannot be targeted.
 - Aircraft aboard keep their own countdowns and turns, move with the ship and [take off](#flight) on their own first move. They are not frozen like [cargo](transport.md#timing).
