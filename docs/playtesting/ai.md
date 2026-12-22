@@ -6,7 +6,7 @@
 
 **P13 Strength without advantages** Play every [level](../rules/ai.md#difficulty) with new and experienced players. Track win rates, whether neighboring levels feel different, whether weak moves look foolish and whether Hard still challenges experts. Revisit a labeled bonus level only if Hard stays too easy.
 
-**P14 Fixed wait** Compare the 1-second [Waiting](../rules/ai.md#pace) screen with shorter and longer ones, for two and eight players. Track total time added per round, how often AI overruns and whether players can still tell when a hidden AI acted, including when another human watches the AI's turn or AI takes over mid-match.
+**P14 Fixed wait** Compare the 1-second [Waiting](../rules/ai.md#pace) screen with shorter and longer ones, for two and eight players. Track total time added per round, how often AI overruns its [budget](../architecture/ai.md#work-budget), including long gaps while a player's actors [rest](../rules/scheduling.md#rest) and whether players can still tell when a hidden AI acted, including when another human watches the AI's turn or AI takes over mid-match.
 
 **P15 Surrender offers** Compare [offers](../rules/ai.md#votes-and-surrender) with playing on. Track cleanup time saved, offers made too early or too late, how often players refuse and what the offer reveals under fog. Read together with [P12](maps.md#hq-engineers).
 

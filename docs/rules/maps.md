@@ -1,6 +1,6 @@
 # Maps and map editor
 
-[Index](../INDEX.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [AI](ai.md) · [Map tests](../playtesting/maps.md)
+[Index](../INDEX.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [AI](ai.md) · [Map tests](../playtesting/maps.md) · Built by [Saves, replays and maps](../architecture/storage.md), [Simulation](../architecture/simulation.md), [Tests](../architecture/delivery.md)
 
 All numbers are provisional.
 
@@ -70,7 +70,7 @@ With [fog off](multiplayer.md#match-settings) everything on the board is known, 
 - **10.13, revision [J12](../reviews/round-10-audit.md#decisions)** Separated islands are allowed when every player can reach every enemy HQ with a foot unit, starting from only an HQ and the Engineers it trains. Count every other HQ as an enemy, since teams are set in the lobby. Count land routes, clearing, naval yards and Airfields they can build, and the transports those produce. Ignore other starting buildings and units, which can be lost for good. This replaces needing a route to only one enemy HQ by any means, and avoids a [permanent stalemate](victory.md#draws) from the start. Losing transports later is a normal risk, since they can be replaced.
 - **10.14 provisional** An open exit is legal for that producer under [exit rules](deployment.md#exits), without a neutral or other player's building or an enemy unit on it. The player's own starting units do not close it. Airfields use their own tile or airspace, so they always pass.
 
-- **10.15 provisional** Compare every seat's starting units and buildings, distance to enemies, Oil Wells, neutral sites and building space. Warn when any differs by more than 20%, and mark the map **Uneven** in the editor. The [lobby](multiplayer.md#joining) marks it by the [seats in play](#seats). Uneven maps stay playable.
+- **10.15 provisional** Compare every seat's starting units and buildings, distance to enemies, Oil Wells, neutral sites and building space. Warn when any differs by more than 20% of the larger value (**[N24](../reviews/round-13-audit.md#findings)**), and mark the map **Uneven** in the editor. The [lobby](multiplayer.md#joining) marks it by the [seats in play](#seats). Uneven maps stay playable.
 
 ## Seats
 
@@ -119,7 +119,7 @@ Painting terrain keeps elevation and changing elevation keeps terrain, as in [te
 - Anyone can keep a received map and edit their own copy. Copies credit the original maker by name. Repeat the [checks](#validation) on every received or imported map, before its player can be Ready (**[J10](../reviews/round-10-audit.md#findings)**).
 - **10.29** Each Save makes a numbered version. Keep the last 10 (**provisional**) and allow restoring any of them. **[J10](../reviews/round-10-audit.md#findings)** Restoring saves the old map as a new version, so numbers are never reused. A lobby stays on its chosen version until the host picks another, even if the map is saved, restored or deleted meanwhile. The lobby shows the version in play. Changing the map or its version in the lobby clears every Ready mark (**9.38**).
 - Matches, [saves](multiplayer.md#saves) and [replays](results.md#summary) always keep the exact version they started with, even after edits or deletion.
-- If a game update makes a map break a rule, it still opens in the editor with its errors marked. [Round 13](../rounds/13.md) sets the file format and conversion.
+- If a game update makes a map break a rule, it still opens in the editor with its errors marked. See the [file format and conversion](../architecture/storage.md#maps).
 
 ## Deferred
 

@@ -1,6 +1,6 @@
 # Victory, recovery and elimination
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Victory tests](../playtesting/victory.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Victory tests](../playtesting/victory.md) · Built by [Ending checks](../architecture/endings.md), [Simulation](../architecture/simulation.md), [AI architecture](../architecture/ai.md), [Tests](../architecture/delivery.md), [Hidden information](../architecture/information.md)
 
 ## Result order
 
@@ -43,4 +43,4 @@ Optional simulation tick limit with [presets](multiplayer.md#match-settings) (**
 Permanent stalemate applies with or without a limit. Preserve fog. Neither waiting, repetition nor elapsed time establishes it. Either test suffices after earlier checks.
 
 - All actors must skip automatically and no future event can enable meaningful action. Income enabling production or viable deployment enabling action defeats this test. Futile retries alone do not.
-- **Revision [B2](../reviews/round-6-audit.md#1-zero-unit-recovery)** extends A2 beyond permanent separation. Draw if no legal sequence can ever give any side a normal gameplay win, even with adjacent forces or repeated economic input. Consider all survivors, hidden assets, objectives, attacks across gaps, transport, cooperation, transfers, cancellations, production, construction, clearing, demolition, upgrades and future events. Ignore the optional time limit and negotiated endings for this proof. Apply individual recovery first, without voluntary help. A viable win that survivors decline still counts. If uncertain, continue.
+- **Revision [B2](../reviews/round-6-audit.md#1-zero-unit-recovery)** extends A2 beyond permanent separation. Draw if no legal sequence can ever give any side a normal gameplay win, even with adjacent forces or repeated economic input. Consider all survivors, hidden assets, objectives, attacks across gaps, transport, cooperation, transfers, cancellations, production, construction, clearing, demolition, upgrades and future events. Ignore the optional time limit and negotiated endings for this proof. Apply individual recovery first, without voluntary help. A viable win that survivors decline still counts. If uncertain, continue. See the [proof](../architecture/endings.md#stalemate-proof).

@@ -1,8 +1,8 @@
 # AI and single-player
 
-[Index](../INDEX.md) · [R5](../rounds/05.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Teams, votes and takeover](multiplayer.md) · [Fog](visibility.md) · [Maps](maps.md) · [AI tests](../playtesting/ai.md)
+[Index](../INDEX.md) · [R5](../rounds/05.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Teams, votes and takeover](multiplayer.md) · [Fog](visibility.md) · [Maps](maps.md) · [AI tests](../playtesting/ai.md) · Built by [AI architecture](../architecture/ai.md), [Hidden information](../architecture/information.md), [Saves, replays and maps](../architecture/storage.md), [Tests](../architecture/delivery.md), [Online play](../architecture/online.md), [Platforms](../architecture/platform.md), [Simulation](../architecture/simulation.md)
 
-All numbers and play standards are provisional. Standards say what good AI play looks like. [Round 13](../rounds/13.md) chooses the algorithms.
+All numbers and play standards are provisional. Standards say what good AI play looks like. [Round 13](../rounds/13.md) chooses the [algorithms](../architecture/ai.md#algorithm).
 
 ## Fairness
 
@@ -68,7 +68,7 @@ A lean never overrides [defending its HQ](#strategy) or taking a clear win. **De
 - **[L5](../reviews/round-11-audit.md#findings)** Every online lobby shows the speed setting, even without AI seats, since AI can take over later. Default Normal (**provisional**).
 - **[L5](../reviews/round-11-audit.md#findings)** Online, a skip only jumps your own view ahead. The match keeps the host's speed for everyone else.
 
-**11.7 provisional** In every match with AI and hidden information, show the neutral **Waiting** state for the same 1 second after every [group](scheduling.md#groups), whether or not a hidden AI acted. All hidden AI turns in that gap, including automatic skips, finish inside it. This also applies to playing alone. It never says that an AI is thinking. [Handoff](visibility.md#playback) and [teammate](multiplayer.md#teammate-information) rules still decide whether the board stays visible. An AI that overruns gives the same timing hint already [allowed](visibility.md#forecast) for humans, so [Round 13](../rounds/13.md) must make overruns rare.
+**11.7 provisional** In every match with AI and hidden information, show the neutral **Waiting** state for the same 1 second after every [group](scheduling.md#groups), whether or not a hidden AI acted. All hidden AI turns in that gap, including automatic skips, finish inside it. This also applies to playing alone. It never says that an AI is thinking. [Handoff](visibility.md#playback) and [teammate](multiplayer.md#teammate-information) rules still decide whether the board stays visible. An AI that overruns gives the same timing hint already [allowed](visibility.md#forecast) for humans, so the [work budget](../architecture/ai.md#work-budget) must make overruns rare.
 
 - **[L3](../reviews/round-11-audit.md#findings)** When an [AI takeover](multiplayer.md#disconnects) brings the first AI into a match, the wait starts for everyone only once every surviving opponent has had the normal [forecast refresh](visibility.md#forecast) that shows the takeover. When the last AI hands back control, the wait stops the same way. Neither change gives the news early.
 - **[L4](../reviews/round-11-audit.md#findings)** An AI turn that another human can see plays for them at the set speed, so **Waiting** lasts longer for the rest, as it does during a human's hidden turn. Speed and skip never shorten the 1 second.

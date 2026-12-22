@@ -20,7 +20,7 @@
 
 | Concern | Compare or observe |
 | --- | --- |
-| Scouting | Explore empty routes and undo independently. Compare another unit occupying the origin. Track free searches and expected undo choices. AI players [never undo](../rules/ai.md#fairness), so check whether that leaves them weaker at scouting. |
+| Scouting | Explore empty routes and undo independently. Compare another unit occupying the origin. Track free searches and expected undo choices. Undo keeps what was [seen](../architecture/simulation.md#undo) (**13.13**), so track moves made only to update the last seen map. AI players [never undo](../rules/ai.md#fairness), so check whether that leaves them weaker at scouting. |
 | Delayed playback | Move two units, attack with second, then undo or commit first. Verify visible order before attack, no leaked paths or undone events. Check perceived chronology and lock cues. |
 | Shared deadline | Finish early versus just before expiry with two units. Measure missed undos and handoff delays. Check players expect the timer to continue after last AP. |
 | Expiry in motion | Start a move through overwatch toward a factory just before expiry. Compare survival, death and blockage with manual End. Verify normal pauses, same position, occupation, recovery and single result check. No input, new capture or stale preview. |

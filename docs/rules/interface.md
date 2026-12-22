@@ -1,6 +1,6 @@
 # Match interface
 
-[Index](../INDEX.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Motion, access and sound](presentation.md) · [Screens and notices](screens.md) · [Fog](visibility.md) · [Interface tests](../playtesting/initiative.md#presentation-tradeoffs)
+[Index](../INDEX.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Motion, access and sound](presentation.md) · [Screens and notices](screens.md) · [Fog](visibility.md) · [Interface tests](../playtesting/initiative.md#presentation-tradeoffs) · Built by [Hidden information](../architecture/information.md), [Client](../architecture/client.md), [Platforms](../architecture/platform.md), [Tests](../architecture/delivery.md), [Simulation](../architecture/simulation.md)
 
 All numbers are provisional. Items marked **Default** were proposed without asking and approved for playtesting in the [Round 12 audit](../reviews/round-12-audit.md#decisions).
 

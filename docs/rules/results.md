@@ -1,6 +1,6 @@
 # Post-match results
 
-[Index](../INDEX.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [Victory tests](../playtesting/victory.md) · [Economy tests](../playtesting/economy.md)
+[Index](../INDEX.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Victory tests](../playtesting/victory.md) · [Economy tests](../playtesting/economy.md) · Built by [Saves, replays and maps](../architecture/storage.md), [Simulation](../architecture/simulation.md), [Ending checks](../architecture/endings.md)
 
 ## Summary
 
@@ -8,7 +8,7 @@ Only after the entire match ends, show everyone the result, victory or draw reas
 
 A side is one player in a duel or free-for-all, the whole team in team play. Teammates share results even if eliminated individually. Winning side wins and all others lose. Mark AI sides still fighting as undecided when a match [ends without human sides](multiplayer.md#saves) (**9.32**), and all remaining sides when an unresumed save expires (**[H16](../reviews/round-9-audit.md#decisions)**). In a draw include all sides entering the deciding check in contention, even simultaneous losses. Earlier eliminations lose even within the same group.
 
-**9.39** Each player automatically keeps the last 20 replays (**provisional**) and can pin any permanently. Pinned replays do not count toward the 20. Include view switching, speed control and a timeline to jump along. [Round 13](../rounds/13.md) sets the format.
+**9.39** Each player automatically keeps the last 20 replays (**provisional**) and can pin any permanently. Pinned replays do not count toward the 20. Include view switching, speed control and a timeline to jump along. See the [format](../architecture/storage.md#replays).
 
 ## Totals
 

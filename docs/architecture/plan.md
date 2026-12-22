@@ -1,0 +1,153 @@
+# Implementation plan
+
+[Index](../INDEX.md) · [R13](../rounds/13.md) · [Architecture](overview.md) · [Tests and targets](delivery.md) · [README milestones](../../README.md)
+
+Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only when asked. Each stage ends playable or testable and passes everything from earlier stages. Stages match the README milestones, with 6 split into parts.
+
+| Stage | README | Needs | Release point |
+| --- | --- | --- | --- |
+| 0 Setup | — | Approval of this plan | |
+| 1 Turn order | 1 | 0 | |
+| 2 Small 3D match | 2 | 1 | |
+| 3 Basic editor | 3 | 2 | Prototype |
+| 4 Terrain, sight and fog | 4 | 1–3 | |
+| 5a Economy and buildings | 5 | 4 | |
+| 5b Air, sea and transport | 5 | 5a | Minimum playable version |
+| 6a AI | 6 | 5b | |
+| 6b Online | 6 | 5b, and AI takeover from 6a to finish | |
+| 6c Full editor and random maps | 6 | 5b, and AI seats from 6a | |
+| 6d Lessons, access and finish | 6 | 6a–6c | First playtest |
+| 7 Playtest changes | — | 6d | |
+| 8 Early access | — | 7 | Early access |
+| 9 Full release | — | 8 | Full release |
+
+6a and 6b can overlap. If one person works alone, do AI first, since it also makes testing everything else easier.
+
+## Stage 0 — Setup
+
+**Build** Workspace, pinned versions, automatic checks for [banned features](simulation.md#repeatable-results), Windows and Linux builds, first [data files](content.md#data-files), exact number types.
+
+**Accept**
+- Both systems build and test from a fresh copy with one command.
+- Using a hash map, floating point or clock in `sim` fails the build.
+- The [2-of-3 AP delay](simulation.md#numbers) gives exactly 10 ticks.
+- Remove the roughly 2,200 build files stored under `asset-src/raptor/target` from the repository, after approval.
+
+## Stage 1 — Turn order
+
+**Build** `rules`, `sim`, first `view` and `filter`, and `tools`. [Ticks](simulation.md#ticks), groups, AP, delay, skips, Rest, undo, deadline as a command, HQ, Infantry and Tank, simple sight, frozen forecast, tick limit.
+
+**Accept**
+- The README exit test, the [repeat test](delivery.md#tests) and the first hidden twin test pass.
+- Written cases pass for ties, hidden actors inside a group, B9 groups, undo locks and Rest M7. M2 follows in stage 4 and M1 in 5a.
+- A thousand random matches end or reach a limit without error.
+
+## Stage 2 — Small 3D match
+
+**Build** `session`, `store` and `client`: board, camera, selection, previews, second press, timeline, unit card, End, undo list, turn timer and presets, shared-device handoff with playback speeds, menu with pause, a simple lobby, HQ capture, saves.
+
+**Risk tests first**
+- Two computers on different home networks exchange messages only through a [relay](online.md#connections-and-codes). If this fails, revisit 13.22 before stage 6b.
+- Draw 480 simple units. Make one [game version](client.md#asset-pipeline) of the Abrams and draw 200 of it.
+
+**Accept**
+- Two people finish a match from either side on mouse and keyboard and on a gamepad.
+- Closing the program at any moment never takes back a permanent action.
+- The next player never sees the last player's private information.
+
+## Stage 3 — Basic editor
+
+**Build** `maps` and the editor: paint, HQ, units, owners, undo, checks, save, automatic backup, test play. [Map format](storage.md#maps) version 1.
+
+**Accept**
+- The README exit test passes. Saving and loading leaves the file unchanged.
+- Every relevant [error](../rules/maps.md#validation) has a test map. Hostile files are refused.
+
+## Stage 4 — Terrain, sight and fog
+
+**Build** All [ground terrain](../rules/terrain.md), elevation, bridges, [lines](../rules/lines.md), blasts, last seen map, sightings, contact, overwatch, pauses with **Continue**, the ground units, threat map and shared [Rest check](information.md#previews-and-threats). Fog setting, minimap, alerts, log, overlays and camera tracking. Editor tools for height, water and bridges.
+
+**Accept**
+- The README exit test passes, with hidden twin tests for board, timeline, previews, camera, minimap, alerts and log. Sound follows in 6d.
+- Worked examples for corners, barriers, bridge decks and cover match by hand.
+- Rest M2 cases pass. The threat map covers every enemy that wakes an actor and never misses what a visible enemy could do by itself over known terrain.
+
+## Stage 5a — Economy and buildings
+
+**Build** Income, claims, supply, orders, deployment, construction, upgrades, capture, repair, Radar, elimination, [recovery](endings.md#recovery-check), [stalemate](endings.md#stalemate-proof), results. Money and supply display, starting money and tick limit presets, draw and surrender votes. Editor tools for buildings, Oil Wells and neutral sites. The **Land duel** map.
+
+**Accept**
+- Every order and transfer settles [once](simulation.md#payments-exactly-once) under repeated and interrupted commands.
+- [Late deployment](information.md#late-deployments) and Rest M1 cases pass.
+- Recovery matches the full search. No proved draw has a winning sequence. Repeat both in 5b with ships, aircraft and transports.
+
+## Stage 5b — Air, sea and transport
+
+**Build** Aircraft, Carrier, stealth, ships, submarines, sonar, landers, copters, ground transports, and teams on one device with borders, quick handoff, [map notes](../rules/screens.md#waiting-and-handoff) and signals between people. The **Island duel** map.
+
+**Accept**
+- The whole [roster](../rules/roster.md) is playable and matches its tables.
+- Late deployment cases pass between teammates.
+- Hidden cargo and aircraft aboard pass hidden twin tests, also with fog off.
+- Two people finish a full match on the [Island duel](../rules/maps.md#first-playtest-maps).
+
+## Stage 6a — AI
+
+**Build** [Algorithm](ai.md#algorithm), four levels and personalities, memory, signals, votes, surrender offers, takeover, AI speed and the 1-second wait, AI seats in the lobby, skirmish, replays and AI-only matches, which [use the replay screen](../rules/screens.md#results-and-replays). The **Coast and bridges** and **Eight players** maps, built by hand.
+
+**Accept**
+- Changing only hidden facts or seeds the AI does not own never changes its commands.
+- Same results on slow and fast computers and with any number of threads.
+- Each level wins clearly more than half its matches against the one below. The share is recorded, not fixed yet.
+- AI-only matches on all four [first maps](../rules/maps.md#first-playtest-maps) end without stalls. The [normal wait](ai.md#work-budget) target is met.
+
+## Stage 6b — Online
+
+**Build** `net` and `server`: relay, codes, lobby, map transfer, reconnecting, disconnects, idle votes, pauses, late joining, eliminated players' views, the [copy and takeover service](online.md#when-the-host-leaves) beside the relay, host change, spectators and Dedicated Server modes.
+
+**Accept**
+- Eight people or simulated clients finish a match with drops, returns, AI takeover and a host change.
+- A recording of all traffic to one player contains nothing they may not know.
+- In Match mode a changed client gains no hidden information. In player hosting the label appears for everyone.
+- Relay restart, host loss mid-action and a 30-day expiry behave as written.
+
+## Stage 6c — Full editor and random maps
+
+**Build** Symmetry, stamps, remaining tools, versions, sharing, [generator](storage.md#random-maps) and fairness comparison. Finish the four first maps with them.
+
+**Accept**
+- A thousand seeds per player count give valid maps or a clear refusal.
+- The same seed gives the same map on both systems.
+- A new map maker builds a playable map without help.
+
+## Stage 6d — Lessons, access and finish
+
+**Build** Three lessons, full settings with remapping, friend-or-foe colors, accessibility, sound, music, Unit Directory, custom balance values, problem reports.
+
+**Accept, for the first playtest**
+- Hidden twin tests cover sound.
+- Every **Playtest** item in Rounds 9–13 is done or removed with approval.
+- All [targets](delivery.md#performance-targets) are met or accepted, on the minimum computer.
+- A full match works with sound off, reduced motion, 200% text and gamepad alone.
+- The [testing register](../GAMEPLAY_CALLBACKS.md) has a way to observe each of P1–P20.
+
+## Later stages
+
+| Stage | Accept |
+| --- | --- |
+| 7 Playtest changes | Each P1–P20 has findings and a decision. No open fault loses a match or reveals hidden information |
+| 8 Early access | Finished models with all eight [team shades](../rules/interface.md#players-and-teams), macOS, a [store decision](delivery.md#store-release), relay capacity reviewed, saves kept across updates |
+| 9 Full release | [Scenarios and challenges](../rules/ai.md#after-the-first-playtest), balance settled, public lobbies and chat reconsidered |
+
+The campaign follows as an update.
+
+## Main risks
+
+| Risk | Early check |
+| --- | --- |
+| Hidden information leaks through a forgotten path | Hidden twin tests from stage 1 |
+| Eight-player AI is too slow | Measure searches at stage 4, full gaps at 6a |
+| Models are too detailed for large matches | Stage 2 drawing test |
+| Relay is unreliable or costs more | Stage 2 connection test, review before stage 8 |
+| Bevy updates cost time | Update only between stages, and only the client uses it |
+| Stage 6 is too large | Parts end separately. Moving anything past the first playtest needs approval |

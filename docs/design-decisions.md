@@ -15,6 +15,7 @@ Rules are confirmed unless marked provisional, initial playtest, proposed, defer
 | Objectives | [Facilities](rules/buildings.md#facilities) · [Construction](rules/buildings.md#construction) · [Upgrades](rules/buildings.md#upgrades) · [Occupation and capture](rules/buildings.md#occupation) · [Victory, recovery and draws](rules/victory.md) |
 | AI | [AI players and single-player](rules/ai.md) |
 | Players | [Fog, timeline and handoffs](rules/visibility.md) · [Teams, votes and takeover](rules/multiplayer.md) · [Results and replay](rules/results.md) |
+| Architecture | [Overview](architecture/overview.md) · [Platforms](architecture/platform.md) · [Simulation](architecture/simulation.md) · [Hidden information](architecture/information.md) · [Online](architecture/online.md) · [Storage](architecture/storage.md) · [AI](architecture/ai.md) · [Ending checks](architecture/endings.md) · [Data files](architecture/content.md) · [Client](architecture/client.md) · [Tests and releases](architecture/delivery.md) |
 | Interface | [Match interface](rules/interface.md) · [Motion, accessibility and sound](rules/presentation.md) · [Screens and notices](rules/screens.md) |
 
-Plan for deterministic simulation, AI and multiplayer with up to eight players from the first prototype. [Architecture planning](rounds/13.md) follows gameplay clarification.
+Plan for deterministic simulation, AI and multiplayer with up to eight players from the first prototype. [Round 13](rounds/13.md) records the technical decisions. See the [game design](GAME_DESIGN.md) and [implementation plan](architecture/plan.md).

@@ -1,6 +1,6 @@
 # Motion, accessibility and sound
 
-[Index](../INDEX.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Match interface](interface.md) · [Screens and notices](screens.md) · [Fog](visibility.md) · [Interface tests](../playtesting/initiative.md#presentation-tradeoffs)
+[Index](../INDEX.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Match interface](interface.md) · [Screens and notices](screens.md) · [Fog](visibility.md) · [Interface tests](../playtesting/initiative.md#presentation-tradeoffs) · Built by [Client](../architecture/client.md), [Online play](../architecture/online.md), [Simulation](../architecture/simulation.md)
 
 All numbers are provisional. Items marked **Default** were proposed without asking and approved for playtesting in the [Round 12 audit](../reviews/round-12-audit.md#decisions). [Cue rules](interface.md#cues-and-hidden-information) **12.1–12.2** apply throughout.
 

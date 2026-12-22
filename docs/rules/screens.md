@@ -1,6 +1,6 @@
 # Screens and notices
 
-[Index](../INDEX.md) · [R12](../rounds/12.md) · [Match interface](interface.md) · [Motion, accessibility and sound](presentation.md) · [Teams, votes and saves](multiplayer.md) · [AI](ai.md) · [Maps and editor](maps.md) · [Results](results.md)
+[Index](../INDEX.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Match interface](interface.md) · [Motion, accessibility and sound](presentation.md) · [Teams, votes and saves](multiplayer.md) · [AI](ai.md) · [Maps and editor](maps.md) · [Results](results.md) · Built by [Client](../architecture/client.md), [Online play](../architecture/online.md), [Saves, replays and maps](../architecture/storage.md), [Hidden information](../architecture/information.md), [Simulation](../architecture/simulation.md)
 
 All numbers are provisional. Items marked **Default** were proposed without asking and approved for playtesting in the [Round 12 audit](../reviews/round-12-audit.md#decisions). [Cue rules](interface.md#cues-and-hidden-information) **12.1–12.2** apply throughout.
 
@@ -65,7 +65,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 - **Map** Preview, size, seats, version, maker and any [warnings](maps.md#validation), including **Uneven**. Uneven teams have a separate mark.
 - **Settings** Fog, [turn timer](multiplayer.md#match-settings), starting money and tick limit, plus [AI speed](ai.md#pace) and, online, disconnect pause length and spectating. Every online lobby shows AI speed, even without AI seats.
 - Any change clears Ready marks and briefly highlights what changed. The host sees why the match cannot start yet.
-- Online adds the invitation and code. A match with AI in every seat [warns](ai.md#maps-and-test-play) when no tick limit is set.
+- Online adds the invitation and code, and shows who [runs the match](../architecture/online.md#who-runs-a-match), with the warning label when a player hosts (**13.21**). A match with AI in every seat [warns](ai.md#maps-and-test-play) when no tick limit is set.
 
 **12.46 Default** Settings are grouped as Display, Camera, Controls, Playback, Accessibility, Sound and Match help. They are open from every menu and during a match, apply at once and belong to the person, not the match. Match help holds second press and overlay defaults. Online, changing a setting never stops the [turn timer](commitment.md#deadline).
 

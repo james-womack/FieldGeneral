@@ -1,10 +1,10 @@
 # Undo and group commitment
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md) · Built by [Simulation](../architecture/simulation.md), [Online play](../architecture/online.md)
 
 ## Dependencies
 
-Unless specifically committed, an action can be undone if it affected no other unit and no sighting locked it. AI players [never undo](ai.md#fairness) (**[L1](../reviews/round-11-audit.md#decisions)**). Restore the exact prior state, including tile, movement allowance and AP. Switching members does not change eligibility. Independent actions may be undone in either order.
+Unless specifically committed, an action can be undone if it affected no other unit and no sighting locked it. AI players [never undo](ai.md#fairness) (**[L1](../reviews/round-11-audit.md#decisions)**). Restore the exact prior state, including tile, movement allowance and AP. Switching members does not change eligibility. Independent actions may be undone in either order. **Clarified in 13.13** Undo never takes back what the player has seen, so the [last seen map](visibility.md#observation) keeps every change seen during the undone move.
 
 - A reversible dependency prevents undo only while it stands, such as an ally occupying a vacated origin.
 - A permanent action locks all direct and transitive prerequisites. Undo cannot invalidate it or change cost or effects. Check position, passage, vacancy, vision, AP and participants. Include moves supplying sole spotting or avoiding a resolved blast. Keep unrelated actions reversible. Pending captures and stances follow the same rule.
