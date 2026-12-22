@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/rules", "crates/sim"]
+members = ["crates/*"]
 # The model previews use Bevy and stay separate workspaces.
 exclude = ["asset-src", "examples"]
 

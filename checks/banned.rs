@@ -1,6 +1,6 @@
 //! Fails the build of a crate whose results must repeat exactly (13.11).
 //!
-//! `rules` and `sim` run this from their build scripts. It reads every file in `src`, skips
+//! `rules`, `sim`, `view` and `filter` run this from their build scripts. It reads every file in `src`, skips
 //! comments and text, and refuses the names and numbers below. It also requires `no_std`, so the
 //! compiler refuses the system's hash maps, clocks, threads and randomness a second time, and it
 //! refuses any dependency that was not listed, since a new one could bring them back.
