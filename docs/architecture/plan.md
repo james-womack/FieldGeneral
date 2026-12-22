@@ -53,10 +53,10 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Left for later stages** An enemy can stand on an HQ without effect until [occupation](../rules/buildings.md#occupation) comes with HQ capture in stage 2. Until 5a an HQ has nothing to do and always skips, and a player without units is out. The simulation refuses terrain with cover or concealment and other units than Infantry and Tank.
 
-**Open** [B9](../rules/scheduling.md#groups) and the [tick order](../rules/scheduling.md#tick-order) disagree in one case. Built as B9 says.
+**Decided** [B9](../rules/scheduling.md#groups) stays as built, with an exception in the [tick order](../rules/scheduling.md#tick-order).
 
-- **Example** All are due on the same tick, in this order: a Red Tank Blue cannot see, a Blue Tank Red cannot see, a Red Infantry Blue sees. Red's group starts with its Tank and takes the Infantry along, since the Blue Tank between them is hidden and waits. Blue sees the Infantry act before the Blue Tank.
-- **Conflict** Without the hidden Red Tank, the Blue Tank acts first. So a hidden actor changed the order of visible ones, which the tick order forbids. The random twin tests avoid this case.
+- **Example** All are due on the same tick, in this order: a Red Tank Blue cannot see, a Blue Tank Red cannot see, a Red Infantry Blue sees. Red's group starts with its Tank and takes the Infantry along, so Blue sees the Infantry act before the Blue Tank. Without the Red Tank, the Blue Tank acts first.
+- **Reason** Splitting Red's group would tell Red that a hidden Blue unit exists. The random twin tests avoid this case.
 
 ## Stage 2 — Small 3D match
 

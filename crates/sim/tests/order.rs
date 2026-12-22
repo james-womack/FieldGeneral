@@ -85,6 +85,18 @@ fn a_hidden_enemy_ahead_of_the_group_keeps_its_priority() {
     assert_eq!(game.members(), [unit(2, 0), unit(4, 0), hq(0, 0)]);
 }
 
+/// The exception in the tick order, decided at stage 1.
+#[test]
+fn b9_a_hidden_first_member_can_bring_a_visible_one_forward() {
+    let (far, unseen, near) = (unit(19, 0), unit(2, 0), unit(10, 0));
+    let rows = &["h.t.....i.I........T...H"];
+    let first = |order: &[_]| Game::ordered(rows, order).members();
+    // Player 1 does not see the Tank in between, so it cannot split the group.
+    assert_eq!(first(&[far, unseen, near, unit(8, 0)]), [near, far]);
+    // With the far Tank last, the unseen Tank keeps its place ahead of the Infantry.
+    assert_eq!(first(&[unseen, near, unit(8, 0), far]), [unseen]);
+}
+
 #[test]
 fn revealing_an_enemy_mid_group_neither_splits_nor_restarts_it() {
     let order = [unit(4, 0), unit(8, 0), unit(2, 0)];
