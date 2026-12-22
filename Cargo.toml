@@ -13,3 +13,10 @@ publish = false
 # Stop on overflow in every build (13.10).
 [profile.release]
 overflow-checks = true
+
+# Random matches are slow without any optimization. Overflow checks stay on.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package.blake3]
+opt-level = 3

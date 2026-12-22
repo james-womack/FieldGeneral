@@ -274,12 +274,13 @@ impl Hidden {
 #[track_caller]
 fn twins(
     rows: &[&str],
-    tank: ActorId,
+    plans: &[Hidden],
+    unit: ActorId,
     resting: Option<ActorId>,
     mut plan: impl FnMut(&mut Game, usize),
 ) {
     let mut first: Option<Vec<String>> = None;
-    for hidden in HIDDEN {
+    for &hidden in plans {
         let mut table = Table::new(Game::new(setup(rows)));
         if let Some(actor) = resting {
             table.game.rest(actor, true);
@@ -296,7 +297,7 @@ fn twins(
                 table.game.end();
                 turn += 1;
             } else {
-                hidden.act(&mut table.game, tank);
+                hidden.act(&mut table.game, unit);
                 hidden.close(&mut table.game);
             }
         }
@@ -310,7 +311,7 @@ fn twins(
 #[test]
 fn hidden_twin_a_far_unit_changes_nothing() {
     let rows = &["h.i.t..............T..H", "......................."];
-    twins(rows, unit(19, 0), None, |game, turn| {
+    twins(rows, &HIDDEN, unit(19, 0), None, |game, turn| {
         for id in game.members() {
             if id == hq(0, 0) {
                 continue;
@@ -329,12 +330,19 @@ fn hidden_twin_a_far_unit_changes_nothing() {
 fn hidden_twin_a_far_unit_grouped_with_a_visible_one_changes_nothing() {
     // The visible Infantry sees the left side all the time, so both sides split groups alike.
     let rows = &["hi.I...............T..H", "......................."];
-    twins(rows, unit(19, 0), None, |_, _| {});
+    twins(rows, &HIDDEN, unit(19, 0), None, |_, _| {});
 }
 
 #[test]
 fn hidden_twin_a_visible_resting_unit_gives_no_cue() {
     // The group opens or closes at once depending on the hidden Tank alone.
     let rows = &["hi.I...............T..H", "......................."];
-    twins(rows, unit(19, 0), Some(unit(3, 0)), |_, _| {});
+    twins(rows, &HIDDEN, unit(19, 0), Some(unit(3, 0)), |_, _| {});
+}
+
+#[test]
+fn hidden_twin_an_undone_move_in_plain_sight_leaves_no_trace() {
+    let rows = &["hi.I...............T..H", "......................."];
+    let plans = [Hidden::Nothing, Hidden::MoveAndUndo];
+    twins(rows, &plans, unit(3, 0), None, |_, _| {});
 }

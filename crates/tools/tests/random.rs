@@ -1,0 +1,43 @@
+//! Random play, repeat and hidden twin tests over many seeds (13.47).
+use sim::Fingerprint;
+use tools::{each, matches, twin};
+
+#[test]
+fn a_thousand_random_matches_end_and_repeat_exactly() {
+    let results = each(0, 1000, |seed| {
+        let record = matches::play(seed).map_err(|error| format!("seed {seed}: {error}"))?;
+        matches::replay(&record).map_err(|error| format!("seed {seed}, replay: {error}"))?;
+        let limit = record.setup.tick_limit.expect("random matches have one");
+        assert!(record.end.outcome().is_some() && record.end.tick() <= limit);
+        Ok(record.undos)
+    });
+    let undos: Result<Vec<usize>, String> = results.into_iter().collect();
+    let undos: usize = undos.unwrap_or_else(|error| panic!("{error}")).iter().sum();
+    assert!(undos > 10_000, "undo was hardly tested: {undos}");
+}
+
+#[test]
+fn hidden_twins_look_the_same_to_the_player_who_cannot_see() {
+    let results = each(0, 500, |seed| {
+        twin::compare(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let different: Result<Vec<bool>, String> = results.into_iter().collect();
+    let different = different.unwrap_or_else(|error| panic!("{error}"));
+    let hidden = different.iter().filter(|&&differs| differs).count();
+    assert!(hidden > 450, "too few pairs hid anything: {hidden}");
+}
+
+/// The same value on every system and in every build. Rules and state changes alter it on purpose.
+/// Then check that nothing else did, and store the new one.
+#[test]
+fn twenty_matches_give_the_stored_fingerprint() {
+    let ends = each(0, 20, |seed| {
+        let record = matches::play(seed).unwrap_or_else(|error| panic!("seed {seed}: {error}"));
+        (record.marks, record.logs)
+    });
+    let found = Fingerprint::of(&ends).to_string();
+    assert_eq!(
+        found,
+        "5f8eba560b630964f105db2f62b0ea9cb18a19d93fcd464ef85132b1486d8738"
+    );
+}
