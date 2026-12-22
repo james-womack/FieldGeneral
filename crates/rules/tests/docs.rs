@@ -328,6 +328,27 @@ fn damage_types_8_10() {
 }
 
 #[test]
+fn match_values() {
+    let values = Loaded::new().data.match_values;
+    let scheduling = doc("rules/scheduling.md");
+    states(
+        &scheduling,
+        "**Provisional** unit maximum 50%. Units use base cooldown 12",
+    );
+    states(
+        &scheduling,
+        "All buildings use speed 100, base cooldown 12 and maximum discount ⅓. With 2 AP",
+    );
+    states(&scheduling, "no playable group for 24 ticks");
+    states(&doc("rules/lines.md"), "ground observers with base sight 1");
+    assert_eq!(values.base_cooldown, 12);
+    assert_eq!(values.unit_discount, Fraction::new(1, 2));
+    assert_eq!(values.building_discount, Fraction::new(1, 3));
+    assert_eq!((values.building_speed, values.building_ap), (100, 2));
+    assert_eq!((values.building_sight, values.rest_limit), (1, 24));
+}
+
+#[test]
 fn armor_classes() {
     let loaded = Loaded::new();
     states(

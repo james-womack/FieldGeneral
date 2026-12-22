@@ -1,0 +1,12 @@
+// Values shared by the whole match. A test compares them with docs/rules/scheduling.md and lines.md.
+// Every building uses the same speed, AP, sight and discount. Other building values follow later.
+(
+    base_cooldown: 12,
+    unit_discount: (1, 2),
+    building_speed: 100,
+    building_ap: 2,
+    building_sight: 1,
+    building_discount: (1, 3),
+    // Ticks without a playable group after which the next one ignores Rest.
+    rest_limit: 24,
+)

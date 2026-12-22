@@ -16,6 +16,7 @@ fn refuses(file: &str, old: &str, new: &str, message: &str) {
         "weapons.ron" => &mut files.weapons,
         "damage.ron" => &mut files.damage,
         "terrain.ron" => &mut files.terrain,
+        "match.ron" => &mut files.match_values,
         "text/en.ron" => &mut files.text_en,
         _ => panic!("unknown file {file}"),
     };
@@ -108,6 +109,22 @@ fn wrong_values() {
         "overwatch: Some(2)",
         "overwatch: Some(3)",
         "overwatch: 3 is outside the weapon's range",
+    );
+}
+
+#[test]
+fn wrong_match_values() {
+    refuses(
+        "match.ron",
+        "base_cooldown: 12",
+        "base_cooldown: 0",
+        "base_cooldown: `0` must be a whole number, 1 or more",
+    );
+    refuses(
+        "match.ron",
+        "(1, 2)",
+        "(3, 2)",
+        "unit_discount: (3, 2) must be a fraction from 0 to 1",
     );
 }
 

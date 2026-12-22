@@ -4,5 +4,9 @@
 
 extern crate alloc;
 
+pub mod board;
+pub mod combat;
+pub mod command;
 pub mod data;
 pub mod numbers;
+pub mod route;

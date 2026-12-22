@@ -17,7 +17,7 @@ use serde::{Deserialize, de};
 
 use crate::numbers::{Fraction, Quarters};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum MovementClass {
     Foot,
     Wheeled,
@@ -27,7 +27,7 @@ pub enum MovementClass {
 }
 
 /// The columns of the damage table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Armor {
     Foot,
     LightVehicle,
@@ -37,7 +37,7 @@ pub enum Armor {
     Structure,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Producer {
     Hq,
     Barracks,
@@ -46,14 +46,14 @@ pub enum Producer {
     NavalYard,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Tier {
     Basic,
     Advanced,
 }
 
 /// What a unit can do beyond moving and attacking. The rules for each stay in code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Ability {
     /// Captures and claims sites.
     Capture,
@@ -80,13 +80,13 @@ pub enum Ability {
     Stealth,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Fire {
     Direct,
     Indirect,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Target {
     /// Ground units, buildings, parked aircraft and beached landers.
     Ground,
@@ -100,7 +100,7 @@ pub enum Target {
     Submarine,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Terrain {
     Plains,
     Road,
@@ -127,15 +127,19 @@ impl Terrain {
     ];
 }
 
+/// Position in [`Data::units`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct UnitId(pub usize);
+
 /// Position in [`Data::weapons`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeaponId(pub usize);
 
 /// Position in [`Data::damage_types`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DamageTypeId(pub usize);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Unit {
     pub id: String,
     pub class: MovementClass,
@@ -155,13 +159,13 @@ pub struct Unit {
 }
 
 /// Both ends included.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Range {
     pub min: u32,
     pub max: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Weapon {
     pub id: String,
     pub damage_type: DamageTypeId,
@@ -177,7 +181,7 @@ pub struct Weapon {
     pub overwatch: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DamageType {
     pub id: String,
     pub foot: u32,
@@ -203,13 +207,13 @@ impl DamageType {
 }
 
 /// Percentages taken off damage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cover {
     pub direct: u32,
     pub indirect: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TerrainValues {
     pub terrain: Terrain,
     /// Cost to enter. `None` where the class cannot go.
@@ -225,17 +229,32 @@ pub struct TerrainValues {
     pub conceals: bool,
 }
 
+/// Values shared by the whole match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MatchValues {
+    pub base_cooldown: u32,
+    /// Discount on the delay for saving all AP.
+    pub unit_discount: Fraction,
+    pub building_speed: u32,
+    pub building_ap: u32,
+    pub building_sight: u32,
+    pub building_discount: Fraction,
+    /// Ticks without a playable group after which the next one ignores Rest.
+    pub rest_limit: u32,
+}
+
 /// Every balance value, checked and linked.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Data {
     pub units: Vec<Unit>,
     pub weapons: Vec<Weapon>,
     pub damage_types: Vec<DamageType>,
     pub terrain: Vec<TerrainValues>,
+    pub match_values: MatchValues,
 }
 
 /// Names shown to players, in the order of the lists in [`Data`]. They never affect a match.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Names {
     pub units: Vec<String>,
     pub damage_types: Vec<String>,
@@ -249,6 +268,7 @@ pub struct Files<'a> {
     pub weapons: &'a str,
     pub damage: &'a str,
     pub terrain: &'a str,
+    pub match_values: &'a str,
     pub text_en: &'a str,
 }
 
@@ -258,10 +278,11 @@ pub const BUILT_IN: Files<'static> = Files {
     weapons: include_str!("../data/weapons.ron"),
     damage: include_str!("../data/damage.ron"),
     terrain: include_str!("../data/terrain.ron"),
+    match_values: include_str!("../data/match.ron"),
     text_en: include_str!("../data/text/en.ron"),
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DataError {
     pub file: &'static str,
     pub line: usize,
@@ -350,6 +371,19 @@ struct RawTerrain<'a> {
     other_cover: RawCover<'a>,
     line_clearance: Raw<'a>,
     conceals: Raw<'a>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename = "Match", deny_unknown_fields)]
+struct RawMatch<'a> {
+    #[serde(borrow)]
+    base_cooldown: Raw<'a>,
+    unit_discount: Raw<'a>,
+    building_speed: Raw<'a>,
+    building_ap: Raw<'a>,
+    building_sight: Raw<'a>,
+    building_discount: Raw<'a>,
+    rest_limit: Raw<'a>,
 }
 
 #[derive(Deserialize)]
@@ -500,6 +534,17 @@ impl<'a> Reader<'a> {
         Ok(Range { min, max })
     }
 
+    fn discount(&self, field: &str, raw: Raw<'a>) -> Result<Fraction> {
+        let (top, bottom): (u32, u32) = self.value(field, raw)?;
+        if bottom == 0 || top > bottom {
+            return self.fail(
+                raw,
+                format!("{field}: ({top}, {bottom}) must be a fraction from 0 to 1"),
+            );
+        }
+        Ok(Fraction::new(top.into(), bottom.into()))
+    }
+
     /// One name for each of `ids`, in the same order.
     fn names(&self, section: &str, raw: Raw<'a>, ids: &[String]) -> Result<Vec<String>> {
         let entries: Entries<'a> = self.value(section, raw)?;
@@ -539,16 +584,31 @@ impl Data {
         let weapons = load_weapons(&Reader::new("weapons.ron", files.weapons), &damage_types)?;
         let units = load_units(&Reader::new("units.ron", files.units), &weapons)?;
         let terrain = load_terrain(&Reader::new("terrain.ron", files.terrain))?;
+        let match_values = load_match(&Reader::new("match.ron", files.match_values))?;
         Ok(Self {
             units,
             weapons,
             damage_types,
             terrain,
+            match_values,
         })
     }
 
     pub fn unit(&self, id: &str) -> Option<&Unit> {
-        self.units.iter().find(|unit| unit.id == id)
+        self.unit_id(id).map(|id| self.unit_values(id))
+    }
+
+    pub fn unit_id(&self, id: &str) -> Option<UnitId> {
+        self.units.iter().position(|unit| unit.id == id).map(UnitId)
+    }
+
+    pub fn unit_values(&self, id: UnitId) -> &Unit {
+        &self.units[id.0]
+    }
+
+    pub fn terrain(&self, terrain: Terrain) -> &TerrainValues {
+        // `load_terrain` keeps the order of `Terrain::ALL`, which is the order of the names.
+        &self.terrain[terrain as usize]
     }
 
     pub fn weapon(&self, id: WeaponId) -> &Weapon {
@@ -722,4 +782,18 @@ fn load_terrain(reader: &Reader<'_>) -> Result<Vec<TerrainValues>> {
         }
     }
     Ok(found)
+}
+
+fn load_match(reader: &Reader<'_>) -> Result<MatchValues> {
+    let raw: RawMatch<'_> = reader.parse()?;
+    let whole = |field, raw| reader.whole(field, raw, 1, u32::MAX);
+    Ok(MatchValues {
+        base_cooldown: whole("base_cooldown", raw.base_cooldown)?,
+        unit_discount: reader.discount("unit_discount", raw.unit_discount)?,
+        building_speed: whole("building_speed", raw.building_speed)?,
+        building_ap: whole("building_ap", raw.building_ap)?,
+        building_sight: whole("building_sight", raw.building_sight)?,
+        building_discount: reader.discount("building_discount", raw.building_discount)?,
+        rest_limit: whole("rest_limit", raw.rest_limit)?,
+    })
 }

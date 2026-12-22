@@ -3,7 +3,7 @@
 const OVERFLOW: &str = "number too large";
 
 /// Movement points, counted in quarters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Quarters(u32);
 
 impl Quarters {
@@ -40,7 +40,7 @@ impl Quarters {
 }
 
 /// A pair of whole numbers, always in lowest terms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Fraction {
     top: u128,
     bottom: u128,
