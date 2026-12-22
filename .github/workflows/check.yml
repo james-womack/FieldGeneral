@@ -1,0 +1,24 @@
+name: Check
+# Version tags only, by decision. Between tags run the same command by hand,
+# see docs/architecture/platform.md#one-command.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # The Rust version comes from rust-toolchain.toml.
+      - run: cargo test --locked
