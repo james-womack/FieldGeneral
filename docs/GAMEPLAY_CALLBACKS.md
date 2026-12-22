@@ -15,4 +15,4 @@ These are proposed checks. No playtest findings yet. For each tradeoff, link the
 | [AI](playtesting/ai.md) | [P13 strength, P14 fixed wait, P15 surrender offers](playtesting/ai.md#tradeoffs), fairness, personalities, teammates, votes, lessons |
 | [Maps](playtesting/maps.md) | Sizes, starts, [P12 HQ Engineers](playtesting/maps.md#hq-engineers), opening knowledge, site placement, fairness, editor |
 
-Keep balance risks separate from [consistency review](reviews/round-10-audit.md).
+Keep balance risks separate from [consistency review](reviews/round-11-audit.md).

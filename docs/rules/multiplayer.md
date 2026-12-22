@@ -22,7 +22,7 @@
 
 **9.6** Every [repair](health.md#repairs) provider may treat teammates' units, and Engineers may repair teammates' buildings, under the normal limits. The provider's owner spends the AP on their own turn. No permission needed.
 
-**9.7** Teammates' [transports](transport.md#transfers) may carry your units under the normal rules. Only the passenger's owner can start boarding an allied craft, on that unit's activation. Only the craft's owner unloads. An AI owner follows the passenger's [marked destination](ai.md#teamwork) (**11.30**).
+**9.7** Teammates' [transports](transport.md#transfers) may carry your units under the normal rules. Only the passenger's owner can start boarding an allied craft, on that unit's activation. Only the craft's owner unloads. An AI owner follows the passenger's [marked destination](ai.md#teamwork) (**11.30**), which can also be set after [AI takes over](ai.md#takeover) the craft (**[L9](../reviews/round-11-audit.md#findings)**).
 
 **9.8** When a player is eliminated, teammates' passengers and aircraft aboard their craft are removed with it. Remove them before testing the remaining players for [living units and production](victory.md#elimination). Count this as administrative removal, not a [loss](results.md#totals).
 
@@ -79,7 +79,7 @@ Limits against abuse:
 - The [turn timer](commitment.md#deadline) freezes during the pause and resumes with the time left. No fresh timer, AP, undo or [transfer allowance](economy.md#transfers), including after AI takeover or return.
 - Accepted actions finish and stay committed. Dropping cannot cancel a shot, reveal or loss.
 - A returning player sees only what their position could see. AI actions stand and cannot be undone after return.
-- Show everyone who is disconnected from the moment they drop, on any turn. The pause itself uses the neutral [Waiting](visibility.md#forecast) screen, without naming whose turn it is. **[H5](../reviews/round-9-audit.md#findings)** Never show opponents when a pause starts or how much a player has used. Show them AI takeover or return of control only at a normal [forecast refresh](visibility.md#forecast).
+- Show everyone who is disconnected from the moment they drop, on any turn. The pause itself uses the neutral [Waiting](visibility.md#forecast) screen, without naming whose turn it is. **[H5](../reviews/round-9-audit.md#findings)** Never show opponents when a pause starts or how much a player has used. Show them AI takeover or return of control only at a normal [forecast refresh](visibility.md#forecast). The [fixed wait](ai.md#pace) for AI matches starts and stops only after that (**[L3](../reviews/round-11-audit.md#findings)**).
 - Disconnecting never avoids a result. The match counts for the original player as in [results](results.md#summary).
 
 **9.25** If the host leaves or drops, the match continues under the same rules as for any other player, including [surrender on leaving](#surrender) (**[H13](../reviews/round-9-audit.md#decisions)**). Pass host duties to another player. [Round 13](../rounds/13.md) settles how, without exposing hidden information.
@@ -129,18 +129,18 @@ Negotiated draws require every surviving player including each teammate. Recheck
 
 **[H7](../reviews/round-9-audit.md#findings)** A surviving human player means one who currently controls a surviving position. Someone replaced by AI is not a voter until they take back control.
 
-**[H12](../reviews/round-9-audit.md#decisions)** Votes on [idle turns](#idle-turns), [pauses](#agreed-pauses), [timer changes](#match-settings) and [late joining](#joining) need only the connected surviving human players. A disconnected player's missing vote never blocks them, but no vote passes without at least one voter. Draws and team surrenders still need every required player.
+**[H12](../reviews/round-9-audit.md#decisions)** Votes on [idle turns](#idle-turns), [pauses](#agreed-pauses), [timer changes](#match-settings) and [late joining](#joining) need only the connected surviving human players. A disconnected player's missing vote never blocks them, but no vote passes without at least one voter. Draws and team surrenders still need every required player. An [AI surrender offer](ai.md#votes-and-surrender) (**11.34**) also needs only connected players.
 
 Evaluate all teams on the same post-normal-elimination roster before surrender. Recalculate every AI vote at resolution. Evaluate draws among survivors after surrenders. [AI voting](ai.md#votes-and-surrender) follows **11.32–11.33**.
 
-**9.28** [Draw](victory.md#draws), [team surrender](#surrender) and [timer change](#match-settings) proposals stay open for up to 24 ticks (**provisional**).
+**9.28** [Draw](victory.md#draws), [team surrender](#surrender) and [timer change](#match-settings) proposals and [AI surrender offers](ai.md#votes-and-surrender) stay open for up to 24 ticks (**provisional**).
 
 - Required players can vote at any time, including outside their turn and during hidden turns. Voting creates no handoff, pause or extra time. On a shared screen each player votes only while in control.
 - One refusal ends the proposal. An approval can be withdrawn until the proposal passes. Full agreement takes effect at the next [result check](victory.md#result-order), or the next group for a timer change.
 - The same player waits 24 ticks after a proposal closes before making another.
 - **[H18](../reviews/round-9-audit.md#decisions) provisional** [Pause](#agreed-pauses) and [late joining](#joining) requests instead stay open for 60 real seconds. One refusal ends them, and the same player waits 60 seconds to ask again. A joining request also lapses if the original player reconnects.
 
-**9.29** Show required voters only that the proposal is open and their own vote, never who refused or has not answered. Team surrender proposals stay within the team. Update a tick-based expiry only at normal [forecast refreshes](visibility.md#forecast), so it reveals no hidden timing. **[H5](../reviews/round-9-audit.md#findings)** Treat the 24-tick wait the same way. Accept a vote on a proposal that has already expired unseen without comment, and show the expiry at the next refresh.
+**9.29** Show required voters only that the proposal is open and their own vote, never who refused or has not answered. Team surrender proposals stay within the team. An AI side's [surrender offer](ai.md#votes-and-surrender) goes only to the opposing humans who vote on it (**[L7](../reviews/round-11-audit.md#findings)**). Update a tick-based expiry only at normal [forecast refreshes](visibility.md#forecast), so it reveals no hidden timing. **[H5](../reviews/round-9-audit.md#findings)** Treat the 24-tick wait the same way. Accept a vote on a proposal that has already expired unseen without comment, and show the expiry at the next refresh.
 
 ## Surrender
 

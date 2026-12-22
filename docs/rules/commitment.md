@@ -4,7 +4,7 @@
 
 ## Dependencies
 
-Unless specifically committed, an action can be undone if it affected no other unit and no sighting locked it. Restore the exact prior state, including tile, movement allowance and AP. Switching members does not change eligibility. Independent actions may be undone in either order.
+Unless specifically committed, an action can be undone if it affected no other unit and no sighting locked it. AI players [never undo](ai.md#fairness) (**[L1](../reviews/round-11-audit.md#decisions)**). Restore the exact prior state, including tile, movement allowance and AP. Switching members does not change eligibility. Independent actions may be undone in either order.
 
 - A reversible dependency prevents undo only while it stands, such as an ally occupying a vacated origin.
 - A permanent action locks all direct and transitive prerequisites. Undo cannot invalidate it or change cost or effects. Check position, passage, vacancy, vision, AP and participants. Include moves supplying sole spotting or avoiding a resolved blast. Keep unrelated actions reversible. Pending captures and stances follow the same rule.
