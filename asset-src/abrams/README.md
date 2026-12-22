@@ -86,6 +86,17 @@ Create one paint handle per color and swap handles only on primitives whose `Glt
 
 Run `cargo test --locked` for the sample's reversing, pivoting and team isolation checks. In the game, verify that a stationary turn moves the two belts in opposite directions, reverse rolls smoothly through the seam, and firing while aiming preserves the chosen elevation. Check that resetting mid-shot clears particles and that a second tank retains its paint. Inspect deck shadows during a full turret turn.
 
+## Game version
+
+[abrams-game.glb](assets/models/abrams-game.glb) is the light version for matches, within the [limits](../../docs/architecture/client.md#asset-pipeline) of 6,000 triangles and 8 drawn parts. [See it in Bevy](art/abrams-game.png). Build it with `scripts/rebuild_game.sh`, which also runs `scripts/check_game.py` and copies the result to the game's `assets/`.
+
+It keeps the root, facing, pivots, `Team` material and `Fire` clip. It differs in these ways.
+
+- `Track L` and `Track R` are materials with one texture row per link. Instead of playing `Left` and `Right`, add the distance driven to the texture's vertical position. One link is 11.94933 / 42 units.
+- Wheels do not turn. The mantlet recoils with the barrel.
+- No `Demo` clip, flash, sparks or smoke. The game creates effects at `Muzzle`.
+- Paint is vertex color on one material, so a new unit needs no new material.
+
 ## Edit and rebuild
 
 Open [art/abrams-teams.blend](art/abrams-teams.blend) in Blender 5.3. Choose a View Layer to preview Blue, Red, Green or Purple. Press Space to play. The shot begins on frame 103. Use Cycles to see the translucent smoke and cast shadows.
