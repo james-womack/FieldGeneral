@@ -30,8 +30,9 @@
 | Outside crate | Used by | Reason |
 | --- | --- | --- |
 | `ron` | `rules` | Reads the [data files](content.md#data-files) |
-| `serde` | `rules` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
-| `blake3` | `sim` | The [tie priority](simulation.md#seeds) hash, also used for state fingerprints. Its `pure` setting leaves out assembly, so every computer runs the same code |
+| `serde` | All except `client` and `tools` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
+| `postcard` | `store`, `session`, `net` | Turns saves and LAN messages into compact bytes through serde. Approved at stage 2 |
+| `blake3` | `sim`, `store`, `session` | Also save checksums and new match seeds. The [tie priority](simulation.md#seeds) hash, also used for state fingerprints. Its `pure` setting leaves out assembly, so every computer runs the same code |
 
 ## One command
 
@@ -52,7 +53,7 @@ This builds the workspace and runs every test and check, the same on Windows and
 | --- | --- | --- |
 | `rules` | IDs, exact numbers, unit and terrain definitions, **command types**, and shared calculations such as routes, lines, damage and threat | Nothing else here |
 | `sim` | The true match state, checking and resolving commands, ticks and events | `rules` |
-| `view` | What one player knows, the events shown to them, previews and overlays | `rules` |
+| `view` | What one player knows, the events shown to them, previews and overlays. Also the messages between a session and a device, which `session` and `net` share | `rules` |
 | `filter` | Turns true state and events into each player's `view` | `rules`, `sim`, `view` |
 | `ai` | AI decisions | `rules`, `view` |
 | `maps` | Map files, checks, editing steps and the random generator | `rules` |

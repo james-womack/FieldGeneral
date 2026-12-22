@@ -82,6 +82,7 @@ A player-hosted match can also be altered by its host. Events with something at 
 - One player hosts and the other enters the host's address. They connect directly, so each can see the other's local address. No relay, lobby code or account.
 - The host's `session` runs the match and sends the other player only their own [view and shown events](information.md#views), as it will online. The [player host exception](#who-runs-a-match) applies: the host's computer holds everything.
 - Not encrypted, so use it only on a network you trust.
+- The host keeps no save, [as online](storage.md#protection-of-saves), so closing the host's game ends the match.
 - If the connection drops, the match waits and the same player can join again. No AI takeover, host change, votes or spectators.
 
 ## Reconnecting

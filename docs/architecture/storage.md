@@ -8,6 +8,8 @@ All items are **Default** unless marked.
 
 **13.28** One compressed binary file per match, written by the `store` crate.
 
+**Stage 2** Files are binary but not compressed yet. With 480 units and buildings one record takes 131 KB and 10 ms on the development computer, so compression would only save space. Look again when replays or online copies need it. The record for the replay comes with replays.
+
 | Part | Contents |
 | --- | --- |
 | Header | File type, format version, game version, rules version and a checksum. Also what the [save list](../rules/screens.md#menus-and-lobby) shows, and nothing hidden |
@@ -19,6 +21,7 @@ All items are **Default** unless marked.
 
 - **When** After every group commits. On one device also after each [permanent action](../rules/multiplayer.md#saves), and on quitting. Online also when a match freezes mid-group.
 - A save is one full state plus small records added after it. Write a new full state about every 50 groups and on quitting, to a new file that is checked and swapped in, so a crash leaves the old or new save whole. Writing everything after each group would alone take longer than the [1-second wait](ai.md#work-budget) (**[N14](../reviews/round-13-audit.md#findings)**).
+- **Stage 2** Each small record holds everything that changes, not only the difference, so loading recalculates nothing. It is on the disk before anyone is shown its result. The last record may be cut off by a crash and is then dropped, since nobody saw it. Any other damage refuses the save instead of offering an older state. Every accepted order is saved, not only permanent ones.
 - Records from hidden AI groups may be written together, always before anything after them is shown. After a crash in between, the same groups run again with the same result. Show only one save per match and never offer an older one.
 - Saving runs beside play and gives no cue.
 - For an online match each player's game keeps only a small entry for the save list, with the relay's address and nothing hidden.
