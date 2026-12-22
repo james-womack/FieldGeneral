@@ -62,7 +62,7 @@
 | Short | 40 | 480 |
 | Medium | 80 | 960 |
 | Long | 160 | 1,920 |
-| Custom | — | Chosen whole number from 1 |
+| Custom | — | Chosen whole number, minimum 300 |
 
 **9.21** No unit or building bans initially. Every match uses the full [roster](roster.md) and [facilities](buildings.md#facilities). Revisit after playtesting.
 
