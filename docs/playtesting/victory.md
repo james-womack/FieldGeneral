@@ -42,6 +42,10 @@
 | --- | --- |
 | Abuse | Drop repeatedly, just before expiry, mid-animation, on a hidden turn and right after AI takeover. Check the total pause, frozen timer, committed actions, neutral Waiting and no extra information. Track extra thinking time and whether 2 minutes suits real outages. |
 | Idle votes | With the timer off, vote out a slow thinker, an absent player and a hidden turn. Compare first and later votes. Track pressure on slow players and stalling with occasional input. |
+| **P10** Leaving | Compare [leaving as surrender](../rules/multiplayer.md#surrender) with closing the game to get AI takeover instead. Track how often players dodge surrender, accidental losses and leaving during an agreed pause. Revisit if closing the game becomes the usual way out. |
+| **P11** Replaced by AI | Compare results where the AI wins or loses after [takeover](../rules/results.md#summary). Check that the mark is clear and that counting the result as if the player had played on feels fair to both sides. Revisit before adding any rating. |
+| Stopping | Compare agreed stops with the [24-hour wait](../rules/multiplayer.md#saves), one player staying away and the 30-day end. Track blocked matches. |
+| Fog off | Hide loads in transports and Carriers with [fog off](../rules/multiplayer.md#match-settings). Check whether players expect to see them and whether remaining Waiting screens confuse. |
 
 ## [Draws](../rules/victory.md#draws) and [surrender](../rules/multiplayer.md)
 
@@ -51,7 +55,7 @@
 | Stalling | Compare permanent island separation and refusal to draw with hidden transport, cross-gap weapon or future recovery. Remove last route. Repeat patrol with hidden progress. Compare adjacent helpless forces cycling futile orders against one reachable win via cancellation, joint funding or a later deployment. Check B2 even without a tick limit. Check false draws and timing leaks. Test decisive last tick, next tick, jump past limit and viable late delivery protecting until limit. |
 | Proposals | Compare 24-tick [draw and surrender proposals](../rules/multiplayer.md#votes) with longer ones in slow and fast armies. Track missed votes on shared screens, repeated requests and inferred holdouts. |
 | Order | Vote after elimination, then submit late approval with decisive capture pending vs undone. Combine surrender, unanimous draw and permanent separation on final tick. Check reasons, End vs timeout and delays with timer off. |
-| Votes | Concede while blocking third parties, reverse initiative. Remove dissenter, change vote, replace approver or eliminate after surrender. Check private feedback, no vote inheritance and no special AI draw consent. |
+| Votes | Concede while blocking third parties, reverse initiative. Remove a voter who has not approved, withdraw approval, replace approver or eliminate after surrender. Check private feedback, no vote inheritance and no special AI draw consent. |
 | AI | Leave with partial AP and hidden unit. Compare divided vs unanimous human surrender votes. Let last humans leave without surrender. Track position continuity, fog, incentives and remaining AI-only match length. |
 | Batch | Reverse all concessions in duel, teams and free-for-all at End, timeout and limit. Capture Red HQ then all remaining sides surrender vs only one. Verify no earlier HQ priority in zero-survivor draw. |
 

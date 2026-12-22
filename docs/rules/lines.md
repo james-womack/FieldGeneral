@@ -32,6 +32,6 @@ At exact corners use crossing height for both flanks. Cleared sides and trees to
 
 ## Detection
 
-With [fog off](multiplayer.md#match-settings) (**9.16**) every enemy counts as spotted. Only overwatch uses the detection rules below.
+With [fog off](multiplayer.md#match-settings) (**9.16**) every enemy counts as spotted. Only overwatch uses the detection rules below. [Radar scans](#radar) are unavailable.
 
 Seeing forest does not reveal ground occupants. Normal ground detection requires orthogonal adjacency. Airborne observers need distance 0 or 1. Range and obstruction still apply. Contact and overwatch can temporarily reveal. A currently detecting unit or [building](#range) of the same player or [team](multiplayer.md#teams) (**9.2**), including an active [Radar scan](#radar), can spot for ordinary direct fire beyond the shooter's forest sight limit, never through a solid obstruction. Standard [overwatch](overwatch.md) requires own detection.

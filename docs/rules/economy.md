@@ -32,7 +32,7 @@ An accepted [cancellation](production.md#cancellation) can fund a gift before de
 
 Opponents see committed claims only while detecting the holder. Seeing terrain is insufficient. Clear live status on lost detection, leave only ordinary markers. Indistinguishable empty and secretly claimed sites look alike. Keep pending claims and reversible departures private. No new detection, targeting or refreshes.
 
-Hide balances, amounts, transactions and notices from opponents through elimination. Preserve ordinary board observations, event-time filtering in logs and local playback, and inference from visible actions, prices, claims and timing. Show [totals](results.md#totals) only after match end.
+Hide balances, amounts, transactions and notices from opponents and [spectators](multiplayer.md#spectators-and-eliminated-players) (**[H17](../reviews/round-9-audit.md#decisions)**) through elimination. Preserve ordinary board observations, event-time filtering in logs and local playback, and inference from visible actions, prices, claims and timing. Show [totals](results.md#totals) only after match end.
 
 Survivors see surviving teammates' available balances during own input. Only participants receive transfer details. No itemized teammate purchases, orders or payment history. Settle immediately even while waiting. Show receipt privately on return to control, never in Waiting or handoff screens. Protect hidden timing.
 

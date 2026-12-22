@@ -2,9 +2,9 @@
 
 ## Resume
 
-**[Round 9](rounds/09.md) decisions complete through 9.39.** Next, when requested, run the Round 9 consistency audit, then start [Round 10](rounds/10.md).
+**[Round 9](rounds/09.md) and its audit complete.** Next, when requested, start [Round 10](rounds/10.md).
 
-[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md) and [R8 audit](reviews/round-8-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P9](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
+[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md), [R8 audit](reviews/round-8-audit.md) and [R9 audit](reviews/round-9-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P11](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
 
 Carry forward [6.26a supply growth](rules/supply.md#budget) and [6.42 first delay from deployment](rules/scheduling.md#delay). All [roster values](rules/roster.md) are provisional.
 

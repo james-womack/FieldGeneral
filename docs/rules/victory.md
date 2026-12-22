@@ -8,10 +8,11 @@ Check once after each simultaneous [independent event batch](scheduling.md#tick-
 
 1. Normal victory and elimination, original HQ losses before production checks.
 2. [All accepted surrenders](multiplayer.md#surrender) together and their result.
-3. Negotiated draw among current survivors.
-4. Permanent stalemate in the resulting position.
+3. **[H1](../reviews/round-9-audit.md#findings)** End [without human sides](multiplayer.md#saves) if every human's side is eliminated and two or more AI sides survive (**9.32**).
+4. Negotiated draw among current survivors.
+5. Permanent stalemate in the resulting position.
 
-While play continues announce only the eliminated player's identity at the check, even under fog. No cause, attacker, place, hidden timestamp, asset or casualty details in notices, logs or playback. Apply event-time visibility independently. No marker, frozen countdown or access changes, except the [team view](multiplayer.md#spectators-and-eliminated-players) (**9.13**). Allow timing inference. At match end use [shared results](results.md).
+While play continues announce only the eliminated player's identity at the check, even under fog. No cause, attacker, place, hidden timestamp, asset or casualty details in notices, logs or playback. Apply event-time visibility independently. No marker, frozen countdown or access changes, except the [team view](multiplayer.md#spectators-and-eliminated-players) (**9.13**) and the public board with fog off (**[H11](../reviews/round-9-audit.md#decisions)**). Allow timing inference. At match end use [shared results](results.md).
 
 ## Elimination
 

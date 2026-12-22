@@ -26,7 +26,7 @@ The Missile Submarine fires land-attack missiles in either state:
 
 ## Detection
 
-With [fog off](multiplayer.md#match-settings) (**9.16**) submerged submarines are always spotted, except for overwatch.
+With [fog off](multiplayer.md#match-settings) (**9.16**) submerged submarines are always spotted, except for overwatch, and scans are unavailable.
 
 Detect submerged submarines with active sonar or directly overhead on the same tile without a deck between, including from a ship under a bridge. No passive sonar or adjacency detection.
 
