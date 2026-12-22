@@ -9,7 +9,7 @@
 | Producer | Unit | Tier | Role |
 | --- | --- | --- | --- |
 | Barracks | Infantry | Basic | Cheap all-round foot unit. Captures and holds sites |
-| Barracks | [Engineer](buildings.md#construction) | Basic | Builds, clears, demolishes and repairs buildings |
+| Barracks, [HQ](buildings.md#facilities) | [Engineer](buildings.md#construction) | Basic | Builds, clears, demolishes and repairs buildings |
 | Barracks | Machine Gunner | Advanced | Strong against foot, weak against armor |
 | Barracks | Rocket Man | Advanced | Strong against armor, weak against foot |
 | Barracks | Sniper | Advanced | Long range and sight against foot. Fragile, little effect on vehicles |
@@ -202,7 +202,7 @@ All produced at the [Naval yard](buildings.md#facilities).
 | Producer | Unit | Price | Supply | Ticks |
 | --- | --- | ---: | ---: | ---: |
 | Barracks | Infantry | 100 | 1 | 8 |
-| Barracks | Engineer | 150 | 1 | 10 |
+| Barracks, HQ | Engineer | 150 | 1 | 10, or 20 at an [HQ](buildings.md#facilities) |
 | Barracks | Machine Gunner | 200 | 2 | 12 |
 | Barracks | Rocket Man | 200 | 2 | 12 |
 | Barracks | Sniper | 250 | 2 | 12 |

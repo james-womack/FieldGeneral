@@ -28,7 +28,7 @@ Attack previews are free and cancelable. Executing permanently commits even agai
 | [Upgrade](buildings.md#upgrades) or [Radar scan](lines.md#radar) | 2 | No AP left |
 | [Cancellation](production.md#cancellation) | 0 | Player command that prevents skips at operational producers |
 
-Payments and passive benefits alone never prevent a skip. Operational HQs, Cities and Refineries automatically save both AP. Apply [building recovery](scheduling.md#delay) even on skipped activations.
+Payments and passive benefits alone never prevent a skip. Operational Cities and Refineries automatically save both AP. **Revision 10.3** HQs can order [Engineers](buildings.md#facilities), so they skip only without an available order or cancellation. Apply [building recovery](scheduling.md#delay) even on skipped activations.
 
 ## Provisional roster
 

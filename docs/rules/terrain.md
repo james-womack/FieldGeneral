@@ -1,6 +1,6 @@
 # Terrain, elevation and bridges
 
-[Index](../INDEX.md) · [R4](../rounds/04.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R10](../rounds/10.md) · [Movement tests](../playtesting/movement.md)
+[Index](../INDEX.md) · [R4](../rounds/04.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [Movement tests](../playtesting/movement.md)
 
 ## Ground
 
@@ -33,6 +33,7 @@ Editor levels are integers −3 through +3, baseline 0. Check every adjacent pai
 
 **Initial playtest** permanent ground crossings. Revisit demolition after testing. Preserve the surface visibility decision from [A14](../reviews/completed-audits.md).
 
+- **10.11** Straight, any length and width, following [map placement](maps.md#placement).
 - Flat deck at higher bank height. Apply normal step limits and uphill costs at both ends. Road costs, clear sight and direct fire along a level span, no deck cover.
 - Every bridge permits vessels underneath. Deck and water have independent stopping slots even for enemies. Water remains available for sonar.
 - Treat surfaces separately for visibility and area targeting even at equal numeric heights. Require sight of the chosen impact surface. The deck blocks sight and direct fire through it both ways, including overhead and spotted shots. It also blocks [Carrier takeoff and landing](aircraft.md#carrier). A view along the channel may reveal water without identifying occupants.

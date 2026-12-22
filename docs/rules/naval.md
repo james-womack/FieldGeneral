@@ -1,10 +1,10 @@
 # Ships, submarines and sonar
 
-[Index](../INDEX.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [Domains tests](../playtesting/domains.md)
+[Index](../INDEX.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [Domains tests](../playtesting/domains.md)
 
 ## Navigation
 
-Rivers and water under bridges follow ordinary navigation. One endpoint per water tile per layer. Pass through own and [teammates'](multiplayer.md#allied-access) vessels at normal cost within a layer. Enemies block passage there, including [hidden contact](movement.md#contact-and-fallback).
+Rivers and water under bridges follow ordinary navigation. Connected water shares [one height](maps.md#placement) (**10.10**). One endpoint per water tile per layer. Pass through own and [teammates'](multiplayer.md#allied-access) vessels at normal cost within a layer. Enemies block passage there, including [hidden contact](movement.md#contact-and-fallback).
 
 | Layer | Access | Orthogonal step |
 | --- | --- | --- |

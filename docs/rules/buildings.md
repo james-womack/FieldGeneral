@@ -1,15 +1,16 @@
 # Buildings, occupation and capture
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Victory tests](../playtesting/victory.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [Victory tests](../playtesting/victory.md)
 
 ## Facilities
 
-**7.4** The original HQ pays [baseline income](economy.md#payments) but cannot produce units. It supplies no order slots or producer cancellation prompt. For [zero-unit recovery](victory.md#recovery) money alone cannot replace a feasible route to a separate producer.
+**7.4, revision 10.3** The original HQ pays [baseline income](economy.md#payments) and trains Engineers only, replacing an HQ that could not produce. It works as a producer with normal [orders, slots and cancellation](production.md), price and [exits](deployment.md#exits), but builds at half speed (**provisional**), so an Engineer takes 20 ticks instead of 10. Activation timing and income are unchanged. No upgrades or unit repairs. An operational HQ with an open exit counts for [zero-unit recovery](victory.md#recovery).
 
 **7.5** Each facility has its own [orders and queue](production.md). The [roster](roster.md) assigns individual units within these roles.
 
 | Producer | Units |
 | --- | --- |
+| HQ | Engineer only, at half speed |
 | Barracks | Foot |
 | Factory | Other ground |
 | Airfield | Aircraft |
@@ -27,7 +28,7 @@
 
 **7.8** Players can build on any suitable Plains or Road tile without designated plots. Only Forest and Swamp may be cleared for AP. Building and demolition use two turns. See [terrain](terrain.md#ground) and [map setup](../rounds/10.md).
 
-**7.9** Only the Engineer, a foot unit trained at a Barracks, can construct, clear or demolish. It can defend itself at half basic Infantry power. See its [weapons and stats](roster.md#weapons-and-health).
+**7.9** Only the Engineer, a foot unit trained at a Barracks or [HQ](#facilities), can construct, clear or demolish. It can defend itself at half basic Infantry power. See its [weapons and stats](roster.md#weapons-and-health).
 
 **7.10** Apply the [capture](#capture) sequence to each job on the Engineer's own tile. Require ≥1 AP and spend all remaining AP on each of two consecutive activations of the same Engineer. Use the same commitment, undo, interruption and missed follow-up rules. Count legal starts and finishes for [opening checks](scheduling.md#groups). No change to terrain or building functions until the second commitment.
 
@@ -53,7 +54,7 @@ Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute mo
 
 ## Upgrades
 
-**7.20** Only producers upgrade. Unlock advanced [orders](production.md#orders) at that facility only. No global research or changes to existing units, queued orders, AP or building timing. The [roster](roster.md) assigns individual units.
+**7.20** Only producers other than HQs upgrade. Unlock advanced [orders](production.md#orders) at that facility only. No global research or changes to existing units, queued orders, AP or building timing. The [roster](roster.md) assigns individual units.
 
 **7.21** One advanced tier per facility, retaining all basic options and unlocking every advanced order in its category. Require the operational basic producer itself, no other buildings, branches or external research.
 

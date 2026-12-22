@@ -1,6 +1,6 @@
 # Teams, voting, surrender and takeover
 
-[Index](../INDEX.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [Victory tests](../playtesting/victory.md) · [Allied tests](../playtesting/victory.md#allied-access)
+[Index](../INDEX.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [Victory tests](../playtesting/victory.md) · [Allied tests](../playtesting/victory.md#allied-access)
 
 ## Teams
 
@@ -97,7 +97,7 @@ Limits against abuse:
 
 **9.33** Join online through an invitation or a code to a private lobby. No public match list or matchmaking in the first version. Reconsider once there are enough players.
 
-**9.38** The host picks the map, [settings](#match-settings), [teams](#teams) and AI seats, and can remove players. Any change clears every Ready mark. The host starts once everyone is ready.
+**9.38** Starts follow the map's [seats](maps.md#seats), random unless all human players agree to choose (**10.16**). The host picks the map, [settings](#match-settings), [teams](#teams) and AI seats, and can remove players. Any change clears every Ready mark. The host starts once everyone is ready.
 
 **9.34** After the start, a newcomer can replace the AI only in a seat a human left, if all [connected](#votes) surviving human players agree. They inherit the position as [AI takeover](#surrender) does, and the original player can no longer reclaim it. No one who has [spectated](#spectators-and-eliminated-players) or played another seat in that match can take one.
 

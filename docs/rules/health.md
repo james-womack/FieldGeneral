@@ -16,7 +16,7 @@
 | Cost | Require ≥1 AP, spend all remaining provider AP. No recovery saving, recipient AP or resource cost |
 | Range | Same tile or orthogonally adjacent, elevation difference ≤1 |
 | Scaling | Each additional AP adds less than the first |
-| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. **9.6** Includes [teammates'](multiplayer.md#allied-access) units |
+| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) except the HQ repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. **9.6** Includes [teammates'](multiplayer.md#allied-access) units |
 
 **7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at the repairing Airfield](aircraft.md#landing), or aboard the [Carrier](aircraft.md#carrier) repairing them (**[F1](../reviews/round-8-audit.md#findings)**). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
 
