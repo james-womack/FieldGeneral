@@ -5,3 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 build = "build.rs"
+
+[dependencies]
+# `pure` leaves out assembly, so every computer runs the same code.
+blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
+rules = { path = "../rules" }

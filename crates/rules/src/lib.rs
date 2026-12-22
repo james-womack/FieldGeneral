@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+pub mod actor;
 pub mod board;
 pub mod combat;
 pub mod command;

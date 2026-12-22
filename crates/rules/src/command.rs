@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::board::Tile;
+use crate::{board::Tile, combat::AttackLimit, route::RouteError};
 
 /// A player's place in the match, counted from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -110,4 +110,47 @@ impl<Name: Copy> Command<Name> {
             order,
         })
     }
+}
+
+/// What a rejection may say. Only facts the player already knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Reason {
+    MatchOver,
+    NotPlaying,
+    /// Late, repeated or out of order.
+    WrongNumber,
+    /// Another player is in control, or nobody.
+    NotYourTurn,
+    /// Meant for an earlier group.
+    OldGroup,
+    NotYours,
+    /// Skipped, or not part of this group.
+    CannotAct,
+    Resting,
+    /// Has attacked or used all its AP.
+    Finished,
+    Route(RouteError),
+    NoSuchWeapon,
+    NotInSight,
+    /// HQs can never be damaged.
+    Indestructible,
+    Attack(AttackLimit),
+    NoSuchAction,
+    Locked(Lock),
+    /// A later action would no longer work, or would turn out differently.
+    NeededBy(ActionNumber),
+}
+
+/// Why an action can never be undone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lock {
+    /// It sighted an enemy.
+    Sighting,
+    /// It ran into an enemy.
+    Contact,
+    Attack,
+    /// A permanent action needed it.
+    Needed,
+    /// Its group has ended.
+    Ended,
 }
