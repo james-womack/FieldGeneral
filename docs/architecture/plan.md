@@ -27,11 +27,15 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Build** Workspace, pinned versions, automatic checks for [banned features](simulation.md#repeatable-results), Windows and Linux builds, first [data files](content.md#data-files), exact number types.
 
-**Accept**
-- Both systems build and test from a fresh copy with one command.
-- Using a hash map, floating point or clock in `sim` fails the build.
-- The [2-of-3 AP delay](simulation.md#numbers) gives exactly 10 ticks.
-- Remove the roughly 2,200 build files stored under `asset-src/raptor/target` from the repository, after approval.
+**Accept**, results on 2026-12-22
+
+| Test | Result |
+| --- | --- |
+| Both systems build and test from a fresh copy with [one command](platform.md#one-command) | Linux passes. **Windows not run yet.** A Windows compile check from Linux passes, but nothing was linked or run. The first version tag or a Windows PC settles it |
+| Using a hash map, floating point or clock in `sim` fails the build | Passes, also for threads and system randomness, and in `rules` |
+| The [2-of-3 AP delay](simulation.md#numbers) gives exactly 10 ticks | Passes |
+| Wrong values, unknown fields and broken links in [data files](content.md#data-files) name the file and line | Passes |
+| Remove the 2,212 build files under `asset-src/raptor/target`, after approval | Done, history unchanged |
 
 ## Stage 1 — Turn order
 

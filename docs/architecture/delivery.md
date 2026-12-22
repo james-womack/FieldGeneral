@@ -19,7 +19,7 @@ Declined: a full release that waits for the campaign, and skipping early access.
 
 ## Tests
 
-**13.47 Default** Run on Windows and Linux for every change, without graphics unless noted.
+**13.47 Default** Run on every change with [one command](platform.md#one-command), without graphics unless noted. **Revision at stage 0** The build service runs them on Windows and Linux for version tags only, replacing both systems for every change. A fault on the other system can stay unseen until the next tag.
 
 | Kind | Proves |
 | --- | --- |

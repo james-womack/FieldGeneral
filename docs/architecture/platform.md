@@ -19,13 +19,28 @@
 | Tool | Version | Reason |
 | --- | --- | --- |
 | [Bevy](https://crates.io/crates/bevy/0.20.1) | 0.20.1, released 2026-10-28 | Newest stable release, and already used by the [Abrams](../../asset-src/abrams/README.md) and other examples |
-| [Rust](https://github.com/rust-lang/rust/blob/stable/RELEASES.md) | 1.100.1 stable, 2024 edition | Newest stable release on that date, with 1.101 announced for 2026-12-24. Pick again at stage 0. Bevy 0.20.1 needs at least 1.97.1 |
+| [Rust](https://github.com/rust-lang/rust/blob/stable/RELEASES.md) | 1.100.1 stable, 2024 edition | Picked again at [stage 0](plan.md#stage-0--setup) on 2026-12-22 and still the newest stable release. 1.101 is announced for 2026-12-24. Bevy 0.20.1 needs at least 1.97.1 |
 | [Blender](../../asset-src/abrams/README.md#edit-and-rebuild) | 5.3 | Used by the existing asset scripts |
 
-- Pin the exact Rust version in the repository and commit the lockfile. Everyone and the build machine use the same ones.
+- [`rust-toolchain.toml`](../../rust-toolchain.toml) pins the exact Rust version, and the lockfile is committed. Everyone and the build machine use the same ones.
 - Bevy [warns](https://github.com/bevyengine/bevy/blob/v0.20.1/README.md) of breaking changes about every three months and expects a nearly current Rust. Update only between milestones, never during one, following its [migration guides](https://bevy.org/learn/migration-guides/). A bug fix release within 0.20 can be taken at any time.
 - Only the client uses Bevy, so an engine update can never change match results.
 - Add an outside crate only when it saves real work, and list the reason beside it. Avoid community Bevy plugins, since each one can delay an engine update.
+
+| Outside crate | Used by | Reason |
+| --- | --- | --- |
+| `ron` | `rules` | Reads the [data files](content.md#data-files) |
+| `serde` | `rules` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
+
+## One command
+
+    cargo test --locked
+
+This builds the workspace and runs every test and check, the same on Windows and Linux. The first run installs the pinned Rust through [rustup](https://rustup.rs). The [ban on hash maps, floating point, clocks, threads and system randomness](simulation.md#repeatable-results) is part of the build itself, so any build of `rules` or `sim` fails on them. The code is in [`checks/banned.rs`](../../checks/banned.rs).
+
+- [GitHub Actions](../../.github/workflows/check.yml) runs it on Windows and Linux for tags starting with `v`, as [decided at stage 0](delivery.md#tests). It is free while the repository is public.
+- To check Windows between tags, install rustup and its C++ build tools on a Windows PC, clone the repository and run the command.
+- The asset examples are not part of it. Build each with `cargo build --locked` in its own folder.
 
 ## Workspace
 
