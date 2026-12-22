@@ -24,4 +24,4 @@ Open the relevant round for its decisions, dependencies and remaining work. Each
 
 ## Next, when requested
 
-1. [Stage 1](architecture/plan.md#stage-1--turn-order) of implementation, turn order. [Stage 0](architecture/plan.md#stage-0--setup) is complete, except Windows checks, which wait for the playable game in [stage 2](architecture/plan.md#stage-2--small-3d-match)
+1. [Stage 1](architecture/plan.md#stage-1--turn-order) of implementation, turn order. [Stage 0](architecture/plan.md#stage-0--setup) is complete, except Windows checks, which wait for the end of [stage 3](architecture/plan.md#stage-3--basic-editor)
