@@ -15,7 +15,7 @@ Open the relevant round for its decisions, dependencies and remaining work. Each
 - [Round 7 — Buildings and base development](rounds/07.md)
 - [Round 8 — Unit roster and progression](rounds/08.md)
 
-[Combined R4–5 resolutions](reviews/completed-audits.md) · [Completed R6 audit](reviews/round-6-audit.md) · [Completed R7 audit](reviews/round-7-audit.md) · [R8 audit handoff](reviews/round-8-audit.md)
+[Combined R4–5 resolutions](reviews/completed-audits.md) · [Completed R6 audit](reviews/round-6-audit.md) · [Completed R7 audit](reviews/round-7-audit.md) · [Completed R8 audit](reviews/round-8-audit.md)
 
 ## Remaining rounds in order
 

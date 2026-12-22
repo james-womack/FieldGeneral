@@ -29,7 +29,7 @@
 
 | Concern | Compare or observe |
 | --- | --- |
-| Composition | Compare light and heavy mixes, cheap holders and overweight order despite funds. Vary bonuses near ceiling including excess then remove them. Measure unused capacity, income lead, recovery, handoffs and eight-player performance. Compare first City (+12) vs Refinery. Track the 24-point relative swing on capture before clipping, blocked deployments and the partial gain at City 15. Repeat with actual weights. |
+| Composition | Compare light and heavy mixes, cheap holders and overweight order despite funds. Vary bonuses near ceiling including excess then remove them. Measure unused capacity, income lead, recovery, handoffs and eight-player performance. Compare first City (+12) vs Refinery. Track the 24-point relative swing on capture before clipping, blocked deployments and the partial gain at City 15. Use the [8.14 weights](../rules/roster.md#prices-supply-and-build-time). |
 | Ownership | Occupy, undo or commit capture, destroy and neutralize a bonus site. Compare transport boarding, unloading and sinking full craft. Check contributions, supply freed once and cargo privacy. |
 | Reservations | Let two grouped producers compete for the last funds or supply including waiting orders. Reverse priority, preview, reject, duplicate and expire. Strand all capacity with no units. Compare guaranteed release vs enemy help or permanent block. Check conversion and release once. |
 | Reduced cap | Drop below living plus reserved or only reservations. Restore equality via loss, cancellation or scheduled change. Compare occupied producer, separate vs shared exits and group vs batch release. Check active work, next-tick waves and first delays. |

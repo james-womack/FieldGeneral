@@ -6,9 +6,9 @@
 
 One movement point per orthogonal step regardless of terrain or height below. See [airborne sight and fire](lines.md#range). **Deferred** fuel limits, none for initial testing.
 
-One airborne endpoint per tile, independent of lower slots. Fly through friendly or enemy aircraft, including transit over a facility during takeoff and declared landing. Never stop airborne in an occupied slot. Use [fallback](movement.md#contact-and-fallback) on hidden occupancy, including original ground slot if no legal airborne stop after launch.
+One airborne endpoint per tile, independent of lower slots. Fly through friendly or enemy aircraft, including transit over a facility during takeoff and declared landing. Never stop airborne in an occupied slot. Use [fallback](movement.md#contact-and-fallback) on hidden occupancy, including the original ground or [Carrier](#carrier) slot if no legal airborne stop after launch.
 
-Takeoff is part of the first move for 1 AP total. Check airborne [interception](overwatch.md#reaction) immediately above the facility before any horizontal step. Remaining AP may fund an attack.
+Takeoff is part of the first move for 1 AP total. Check airborne [interception](overwatch.md#reaction) immediately above the facility before any horizontal step. Remaining AP may fund an attack. **[F6](../reviews/round-8-audit.md#decisions)** Aircraft parked at an Airfield or aboard a Carrier cannot attack or arm [overwatch](overwatch.md#stance) until they take off.
 
 **7.33** A surviving parked aircraft may take off normally from a [destroyed Airfield](buildings.md#damage-and-removal), including interception and fallback to its original slot. The cleared site supports neither landing nor Airfield repairs.
 
@@ -24,11 +24,14 @@ See [7.35 deployment](deployment.md#exits) for newly produced aircraft.
 
 **8.2** The [Carrier](roster.md#naval) holds up to two owned aircraft, excluding the Bomber and Strategic Bomber. It never produces aircraft.
 
-- Use [declared landing](#landing) with a vacant Carrier slot in place of the ground slot.
+- Use [declared landing](#landing) with a vacant Carrier slot in place of the ground slot. **[F1](../reviews/round-8-audit.md#findings)** Approach steps draw overwatch normally. Touchdown aboard adds no ground overwatch check, since aircraft aboard cannot be targeted.
 - Aircraft aboard keep their own countdowns and turns, move with the ship and [take off](#flight) on their own first move. They are not frozen like [cargo](transport.md#timing).
 - The Carrier [repairs](health.md#repairs) aircraft aboard on its own activation under the normal all-AP rule.
 - Destroying the Carrier destroys every aircraft aboard and counts each as a [loss](results.md#totals). Airborne aircraft survive.
 - Attacks and blasts affect only the ship. Aircraft aboard cannot be targeted or damaged separately.
+- **[F7](../reviews/round-8-audit.md#decisions)** Aircraft aboard provide no sight. Opponents cannot inspect them, whether any are aboard, or their timeline entries. Launches and landings follow normal visibility. Apply the same [secrecy](transport.md#cargo) to losses when the ship sinks.
+- **[F8](../reviews/round-8-audit.md#decisions)** A Transport Copter can land aboard only when empty.
+- **[F9](../reviews/round-8-audit.md#decisions)** No takeoff or landing while the Carrier is under a [bridge deck](terrain.md#bridges). Aircraft aboard with no other action skip normally.
 
 ## Helicopters
 

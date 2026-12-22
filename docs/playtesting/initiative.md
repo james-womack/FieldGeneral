@@ -31,6 +31,6 @@
 | --- | --- |
 | Surprise | Compare absent, visible and concealed stances on one lane. Vary animation length. Check recognition of shooter, damage, undo loss and pause fatigue. |
 | Extra AP | Commit 1–3 AP to identical defense. Track unnecessary moves before arming and value of enhanced effects. |
-| Preview | Arm, switch and undo versus commit or timeout. Check AP, private icon and identical overlays with concealed blockers. Test same-player spotting outside defender sight against any approved exceptions. Ask if coverage implies a guaranteed shot. |
+| Preview | Arm, switch and undo versus commit or timeout. Check AP, private icon and identical overlays with concealed blockers. Check same-player spotting outside defender sight never triggers a shot. Ask if coverage implies a guaranteed shot. |
 | Speed | Cross between fast and slow stance expirations. Track renewals and prediction. |
 | Overlap | Decoy then valuable target. Swap speeds. Compare first-shot kill with three shots (+4 seconds). Verify remaining stances, concealment, damage attribution and decoy strength. |

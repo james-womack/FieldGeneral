@@ -2,7 +2,7 @@
 
 [Index](../INDEX.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [Producers](buildings.md#facilities) · [Upgrades](buildings.md#upgrades)
 
-**8.1** Units approved for the first playtest. Names and roles only. [AP](activation.md#provisional-roster), [movement and tempo](#movement-and-tempo), [sight](#sight), [weapons and health](#weapons-and-health) and [prices, supply and build time](#prices-supply-and-build-time) are provisional playtest values.
+**8.1** Units approved for the first playtest. Tables below give names and roles. [AP](activation.md#provisional-roster), [movement and tempo](#movement-and-tempo), [sight](#sight), [weapons and health](#weapons-and-health) and [prices, supply and build time](#prices-supply-and-build-time) are provisional playtest values.
 
 ## Ground
 
@@ -27,7 +27,7 @@
 
 **8.12** Humvee and Armored Personnel Carrier added. See their [transport rules](transport.md#ground-transports).
 
-Any [foot unit](buildings.md#capture) can capture. When setting stats, separate rockets from Artillery through blast, damage or range, since [damage is deterministic](combat.md#damage). Keep Mortar from replacing Rocket Man, Machine Gunner or Artillery.
+Any [foot unit](buildings.md#capture) can capture. Rockets differ from Artillery through blast, damage and range, since [damage is deterministic](combat.md#damage). When tuning stats, keep that separation and keep Mortar from replacing Rocket Man, Machine Gunner or Artillery.
 
 ## Air
 
@@ -43,7 +43,7 @@ All produced at the [Airfield](buildings.md#facilities).
 | Close Air Support | Advanced | Fixed-wing ground attacker with a rotary cannon. Very effective against foot and vehicles, slightly better than the Helicopter against Fighters |
 | Transport Copter | Basic | Carries foot units only |
 | Heavy Transport Copter | Advanced | Also carries ground vehicles |
-| AWACS | Basic | Flying long-range spotter with little or no attack |
+| AWACS | Basic | Unarmed flying long-range spotter |
 
 **Revision 8.10** Close Air Support replaces the Attack Helicopter. Movement sits between Helicopter and Fighter. AP, speed and sight carry over provisionally.
 
@@ -110,7 +110,7 @@ All produced at the [Naval yard](buildings.md#facilities).
 
 ## Sight
 
-**8.9 provisional** Base [sight](lines.md#range) in tiles on level ground. The last column is detection of an airborne [Stealth Fighter](aircraft.md#stealth), assuming its missile range is 4. Submerged submarines use [half sight](naval.md#detection).
+**8.9 provisional** Base [sight](lines.md#range) in tiles on level ground. The last column is detection of an airborne [Stealth Fighter](aircraft.md#stealth), whose missile range is 4. Submerged submarines use [half sight](naval.md#detection).
 
 | Class | Unit | Sight | Against stealth |
 | --- | --- | ---: | ---: |
@@ -152,7 +152,7 @@ All produced at the [Naval yard](buildings.md#facilities).
 
 ## Weapons and health
 
-**8.11 provisional** Range is [Manhattan distance](lines.md#range) and direct fire unless marked. Blast is the diamond radius, 0 for one tile. Base damage uses [damage types](combat.md#damage-types). A second row is a second weapon. Players see health as a [percentage](health.md#survival).
+**8.11 provisional** Range is [Manhattan distance](lines.md#range) and direct fire unless marked. Blast is the diamond radius, 0 for one tile. Base damage uses [damage types](combat.md#damage-types). A second row is a second weapon. Ground targets include buildings, [parked aircraft](aircraft.md#landing) and beached landers. Players see health as a [percentage](health.md#survival).
 
 | Unit | Health | Weapon | Base | Range | Blast | Targets |
 | --- | ---: | --- | ---: | --- | --- | --- |

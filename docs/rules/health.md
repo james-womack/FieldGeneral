@@ -4,7 +4,7 @@
 
 ## Survival
 
-**8.11 provisional** Maximum HP varies by [unit](roster.md#weapons-and-health), 60–160 with 100 as standard. In play show health as 0–100% of maximum, including [structures](buildings.md#damage-and-removal), damage and repair previews. A Unit Directory lists true HP values. Rules always use exact HP, so a survivor never shows 0% and a damaged unit never shows 100%. See [building HP and protection](buildings.md#damage-and-removal). Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
+**8.11 provisional** Maximum HP varies by [unit](roster.md#weapons-and-health), 60–160 with 100 as standard. In play show health as 0–100% of maximum, including [structures](buildings.md#damage-and-removal), damage and repair previews. A Unit Directory lists true HP values. Rules always use exact HP. Limit the display to 1–99% for any damaged survivor, so it never shows 0% or 100%. See [building HP and protection](buildings.md#damage-and-removal). Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
 
 ## Repairs
 
@@ -18,7 +18,7 @@
 | Scaling | Each additional AP adds less than the first |
 | Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. Allied permission awaits [R9](../rounds/09.md) |
 
-**7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at an owned Airfield](aircraft.md#landing). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
+**7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at an owned Airfield](aircraft.md#landing), or aboard the [Carrier](aircraft.md#carrier) repairing them (**[F1](../reviews/round-8-audit.md#findings)**). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
 
 **7.29–7.30** An Engineer may also repair a damaged, surviving [building](buildings.md#damage-and-removal) it owns under the same range, rate, all-AP cost and repeat rules. Cap at maximum building HP. Repair uses the Engineer's activation, so it cannot restart or advance suspended operations or break capture.
 

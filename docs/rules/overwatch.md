@@ -4,7 +4,7 @@
 
 ## Stance
 
-Only designated units may deliberately arm on their own activation. Require ≥1 AP and spend all remaining AP, with no recovery saving. Until End or timeout the pending stance is private and undo restores exactly the committed AP subject to [dependencies](commitment.md#dependencies).
+Only designated units may deliberately arm on their own activation. [Parked aircraft](aircraft.md#flight) cannot. Require ≥1 AP and spend all remaining AP, with no recovery saving. Until End or timeout the pending stance is private and undo restores exactly the committed AP subject to [dependencies](commitment.md#dependencies).
 
 On commitment show a small icon on visible armed enemies. Show coverage only on inspection, using observer information alone. Hidden blockers cannot alter it. Clear both when stance or visibility ends.
 
@@ -18,7 +18,7 @@ Standard coverage spans all directions in normal weapon range with usual visibil
 | SAM | 3, reduced from 5 |
 | Fighter | 2, reduced from 3 |
 | Stealth Fighter | 3, reduced from 4 |
-| Cruiser air-defense missiles | 3, reduced from 4 |
+| Cruiser, air-defense missiles only (**[F12](../reviews/round-8-audit.md#decisions)**) | 3, reduced from 4 |
 
 **8.13** A unit with two weapons uses the legal one dealing the most damage. Infantry, Engineer and all transports cannot use overwatch. **Revisit after playtesting** indirect units, including Mortar, if they prove too weak.
 
@@ -28,7 +28,7 @@ Check each entered step, even starting within coverage. Standard overwatch trigg
 
 | Also check | No extra check |
 | --- | --- |
-| Takeoff, touchdown, successful [unloading](transport.md#transfers) | Standing still, attacking in place, boarding, diving, surfacing, failed transitions or merely becoming visible |
+| Takeoff, touchdown except [aboard a Carrier](aircraft.md#carrier), successful [unloading](transport.md#transfers) | Standing still, attacking in place, boarding, diving, surfacing, failed transitions or merely becoming visible |
 
 One shot per stance regardless of outcome. Firing ends it immediately. Otherwise expire at the defender's next activation start or on boarding. Renewal costs AP again.
 

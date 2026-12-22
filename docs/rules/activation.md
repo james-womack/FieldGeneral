@@ -32,7 +32,7 @@ Payments and passive benefits alone never prevent a skip. Operational HQs, Citie
 
 ## Provisional roster
 
-Initial playtest estimates. Upgrades keep the starting budget to avoid automatically gaining actions and faster recovery. **8.6–8.7** set AP for submarines, transports, helicopters, Close Air Support, Engineer and Mortar.
+Initial playtest estimates. Advanced units keep the budget of their basic counterpart to avoid automatically gaining actions and faster recovery, except the Armored Personnel Carrier with 3 AP against the Humvee's 2. **8.6–8.7** set AP for submarines, transports, helicopters, Close Air Support, Engineer and Mortar.
 
 | Domain | 1 AP | 2 AP | 3 AP |
 | --- | --- | --- | --- |

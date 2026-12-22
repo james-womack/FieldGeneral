@@ -38,6 +38,6 @@ Deterministic, no hit roll, including overwatch. Use typed damage and correspond
 
 Include center and every tile within diamond radius, clipped at map edges. Full base damage throughout. **Provisional** diamonds only. Revisit special patterns after playtesting.
 
-- Blast domains are independent of targeting. Apply to eligible units and buildings regardless of owner, warning in preview about visible friendly hits. Resolve each target separately, including [building protection](buildings.md#damage-and-removal).
+- **[F2](../reviews/round-8-audit.md#findings)** A blast reaches the domains in its weapon's [target list](roster.md#weapons-and-health), whatever occupant or empty tile was aimed at. No current blast reaches airborne aircraft or submerged submarines. Apply to eligible units and buildings regardless of owner, warning in preview about visible friendly hits. Resolve each target separately, including [building protection](buildings.md#damage-and-removal).
 - From impact to target, halve remaining splash once per continuous barrier before cover. Ground above line and mountain rock with less than 2 levels clearance form one barrier where continuous. Separate stretches compound. Ignore incoming trajectory and intervening trees. At exact corners only two obstructed flanks count toward a barrier. See [decks](terrain.md#bridges).
 - Resolve all damage to concealed enemies privately. Attacker sees the empty-ground explosion, no hit, damage, kill or log cues. Retain markers until normal observation clears them. Undo never depends on results.

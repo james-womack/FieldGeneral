@@ -21,7 +21,7 @@ Use three ground movement classes. Mountain access is foot only. Swamp costs mor
 | Mountain | 3 | — | — | 50% / 25% |
 | Urban | 1 | 1 | 1 | Provisional 50% / 50% foot, 25% / 25% wheeled, tracked and permitted parked aircraft |
 
-At equal height, all except forest and mountain are open for sight and fire, with no intervening reduction or concealment. Foot, wheeled and tracked units can enter these tiles and forest. Apply [line checks](lines.md) separately. Urban cover grants no landing permission or movement class.
+At equal height, all except forest and mountain are open for sight and fire, with no intervening reduction or concealment. Foot, wheeled and tracked units can enter these tiles and forest. Apply [line checks](lines.md) separately. Urban cover grants no landing permission or movement class. Parked aircraft cannot currently use it, since [Airfields](buildings.md#construction) are never urban.
 
 Rivers use ordinary water, navigation and bridges with no special currents or crossings. **Provisional** one water type, no depth classes. **Revisit after testing** water depths and additional terrain. Snow, ice, rubble and ruins remain candidates only.
 
@@ -35,5 +35,5 @@ Editor levels are integers −3 through +3, baseline 0. Check every adjacent pai
 
 - Flat deck at higher bank height. Apply normal step limits and uphill costs at both ends. Road costs, clear sight and direct fire along a level span, no deck cover.
 - Every bridge permits vessels underneath. Deck and water have independent stopping slots even for enemies. Water remains available for sonar.
-- Treat surfaces separately for visibility and area targeting even at equal numeric heights. Require sight of the chosen impact surface. The deck blocks sight and direct fire through it both ways, including overhead and spotted shots. A view along the channel may reveal water without identifying occupants.
+- Treat surfaces separately for visibility and area targeting even at equal numeric heights. Require sight of the chosen impact surface. The deck blocks sight and direct fire through it both ways, including overhead and spotted shots. It also blocks [Carrier takeoff and landing](aircraft.md#carrier). A view along the channel may reveal water without identifying occupants.
 - Trace blasts from the chosen surface. Halve damage crossing the deck either way without changing eligible domains.

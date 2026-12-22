@@ -57,4 +57,4 @@ Opponents cannot inspect contents, emptiness or delays. Show only independently 
 
 **8.13** The [Humvee](roster.md#ground) carries one foot unit and the Armored Personnel Carrier two. Board and unload on orthogonally adjacent land without a beach. Apply [transfer](#transfers), [timing](#timing) and [cargo](#cargo) rules as for landers, including passenger step limits. Destruction kills passengers.
 
-Both [heal adjacent foot units](health.md#repairs), never passengers aboard. They can ride a Heavy Lander or Heavy Transport Copter only when empty. No craft may carry another loaded craft.
+Both [heal adjacent foot units](health.md#repairs), never passengers aboard. They can ride a Heavy Lander or Heavy Transport Copter only when empty. No craft, including a [Carrier](aircraft.md#carrier), may carry another loaded craft.

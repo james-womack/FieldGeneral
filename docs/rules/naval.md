@@ -13,7 +13,9 @@ Rivers and water under bridges follow ordinary navigation. One endpoint per wate
 
 Both states share the activation movement allowance. **Revision 8.6** Dive for 2 AP or surface for 1 AP as a separate action into a vacant destination slot, replacing 1 AP for both. Apply [sightings](movement.md#sightings) and blocked transition rules. No overwatch for the change alone. Later steps use normal detection and targeting in the new state. Remaining AP available.
 
-**8.5** Both submarines can fire torpedoes at ships and submarines while submerged and stay submerged. The Missile Submarine fires land-attack missiles in either state:
+**8.5** Both submarines can fire torpedoes at ships and submarines while submerged and stay submerged. **[F10](../reviews/round-8-audit.md#decisions)** Any land tile between shooter and target blocks a torpedo at every height, with both land flanks required at an exact corner as for [sonar](#detection). Water under bridges stays open. A [beached lander](transport.md#shoreline) can still be hit when only water lies between. Other [direct fire checks](lines.md#obstruction) apply.
+
+The Missile Submarine fires land-attack missiles in either state:
 
 | State | Missile AP | Range |
 | --- | --- | --- |
@@ -32,4 +34,4 @@ Detect submerged submarines with active sonar or directly overhead on the same t
 - Briefly reveal the scanner to each detected submarine's owner, then restore normal visibility and markers.
 - **Provisional** radius 4. [Revisit duration and scanning overall](../playtesting/domains.md) after testing.
 
-**8.9** A submerged submarine sees surface targets at half its [normal sight](roster.md#sight), rounded down, minimum 1, before height is applied. That gives the Submarine 1 tile and the Missile Submarine 2. It does not see airborne units. Finding other submerged submarines follows the sonar and overhead rules above.
+**8.9** A submerged submarine sees ships, land, ground units and buildings (**[F11](../reviews/round-8-audit.md#decisions)**) at half its [normal sight](roster.md#sight), rounded down, minimum 1, before height is applied. That gives the Submarine 1 tile and the Missile Submarine 2. [Concealment and obstruction](lines.md#detection) apply normally. It does not see airborne units. Finding other submerged submarines follows the sonar and overhead rules above.

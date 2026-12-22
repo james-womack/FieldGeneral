@@ -18,7 +18,7 @@ Detection and spotting persist through switches until [group](scheduling.md#grou
 
 ## Obstruction
 
-Trace a straight line between endpoints for sight and direct fire. Sample halfway between entry and exit within each intervening tile interior. Individual buildings block neither ground sight nor direct fire. Use underlying terrain. Intervening ground units of either side do not block direct shots.
+Trace a straight line between endpoints for sight and direct fire. Sample halfway between entry and exit within each intervening tile interior. Individual buildings block neither ground sight nor direct fire. Use underlying terrain. [Torpedoes](naval.md#navigation) are also blocked by any land between. Intervening ground units of either side do not block direct shots.
 
 | Obstacle | Sight | Direct fire |
 | --- | --- | --- |

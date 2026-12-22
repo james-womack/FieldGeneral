@@ -10,7 +10,7 @@ On losing sight, immediately remove the enemy's forecast entry and tooltip. Leav
 
 ## Forecast
 
-Show only order and [groups](scheduling.md#groups) on the timeline. Each visible unit or building, including enemies and individual group members, is hoverable. Show only two labeled numbers, Remaining ticks and Speed. No bars or tick segments. Undiscovered enemies can preempt visible actors without appearing.
+Show only order and [groups](scheduling.md#groups) on the timeline. Each visible unit or building, including enemies and individual group members, is hoverable. Enemy [aircraft aboard a Carrier](aircraft.md#carrier) count as hidden. Show only two labeled numbers, Remaining ticks and Speed. No bars or tick segments. Undiscovered enemies can preempt visible actors without appearing.
 
 Freeze countdowns per observer through hidden activations, even on reopening a tooltip. Refresh together when the next activation visible to that observer begins. Use accurate order and ticks at normal refreshes even when unseen actions changed visible recovery. Allow inference. Hidden actions never cause early refreshes or disclose actors, timestamps, AP breakdowns, reasons or replay cues.
 
