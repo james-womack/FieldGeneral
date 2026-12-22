@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/rules", "crates/sim"]
+# The model previews use Bevy and stay separate workspaces.
+exclude = ["asset-src", "examples"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+# Stop on overflow in every build (13.10).
+[profile.release]
+overflow-checks = true

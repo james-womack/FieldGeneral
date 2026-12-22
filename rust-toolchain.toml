@@ -1,0 +1,5 @@
+# Reasons and update rules: docs/architecture/platform.md#versions
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
