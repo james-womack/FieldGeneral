@@ -4,7 +4,7 @@
 
 ## Survival
 
-**Provisional** 100 maximum unit HP. Buildings separate. Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
+**Provisional** 100 maximum unit HP. See [building HP and protection](buildings.md#damage-and-removal). Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
 
 ## Repairs
 
@@ -16,7 +16,11 @@
 | Cost | Require ≥1 AP, spend all remaining provider AP. No recovery saving, recipient AP or resource cost |
 | Range | Same tile or orthogonally adjacent, elevation difference ≤1 |
 | Scaling | Each additional AP adds less than the first |
-| Eligibility | Define recipients per provider in [building](../rounds/07.md) and [roster](../rounds/08.md) reviews |
+| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. [R8](../rounds/08.md) assigns mobile providers. Allied permission awaits [R9](../rounds/09.md) |
+
+**7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at an owned Airfield](aircraft.md#landing). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
+
+**7.29–7.30** An Engineer may also repair a damaged, surviving [building](buildings.md#damage-and-removal) it owns under the same range, rate, all-AP cost and repeat rules. Cap at maximum building HP. Repair uses the Engineer's activation, so it cannot restart or advance suspended operations or break capture.
 
 ## Deferred effects
 

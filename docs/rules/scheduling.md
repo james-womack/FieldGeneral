@@ -7,11 +7,13 @@
 Units and buildings share a chronological tick schedule. Each has speed, cooldown and a next activation. Faster actors activate proportionally more often before rounding. At speed 100 full expenditure gives base cooldown.
 
     delay = max(1, ceil(base cooldown × 100 / speed × (1 − discount)))
-    unit discount = maximum discount × remaining AP / starting AP
+    discount = maximum discount × remaining AP / starting AP
 
-Combine first, round up once, discard the fraction. Saving all AP gives the maximum discount on Wait or automatic skip. **Provisional** unit maximum 50%. Base cooldowns and building parameters remain open. [Income sources](economy.md#payments) also benefit from AP savings.
+Combine first, round up once, discard the fraction. Saving all AP gives the maximum discount on Wait or automatic skip. **Provisional** unit maximum 50%. Unit base cooldowns await [R8](../rounds/08.md). [Income sources](economy.md#payments) also benefit from AP savings.
 
-First activations use zero discount. Starting units and buildings count from tick 0. There is no opening round. **Revision 6.42** starts the full first delay for new units at [actual deployment](deployment.md#batch), superseding production completion.
+**7.3 provisional** All buildings use speed 100, base cooldown 12 and maximum discount ⅓. With [2 AP](activation.md#building-budgets), spending 2 / 1 / 0 gives 12 / 10 / 8 ticks. This never speeds up [queue work](production.md#queue).
+
+First activations use zero discount. Starting units and buildings count from tick 0. There is no opening round. [New construction](buildings.md#construction) and [capture](buildings.md#capture) start full building delays at completion. **Revision 6.42** starts the full first delay for new units at [actual deployment](deployment.md#batch), superseding production completion.
 
 ## Tick order
 

@@ -10,7 +10,7 @@ With the full movement allowance intact a ground unit may spend it all on one ot
 
 ## Routing
 
-Edit or cancel previews freely. Start without extra confirmation for [1 AP](activation.md#actions). Use only visible information, including visible overwatch coverage. Hidden threats never change suggestions.
+Edit or cancel previews freely. Start without extra confirmation for [1 AP](activation.md#actions). Use only visible information and [last seen terrain](visibility.md#observation), including visible overwatch coverage. Hidden threats never change suggestions.
 
 - **Avoid overwatch** starts on each match and persists per player across units and activations. Toggle freely to recalculate the same destination. Off minimizes cost. On prefers affordable unexposed routes, then minimum cost. If no affordable route avoids exposure, warn and minimize distinct visible defenders covering entered tiles, then cost. Count repeated crossings once per defender.
 - Break remaining ties by fewest steps, fewest turns, then map north, east, south, west at first difference regardless of camera rotation.

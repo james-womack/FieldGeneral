@@ -1,12 +1,20 @@
 # Sight and fire lines
 
-[Index](../INDEX.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Combat tests](../playtesting/combat.md) · [Domains tests](../playtesting/domains.md)
+[Index](../INDEX.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Combat tests](../playtesting/combat.md) · [Domains tests](../playtesting/domains.md)
 
 ## Range
 
 Use horizontal Manhattan distance (diamond). Set weapon and sight ranges independently. Elevation alone changes neither damage nor direct or indirect range. Ground sight per target is max(1, base sight + observer elevation − target elevation), with no upper cap. Still check obstruction and concealment.
 
 All airborne units stay at +5. If either endpoint is airborne, use base sight range without height adjustment. Apply normal line and corner checks to sloping lines with airborne endpoints. Airborne targets receive no ground cover. Intervening reductions still apply.
+
+**7.18** Operational [buildings](buildings.md#facilities) provide continuous ordinary sight and spotting to their owner as ground observers with base sight 1. Apply elevation, obstruction and concealment normally. Lose it on [suspension](buildings.md#occupation), destruction or neutralization. No AP or activation needed. Spotting never substitutes for overwatch's own detection.
+
+## Radar
+
+**7.19** A constructed or starting [Radar](buildings.md#facilities) can spend 2 AP to scan a provisional 5-tile diamond centered on itself through terrain, concealment and bridge decks. Reveal surface and airborne targets to its owner, including ground occupants, buildings and surface vessels. No submerged or embarked contacts. [R8](../rounds/08.md) reviews stealth interactions. Permit the scan even with no contacts. Commit on execution like [sonar](naval.md#detection), no refund or undo.
+
+Detection and spotting persist through switches until [group](scheduling.md#groups) End or timeout, then apply ordinary [fog and markers](visibility.md#observation). No new attack rights through solid obstacles or changes to reaction detection. An earlier opening skip stands even if a target is revealed. A solo scan may provide intelligence without an opportunity to fire.
 
 ## Obstruction
 
@@ -24,4 +32,4 @@ At exact corners use crossing height for both flanks. Cleared sides and trees to
 
 ## Detection
 
-Seeing forest does not reveal ground occupants. Normal ground detection requires orthogonal adjacency. Airborne observers need distance 0 or 1. Range and obstruction still apply. Contact and overwatch can temporarily reveal. A currently detecting unit of the same player can spot for ordinary direct fire beyond the shooter's forest sight limit, never through a solid obstruction. Standard [overwatch](overwatch.md) requires own detection.
+Seeing forest does not reveal ground occupants. Normal ground detection requires orthogonal adjacency. Airborne observers need distance 0 or 1. Range and obstruction still apply. Contact and overwatch can temporarily reveal. A currently detecting unit or [building](#range) of the same player, including an active [Radar scan](#radar), can spot for ordinary direct fire beyond the shooter's forest sight limit, never through a solid obstruction. Standard [overwatch](overwatch.md) requires own detection.

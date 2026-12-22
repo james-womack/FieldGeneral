@@ -2,6 +2,8 @@
 
 [Testing register](../GAMEPLAY_CALLBACKS.md) · [Index](../INDEX.md)
 
+[Engineer clearing](../rules/buildings.md#construction) — Compare a forest screen or swamp crossing before and after clearing, including newly exposed observers, approach time and permanent loss of cover. Test a missed follow-up, departure undo and timeout on each step. Check elevation and four activations to clear then build.
+
 ## [Movement](../rules/movement.md)
 
 | Concern | Compare or observe |

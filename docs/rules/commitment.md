@@ -1,6 +1,6 @@
 # Undo and group commitment
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R9](../rounds/09.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
 
 ## Dependencies
 
@@ -10,7 +10,7 @@ Unless specifically committed, an action can be undone if it affected no other u
 - A permanent action locks all direct and transitive prerequisites. Undo cannot invalidate it or change cost or effects. Check position, passage, vacancy, vision, AP and participants. Include moves supplying sole spotting or avoiding a resolved blast. Keep unrelated actions reversible. Pending captures and stances follow the same rule.
 - Use known requirements and action footprint. Secret hits or casualties must never change controls or explanations. Apply [event-time visibility](visibility.md#playback) to newly committed moves.
 
-[Purchases and cancellations](production.md) and [transfers](economy.md#transfers) use the same dependency test. After acceptance keep the payment or refund, AP cost, reservation change and any used transfer allowance through unrelated undo.
+[Purchases and cancellations](production.md), [Engineer work](buildings.md#construction), [upgrades](buildings.md#upgrades) and [transfers](economy.md#transfers) use the same dependency test. For irreversible transactions keep the payment or refund, AP cost, reservation change and any used transfer allowance through unrelated undo.
 
 ## Deadline
 

@@ -2,12 +2,16 @@
 
 [Testing register](../GAMEPLAY_CALLBACKS.md) · [Index](../INDEX.md)
 
+## Building defense
+
+**P7** Track [unarmed buildings](../rules/buildings.md#facilities) under early raids, defended approaches and consecutive captures. Compare HQ loss and time to intervene against the two-step capture window. Revisit building weapons if captures prove too easy.
+
 ## [Occupation and capture](../rules/buildings.md)
 
 | Concern | Compare or observe |
 | --- | --- |
 | Suspension | Cross, stop briefly, stay through End or timeout, then leave, undo or destroy occupier. Compare ground unit vs parked aircraft and beached lander where permitted. Verify exact delay, private undo and separate exit blockage. Track denial without capture. |
-| Due release | Occupy before due action. Release at zero between faster and slower remaining actors. Repeat on final tick, undo, destruction and HQ elimination. Check ordering after results and no duplicate activation. |
+| Due release | Occupy before due action. Release at zero between faster and slower remaining actors. Repeat on final tick, undo, destruction and HQ elimination. Check ordering after results and no duplicate activation. Compare capture at frozen zero with full delay, immediate sight and capacity but no payment. |
 | Foot capture | Replace tank on HQ with foot unit. Compare response before vs after second activation, spare movement detour vs stationary capture. Track scouting and exposure. Remove foot units and production on disconnected fronts, check cross-gap attacks. |
 | Progress | Compare replacement, repair, survival at 1 HP, departure and return vs valid or sighting-locked undo. Attack, wait or time out on second turn. Check resets, ongoing occupation and stacked defense. |
 | Commitment | Switch with pending capture, try using future sight, undo vs End and timeout. Board or kill capturer before commitment. Compare hidden HQ and factory warnings across owner, third party and replay. No early transfer or targeting. |

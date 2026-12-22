@@ -4,7 +4,7 @@
 
 ## Ground
 
-Exactly one land type per tile. Painting replaces all previous terrain properties and preserves elevation. Changing elevation preserves terrain. Hills and mountains describe surface, independent of height. Urban streets are part of the block, buildings separate objects. Desert is soft sand.
+Exactly one land type per tile. Painting replaces all previous terrain properties and preserves elevation. Changing elevation preserves terrain. Hills and mountains describe surface, independent of height. Urban streets are part of the block, buildings separate objects. See [R7 construction and clearing](buildings.md#construction). Desert is soft sand.
 
 Use three ground movement classes. Mountain access is foot only. Swamp costs more than forest for every class. Beach follows desert properties and alone permits [lander arrivals](transport.md#shoreline), including offshore transfers.
 

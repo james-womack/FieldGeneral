@@ -4,11 +4,11 @@
 
 ## Orders
 
-Only an operational producer on its own activation can accept orders. Count an apparently legal purchase in its meaningful-action check after [income](economy.md#payments). Later funds cannot reopen a skip.
+Only an operational producer on its own activation can accept orders. Require the matching [facility and local tier](buildings.md#upgrades). Count an apparently legal purchase in its meaningful-action check after [income](economy.md#payments). Later funds cannot reopen a skip.
 
 Require and deduct exactly 1 producer AP, full price and [supply reservation](supply.md#reservations) together per accepted order, including waiting orders. No later payment. Committed funds cannot be spent or transferred. Opening checks reserve nothing. If two producers can each afford the same last funds or supply, recheck at acceptance in the chosen action order. Further actor actions require remaining AP and legality.
 
-Preview freely. Rejections and previews consume nothing. Acceptance is irreversible even in this group. Normal [dependency locks and timeout](commitment.md) preserve accepted orders and unrelated undo. Changing plans requires cancellation.
+Preview and set an optional [exit preference](deployment.md#exits) freely. Rejections and previews consume nothing. Acceptance is irreversible even in this group. Normal [dependency locks and timeout](commitment.md) preserve accepted orders and unrelated undo. Changing plans requires cancellation.
 
 **Provisional** one active and one prepaid waiting order per producer. Waiting earns no progress.
 
@@ -32,8 +32,8 @@ Free reversible preview shows order, progress lost, supply released and full ori
 | --- | --- |
 | Committed occupation | Freeze both slots. Preserve work remaining, actual completion tick if finished, queue order, funds and reservations. No work, deployment or automatic refund. Cancellation elsewhere remains legal |
 | Release under unchanged ownership | Resume exact work independently of building countdown. Reversible departure undo restores suspension without elapsed time. Apply [retry timing](deployment.md#batch) even if activation resumes at zero |
-| Completed capture | At commitment clear both slots together and fully refund original prices to former owner before results. Transfer building supply. Empty producer, no private order details for capturer. Undone capture leaves suspension intact |
-| Producer destruction | Immediately clear both slots and fully refund owner once. Remove bonus. No refund for deployed units even if killed by same attack. HQs indestructible |
+| Completed capture | At commitment clear both slots together and fully refund original prices to former owner before results. Empty producer, no private order details for capturer. Undone capture leaves suspension intact |
+| Producer destruction or [demolition](buildings.md#damage-and-removal) | Immediately clear both slots and fully refund owner once. No refund for deployed units even if killed by same attack. HQs indestructible |
 | Elimination or surrender | Discard remaining orders and committed funds without refund or redistribution. No inherited production at neutral sites. Preserve uninterrupted partial capture. AI takeover instead preserves position |
 
 Settle each accepted order once. A retry or completion belongs to that order, never to its slot. Ignore stale attempts even if the same unit type is reordered. Promotion retains the waiting order's identity. A deployed unit's later loss releases living usage only.

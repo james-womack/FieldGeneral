@@ -1,6 +1,77 @@
 # Buildings, occupation and capture
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [Victory tests](../playtesting/victory.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R10](../rounds/10.md) · [Victory tests](../playtesting/victory.md)
+
+## Facilities
+
+**7.4** The original HQ pays [baseline income](economy.md#payments) but cannot produce units. It supplies no order slots or producer cancellation prompt. For [zero-unit recovery](victory.md#recovery) money alone cannot replace a feasible route to a separate producer.
+
+**7.5** Each facility has its own [orders and queue](production.md). [R8](../rounds/08.md) assigns individual units within these roles.
+
+| Producer | Units |
+| --- | --- |
+| Barracks | Foot |
+| Factory | Other ground |
+| Airfield | Aircraft |
+| Naval yard | Surface vessels and submarines |
+
+**7.6** [Refinery](economy.md#payments) and [City](supply.md#budget) are distinct buildings. An [Oil Well](economy.md#claims) uses the existing claim rules and has no separate building activation. A City is distinct from [urban terrain](terrain.md#ground).
+
+**7.14** No armed buildings, including HQs. No building attacks, reaction fire or automatic defensive shots. [P7](../playtesting/victory.md#building-defense) reopens weapons if capture proves too easy.
+
+**7.15** [Repair](health.md#repairs) and [production](production.md#orders) share the same AP. A queue, including a blocked order, does not consume AP after purchase.
+
+**7.17** Engineers can build [Radar](lines.md#radar). No defensive area bonuses or additional support auras in the initial roster. Apply [ordinary building sight](lines.md#range) to all operational sites.
+
+## Construction
+
+**7.8** Players can build on any suitable Plains or Road tile without designated plots. Only Forest and Swamp may be cleared for AP. Building and demolition use two turns. See [terrain](terrain.md#ground) and [map setup](../rounds/10.md).
+
+**7.9** Only the Engineer, a foot unit trained at a Barracks, can construct, clear or demolish. It can defend itself at half basic Infantry power. [R8](../rounds/08.md) sets its combat profile and other unit values.
+
+**7.10** Apply the [capture](#capture) sequence to each job on the Engineer's own tile. Require ≥1 AP and spend all remaining AP on each of two consecutive activations of the same Engineer. Use the same commitment, undo, interruption and missed follow-up rules. Count legal starts and finishes for [opening checks](scheduling.md#groups). No change to terrain or building functions until the second commitment.
+
+Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute movement, cover and [sight lines](lines.md) at commitment. Building there takes two further activations. A newly completed building starts its full [first delay](scheduling.md#delay) at completion, without an immediate payment.
+
+**7.11** Engineers can construct all four producers and, for [initial playtesting P6](../playtesting/economy.md#construction), Cities and Refineries. HQs and Oil Wells are map-placed only. Apply [City supply](supply.md#budget) on completion before results.
+
+**7.12** Clearing costs AP only. Require the full construction price at start. Reserve it on submission against other spending and gifts. Undo before first commitment restores it in full. At commitment charge once. If committed work lapses or the Engineer leaves or dies, abandon it and refund half once. Settle reversible departures on commitment. **D2** If the Engineer dies before first commitment, release the whole reservation. A refund from later destruction arrives immediately, before [recovery](victory.md#recovery) is checked. Elimination or surrender discards committed construction funds without refund, as with [orders](production.md#interruption). Completion costs nothing further. Count actual net [spending](results.md#totals) separately from [unit refunds](production.md#interruption). Use [building prices](#prices) and test with even amounts for exact halves.
+
+**7.13** Apply identical placement limits at setup and in play. One building per Plains or Road tile, separate from Oil Wells. No beaches, urban sites, bridges or water. A naval yard requires orthogonally adjacent water. Check the underlying terrain even on a coast. The Engineer remains in the ground slot on completion.
+
+**7.40** After the first committed action, show a generic work indicator only while an opponent detects the Engineer. Hide the job and planned type. No separately targetable structure until completion. An existing demolition target remains vulnerable. Respect [event-time visibility](visibility.md#playback) through undo, loss of detection and interruption. Opponents keep the [last seen state](visibility.md#observation) after unseen completion.
+
+## Prices
+
+**7.39 provisional** Express construction and upgrade prices in multiples of a single cash amount. [R8](../rounds/08.md) sets that amount with the economy. No additional currency.
+
+| Multiple | Purchase |
+| --- | --- |
+| 1 | Barracks or Radar |
+| 2 | Factory, Airfield, naval yard or any producer upgrade |
+| 3 | City or Refinery |
+
+## Upgrades
+
+**7.20** Only producers upgrade. Unlock advanced [orders](production.md#orders) at that facility only. No global research or changes to existing units, queued orders, AP or building timing. [R8](../rounds/08.md) assigns individual units.
+
+**7.21** One advanced tier per facility, retaining all basic options and unlocking every advanced order in its category. Require the operational basic producer itself, no other buildings, branches or external research.
+
+**7.22** On its activation a basic producer can irreversibly pay the full upgrade price and 2 AP together. Count an affordable upgrade for opening checks even with full slots. Follow [purchase safeguards](production.md#orders) for preview, acceptance, undo and timeout, without any supply reservation. Upgrade immediately, continue the queue unchanged. First advanced purchase at a later activation. Include a feasible upgrade in [recovery](victory.md#recovery) only if all steps through delivery are possible.
+
+**7.23** Retain the advanced tier through direct capture, neutralization and later reacquisition. Clear [orders](production.md#interruption) independently. No inherited production progress.
+
+## Damage and removal
+
+**7.27** Original and former HQs are always indestructible. All neutral buildings are protected while neutral, including after elimination. Owned non-HQs can be destroyed even under occupation. Resolve [targeting and blasts](combat.md#targeting) normally, with protected structures immune to all damage. Protection never extends to occupants. Area targeting stays independent of hidden targets.
+
+**7.28** Use one Structure armor class. Provisionally start at 200 HP. [R8](../rounds/08.md) sets weapon eligibility and damage against it. Apply [typed damage](combat.md#damage) independently of co-located units. Plains and Roads give no cover.
+
+**7.29** Engineers can [repair](health.md#repairs) damaged buildings. Capture and neutralization preserve current HP. No free healing or automatic regeneration.
+
+**7.31** Demolish only an owned non-HQ via the [two-step Engineer job](#construction), no salvage. Keep the same target throughout. If it disappears first, end that job. At completion apply destruction once, including [full unit order refunds](production.md#interruption), without refunding the structure or its upgrade.
+
+**7.32** On destruction at 0 HP or completed demolition, remove the building, its schedule, tier, sight and [supply](supply.md#budget) immediately. End occupation and any capture of that target. Leave the original terrain and surviving occupants including [parked aircraft](aircraft.md#flight), no ruins, clearance or salvage. Recheck [deployment](deployment.md#batch) and [results](victory.md#result-order) at normal boundaries. Rebuilding is fresh construction at full price with no inherited tier, orders, countdown or capture progress.
 
 ## Occupation
 
@@ -22,4 +93,8 @@ Both actions stay private and pending until End or timeout. [Normal undo](commit
 - After committed start, finish on that unit's very next activation or erase progress, including after undo of the second action followed by timeout. Staying still maintains occupation.
 - [Neutralization](victory.md#elimination) preserves the same surviving capturer's uninterrupted progress and original deadline.
 
-[Round 7](../rounds/07.md) covers building-specific functions, neutral access, ownership changes and placement.
+**7.24** On any capture, including from neutral, discard the old countdown even at zero. Start a [full first delay](scheduling.md#delay) at commitment. Apply continuous sight and City supply immediately. No same-tick activation or payment. Unchanged-owner release still uses [stored ticks](#occupation).
+
+**7.25** Any ground unit may enter an unguarded neutral building under normal movement rules. The site stays inactive. Only foot units, including Engineers, can take it using the same two-step capture. Preserve uninterrupted progress on neutralization. No alert to a nonexistent owner. A ground occupant can block access without gaining control.
+
+**7.26** After the original owner's elimination a former HQ remains indestructible and capturable. While owned and operational it provides [ordinary sight](lines.md#range) only. No payout, production, supply or [defeat condition](victory.md#elimination). Normal passive skip and occupation rules apply.

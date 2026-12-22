@@ -1,6 +1,6 @@
 # Post-match results
 
-[Index](../INDEX.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R9](../rounds/09.md) · [Victory tests](../playtesting/victory.md) · [Economy tests](../playtesting/economy.md)
+[Index](../INDEX.md) · [R3](../rounds/03.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [Victory tests](../playtesting/victory.md) · [Economy tests](../playtesting/economy.md)
 
 ## Summary
 
@@ -17,4 +17,4 @@ A side is one player in a duel or free-for-all, the whole team in team play. Tea
 | Earned | Actual HQ, building and tile income to recipient at payment, retained through elimination | Starting balance, transfers, refunds |
 | Spent | Accepted costs less actual refunds, including prepaid outstanding or discarded orders | Transfers, removed unspent balances, setup credit and supply reservations |
 
-Check each position before cash removal using starting balance + earned + received − sent − net spent = available cash. Use [actual refunds](production.md#interruption) once. Purchases count even when funded entirely by starting cash or a transfer. Continue the same ledger through [takeover](multiplayer.md#surrender).
+Check each position before cash removal using starting balance + earned + received − sent − net spent = available cash. Count refunds from [unit orders](production.md#interruption) and [interrupted construction](buildings.md#construction) once each. Purchases count even when funded entirely by starting cash or a transfer. Continue the same ledger through [takeover](multiplayer.md#surrender).

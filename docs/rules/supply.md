@@ -4,9 +4,9 @@
 
 ## Budget
 
-**Revision 6.26a** replaces 6.23's fixed cap with building-based growth. **Initial playtest** start at 24 supply per player, add qualifying building contributions up to 200 total. Weighted army capacity is separate from money and transport slots. No recurring cost or transfers. [Round 7](../rounds/07.md) assigns bonuses and [Round 8](../rounds/08.md) unit weights.
+**Revision 6.26a** replaces 6.23's fixed cap with building-based growth. **Initial playtest** start at 24 supply per player, add qualifying building contributions up to 200 total. Weighted army capacity is separate from money and transport slots. No recurring cost or transfers. **7.6–7.7** Only Cities add capacity, provisionally +12 each before the ceiling. [Refineries and Oil Wells](economy.md#payments) provide income separately. [Round 8](../rounds/08.md) sets unit weights.
 
-Owned intact supply buildings contribute even under [occupation](buildings.md#occupation), granting no income or activation while suspended. Recalculate from base and all qualifying bonuses on ownership change or destruction. Neutral buildings contribute nothing. Capture transfers an intact bonus with ownership at commitment before results.
+Owned intact supply buildings contribute even under [occupation](buildings.md#occupation), granting no income or activation while suspended. Recalculate from base and all qualifying bonuses on [construction](buildings.md#construction), ownership change or [removal](buildings.md#damage-and-removal). Neutral buildings contribute nothing. Capture transfers an intact bonus with ownership at commitment before results.
 
 ## Reservations
 

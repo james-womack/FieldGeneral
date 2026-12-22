@@ -1,10 +1,10 @@
-# Unit activation and AP
+# Activation and AP
 
 [Index](../INDEX.md) · [R1](../rounds/01.md) · [R2](../rounds/02.md) · [R4](../rounds/04.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Initiative tests](../playtesting/initiative.md)
 
 ## Actions
 
-Each activation starts with the unit's full 1–3 action points (AP). Unspent AP only shortens [recovery](scheduling.md#delay). None carries over, even on a skip. This replaces the README's fixed turn sequence. [Building budgets](../rounds/07.md) remain open.
+Each activation starts with full AP. Units have 1–3 action points (AP). Unspent AP only shortens [recovery](scheduling.md#delay). None carries over, even on a skip. This replaces the README's fixed turn sequence.
 
 | Action | AP | Effect |
 | --- | --- | --- |
@@ -16,6 +16,19 @@ Each activation starts with the unit's full 1–3 action points (AP). Unspent AP
 Before each move after the first, preview its AP cost, total movement AP including this move and AP left afterward. Use visible information only. No extra confirmation.
 
 Attack previews are free and cancelable. Executing permanently commits even against empty ground or for zero damage. Switching, End and timeout cannot refund or repeat a shot. [Overwatch](overwatch.md) spends its reaction separately. Apply [dependency locks](commitment.md#dependencies).
+
+## Building budgets
+
+**7.1–7.2** All buildings start each activation with 2 AP. Share the budget across functions. At [group opening](scheduling.md#groups) look for any apparent action below after payment. Recheck at execution.
+
+| Action | AP | Effect |
+| --- | --- | --- |
+| [Order](production.md#orders) | 1 each | Can fill both slots. Only active work progresses |
+| [Repair](health.md#repairs) | All remaining, minimum 1 | Provisionally 30 HP, or 20 after one purchase |
+| [Upgrade](buildings.md#upgrades) or [Radar scan](lines.md#radar) | 2 | No AP left |
+| [Cancellation](production.md#cancellation) | 0 | Player command that prevents skips at operational producers |
+
+Payments and passive benefits alone never prevent a skip. Operational HQs, Cities and Refineries automatically save both AP. Apply [building recovery](scheduling.md#delay) even on skipped activations.
 
 ## Provisional roster
 

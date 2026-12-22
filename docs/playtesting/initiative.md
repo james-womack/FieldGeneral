@@ -7,6 +7,9 @@
 | Concern | Compare or observe |
 | --- | --- |
 | Hidden priority | Put a faster and slower friendly around a visible, hidden or absent enemy. Compare switching and undo, reveal mid-move. Track confusion and incentives to avoid scouting. |
+| [Building sight](../rules/lines.md#range) | Compare base sight 1 on flat ground vs a high Road over a valley. Check scouting by cheap buildings, capture alerts, undo of release, spotting loss at occupation and stale markers. |
+| [Radar](../rules/lines.md#radar) | Compare solo scan, grouped indirect fire and an already skipped shooter. Check ridge, forest, bridge, submerged and empty scans. Track scouting value, persistent markers, unproductive prompts and whether scan opportunities defeat all-skip while [B2](../rules/victory.md#draws) still applies. |
+| [Last seen map](../rules/visibility.md#observation) | Clear a forest, finish, capture and destroy sites unseen. Compare preview with actual cost, then rescout. Check no cue in routes, minimap or logs. Track confusion from outdated tiles. |
 | Frozen countdown | Reopen tooltips during long or consecutive hidden turns versus none. Compare jumps at visible refresh, Waiting flicker and timing inferences. |
 | Handoff | Pass a hidden turn locally. Check outgoing selections vanish before naming, privacy until Ready and equal clock budgets after playing, skipping or bypassing replay. Measure delays and inference. |
 | Crowded timeline | Show consecutive same-player units then alternate owners across eight players. Check handoff recognition and visible forecast depth. |

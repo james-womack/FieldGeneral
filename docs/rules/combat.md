@@ -1,6 +1,6 @@
 # Attacks and damage
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Combat tests](../playtesting/combat.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R12](../rounds/12.md) · [Combat tests](../playtesting/combat.md)
 
 ## Targeting
 
@@ -18,6 +18,6 @@ Deterministic, no hit roll, including overwatch. Use typed damage and correspond
 
 Include center and every tile within diamond radius, clipped at map edges. Full base damage throughout. **Provisional** diamonds only. Revisit special patterns after playtesting.
 
-- Blast domains are independent of targeting. Apply to eligible units and buildings regardless of owner, warning in preview about visible friendly hits. Resolve each target separately.
+- Blast domains are independent of targeting. Apply to eligible units and buildings regardless of owner, warning in preview about visible friendly hits. Resolve each target separately, including [building protection](buildings.md#damage-and-removal).
 - From impact to target, halve remaining splash once per continuous barrier before cover. Ground above line and mountain rock with less than 2 levels clearance form one barrier where continuous. Separate stretches compound. Ignore incoming trajectory and intervening trees. At exact corners only two obstructed flanks count toward a barrier. See [decks](terrain.md#bridges).
 - Resolve all damage to concealed enemies privately. Attacker sees the empty-ground explosion, no hit, damage, kill or log cues. Retain markers until normal observation clears them. Undo never depends on results.
