@@ -56,7 +56,7 @@
 
 ## Connections and codes
 
-**13.24 Default** Clients talk only to the host, and the host only to clients. Use [iroh](https://docs.rs/iroh/1.7.0/iroh/) 1.7, which encrypts every connection from end to end and proves each side's [key](#identity-and-privacy). Its direct routes are [switched off](https://docs.rs/iroh/1.7.0/iroh/endpoint/struct.Builder.html), so only the relay carries traffic. Start from its `Minimal` preset, since the default one also uses the iroh makers' servers. A small [local test](../reviews/round-13-audit.md#experiments) confirmed relay-only traffic on one computer. Prove it between homes in an early [test](plan.md#stage-2--small-3d-match).
+**13.24 Default** Clients talk only to the host, and the host only to clients. Use [iroh](https://docs.rs/iroh/1.7.0/iroh/) 1.7, which encrypts every connection from end to end and proves each side's [key](#identity-and-privacy). Its direct routes are [switched off](https://docs.rs/iroh/1.7.0/iroh/endpoint/struct.Builder.html), so only the relay carries traffic. Start from its `Minimal` preset, since the default one also uses the iroh makers' servers. A small [local test](../reviews/round-13-audit.md#experiments) confirmed relay-only traffic on one computer. Prove it between homes in a [test](plan.md#stage-6b--online) before building the rest.
 
 - **Lobby code** Eight letters and digits without lookalikes, given by the relay when a lobby opens and gone when it closes. The relay limits guesses. An invitation is a link with the relay address and code.
 - **Messages** Compact binary through the `net` crate. Every message has a size limit and is checked as untrusted. The first exchange compares game version, and everyone must match exactly.
@@ -74,6 +74,15 @@
 The owner's rented relay may offer both. Running matches there costs nothing extra while the machine is large enough, and would give those players the full protection. Off by default, as decided in 13.21.
 
 A player-hosted match can also be altered by its host. Events with something at stake should use Match mode.
+
+## LAN play for testing
+
+**Decided at stage 2** Until [stage 6b](plan.md#stage-6b--online), two computers on one home network can play a match for playtesting. This is an exception to [13.22](#relay-and-cost), which sends all online traffic through a relay.
+
+- One player hosts and the other enters the host's address. They connect directly, so each can see the other's local address. No relay, lobby code or account.
+- The host's `session` runs the match and sends the other player only their own [view and shown events](information.md#views), as it will online. The [player host exception](#who-runs-a-match) applies: the host's computer holds everything.
+- Not encrypted, so use it only on a network you trust.
+- If the connection drops, the match waits and the same player can join again. No AI takeover, host change, votes or spectators.
 
 ## Reconnecting
 

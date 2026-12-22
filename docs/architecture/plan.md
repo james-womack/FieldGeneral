@@ -60,16 +60,18 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 ## Stage 2 — Small 3D match
 
-**Build** `session`, `store` and `client`: board, camera, selection, previews, second press, timeline, unit card, End, undo list, turn timer and presets, shared-device handoff with playback speeds, menu with pause, a simple lobby, HQ capture, saves.
+**Build** `session`, `store` and `client`: board, camera, selection, previews, second press, timeline, unit card, End, undo list, turn timer and presets, shared-device handoff with playback speeds, menu with pause, a simple lobby, HQ capture, saves. Simple [LAN play](online.md#lan-play-for-testing) for playtesting.
 
-**Risk tests first**
-- Two computers on different home networks exchange messages only through a [relay](online.md#connections-and-codes). If this fails, revisit 13.22 before stage 6b.
+**Decided at stage 2** Internet play waits until after the map editor, so its relay test moved to [stage 6b](#stage-6b--online). LAN play was added instead.
+
+**Risk test first**
 - Draw 480 simple units. Make one [game version](client.md#asset-pipeline) of the Abrams and draw 200 of it.
 
 **Accept**
 - Two people finish a match from either side on mouse and keyboard and on a gamepad.
 - Closing the program at any moment never takes back a permanent action.
 - The next player never sees the last player's private information.
+- Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests.
 
 ## Stage 3 — Basic editor
 
@@ -122,6 +124,8 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Build** `net` and `server`: relay, codes, lobby, map transfer, reconnecting, disconnects, idle votes, pauses, late joining, eliminated players' views, the [copy and takeover service](online.md#when-the-host-leaves) beside the relay, host change, spectators and Dedicated Server modes.
 
+**Risk test first**, moved from [stage 2](#stage-2--small-3d-match). Two computers on different home networks exchange messages only through a [relay](online.md#connections-and-codes). If this fails, revisit 13.22 before building further.
+
 **Accept**
 - Eight people or simulated clients finish a match with drops, returns, AI takeover and a host change.
 - A recording of all traffic to one player contains nothing they may not know.
@@ -165,6 +169,6 @@ The campaign follows as an update.
 | Hidden information leaks through a forgotten path | Hidden twin tests from stage 1 |
 | Eight-player AI is too slow | Measure searches at stage 4, full gaps at 6a |
 | Models are too detailed for large matches | Stage 2 drawing test |
-| Relay is unreliable or costs more | Stage 2 connection test, review before stage 8 |
+| Relay is unreliable or costs more | Connection test at the start of stage 6b, review before stage 8 |
 | Bevy updates cost time | Update only between stages, and only the client uses it |
 | Stage 6 is too large | Parts end separately. Moving anything past the first playtest needs approval |
