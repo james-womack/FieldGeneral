@@ -7,6 +7,7 @@
 mod clock;
 mod host;
 mod saved;
+pub mod skirmish;
 
 pub use host::{Input, run};
 pub use saved::{ResumeError, new_name, new_seed, resume};

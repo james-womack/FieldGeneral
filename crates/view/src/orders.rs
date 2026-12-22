@@ -15,7 +15,7 @@ use rules::{
 
 use crate::{Own, View};
 
-fn unit(data: &Data, kind: Kind) -> Option<&Unit> {
+pub(crate) fn unit(data: &Data, kind: Kind) -> Option<&Unit> {
     match kind {
         Kind::Unit(unit) => Some(data.unit_values(unit)),
         Kind::Hq => None,

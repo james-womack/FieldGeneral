@@ -10,6 +10,7 @@ use rules::{
     data::{BUILT_IN, Data, Terrain},
 };
 use sim::{Event, EventKind, Fingerprint, MatchCommand, Seat, Setup, State};
+use view::preview::{self, AttackPreview, MovePreview, visible_tiles};
 
 use crate::{choose::choose, random::Random};
 
@@ -125,7 +126,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
     let (mut undos, mut captures) = (0, 0);
     // The state when the group opened and the commands standing since, to check undo.
     let mut opened = (table.state.clone(), Vec::new());
-    check(&table.state)?;
+    check(&table)?;
 
     while let Some((player, group)) = table.state.open_group() {
         let command = if random.percent(5) {
@@ -151,14 +152,16 @@ pub fn play(seed: u64) -> Result<Record, String> {
             by(&table, player, view.next_command, order)
         };
 
+        let expected = preview(&table, &command);
         let events = table
             .apply(&command)
             .map_err(|reason| format!("{command:?} looked legal but got {reason:?}"))?;
         let captured = |event: &&Event| matches!(event.kind, EventKind::Captured { .. });
         captures += events.iter().filter(captured).count();
+        expected.map_or(Ok(()), |expected| kept(&table, &events, &expected))?;
         commands.push(command.clone());
         marks.push(table.state.fingerprint());
-        check(&table.state)?;
+        check(&table)?;
         if table.state.apply(&command).is_ok() {
             return Err(format!("{command:?} was accepted twice"));
         }
@@ -193,6 +196,96 @@ pub fn play(seed: u64) -> Result<Record, String> {
         undos,
         captures,
     })
+}
+
+/// What the player was promised.
+enum Expected {
+    Move(ActorId, MovePreview),
+    Attack(AttackPreview),
+}
+
+fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
+    let MatchCommand::Player(command) = command else {
+        return None;
+    };
+    let Order::InGroup { order, .. } = &command.order else {
+        return None;
+    };
+    let (data, view) = (table.state.data(), table.view(command.player));
+    let known = |id: ActorId| {
+        let viewer = &table.viewers[command.player.index()];
+        let same = |handle| {
+            let order = Order::Rest {
+                actor: handle,
+                on: true,
+            };
+            let command = Command {
+                player: command.player,
+                number: 0,
+                order,
+            };
+            let order = viewer.resolve(&command).map(|command| command.order);
+            order
+                == Some(Order::Rest {
+                    actor: id,
+                    on: true,
+                })
+        };
+        let own = view.own.iter().map(|own| own.actor);
+        let mut all = own.chain(view.others.iter().map(|other| other.actor));
+        all.find(|&handle| same(handle))
+            .expect("the order named it")
+    };
+    match order {
+        GroupOrder::Move { actor, route } => {
+            let handle = known(*actor);
+            let own = view.own.iter().find(|own| own.actor == handle)?;
+            let found = preview::route(data, &view, own, route);
+            Some(Expected::Move(*actor, found.expect("the order is legal")))
+        }
+        GroupOrder::Attack {
+            actor,
+            weapon,
+            target,
+        } => {
+            let (own, target) = (known(*actor), known(*target));
+            let own = view.own.iter().find(|it| it.actor == own)?;
+            let target = view.others.iter().find(|it| it.actor == target)?;
+            let found = preview::attack(data, own, target).expect("the order is legal");
+            found
+                .into_iter()
+                .find(|it| it.weapon == *weapon)
+                .map(Expected::Attack)
+        }
+        _ => None,
+    }
+}
+
+/// Previews are exact unless something hidden got in the way.
+fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), String> {
+    let right = events.iter().all(|event| match (&event.kind, expected) {
+        (EventKind::Moved(moved), Expected::Move(id, expected)) if moved.contact.is_none() => {
+            let steps: Vec<Tile> = moved.steps.iter().map(|step| step.tile).collect();
+            let member = table.state.members().find(|(member, _)| member == id);
+            let Kind::Unit(unit) = moved.kind else {
+                return false;
+            };
+            let movement = table.state.data().unit_values(unit).movement.quarters();
+            steps == expected.route
+                && member.is_some_and(|(_, member)| {
+                    member.ap == expected.ap_left
+                        && movement - member.used.quarters() == expected.points_left.quarters()
+                })
+        }
+        (EventKind::Attacked(shot), Expected::Attack(expected)) => {
+            (shot.damage, shot.health_left) == (expected.damage, expected.after)
+        }
+        _ => true,
+    });
+    match right {
+        true => Ok(()),
+        false => Err("a preview was wrong".into()),
+    }
 }
 
 fn by(
@@ -253,7 +346,8 @@ fn same_without((start, commands): &(State, Vec<Standing>), now: &State) -> Resu
 }
 
 /// Facts that hold after every command.
-fn check(state: &State) -> Result<(), String> {
+fn check(table: &Table) -> Result<(), String> {
+    let state = &table.state;
     let fail = |what: &str| Err(format!("tick {}: {what}", state.tick()));
     let mut taken = BTreeSet::new();
     for (id, actor) in state.actors() {
@@ -299,6 +393,11 @@ fn check(state: &State) -> Result<(), String> {
         }
     }
     for player in state.players() {
+        let seen = visible_tiles(state.data(), &table.view(player));
+        let mut tiles = state.board().tiles().map(|(tile, _)| tile);
+        if tiles.any(|tile| seen.contains(&tile) != state.sees(player, tile)) {
+            return fail("a view shows the wrong tiles as seen");
+        }
         for (id, known) in state.known(player) {
             let own = state
                 .actor(*id)

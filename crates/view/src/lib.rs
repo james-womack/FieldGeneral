@@ -9,6 +9,7 @@ mod event;
 mod forecast;
 pub mod message;
 pub mod orders;
+pub mod preview;
 
 pub use event::{Seen, SeenShot, Shown, ShownEvent, ShownStep, Woken};
 pub use forecast::{Entry, Forecast};

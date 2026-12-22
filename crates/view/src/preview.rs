@@ -1,0 +1,244 @@
+//! What an order would do, as far as the player can know (12.20, 12.21). Everything uses the
+//! shared rules and the player's own view.
+
+use alloc::{collections::BTreeSet, vec::Vec};
+
+use rules::{
+    actor::{Kind, Opening},
+    board::Tile,
+    combat::{AttackLimit, in_sight, shot},
+    command::{GroupOrder, Handle},
+    data::Data,
+    numbers::{Quarters, delay},
+    route::{Occupant, Route, RouteError, Walker},
+};
+
+use crate::{
+    Other, Own, View,
+    orders::{attacks, capture, moves, unit},
+};
+
+/// A move that can be ordered now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MovePreview {
+    pub route: Vec<Tile>,
+    pub ap_cost: u32,
+    pub ap_left: u32,
+    pub points_left: Quarters,
+    /// Ticks until the next activation if nothing else is done.
+    pub delay: u32,
+    /// Part of the route or its end is out of sight, so what is there may be old (12.22).
+    pub old_information: bool,
+    /// Visible enemies in range from the stopping place, with AP left to attack.
+    pub in_range: Vec<Handle>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackPreview {
+    pub weapon: usize,
+    pub damage: u32,
+    pub before: u32,
+    pub after: u32,
+    /// Full health of the target.
+    pub full: u32,
+}
+
+/// Why an enemy in sight cannot be attacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoAttack {
+    Unarmed,
+    Indestructible,
+    NotInSight,
+    Limit(AttackLimit),
+}
+
+/// Every tile the player sees now.
+pub fn visible_tiles(data: &Data, view: &View) -> BTreeSet<Tile> {
+    let mut found = BTreeSet::new();
+    for own in view.own.iter().filter(|own| !own.suspended) {
+        let sight = unit(data, own.kind).map_or(data.match_values.building_sight, |it| it.sight);
+        let tiles = view.board.tiles().map(|(tile, _)| tile);
+        found.extend(tiles.filter(|&tile| in_sight(sight, own.tile, tile)));
+    }
+    found
+}
+
+/// Health as a whole percentage. A damaged survivor always shows 1 to 99.
+pub fn percent(health: u32, full: u32) -> u32 {
+    match health {
+        0 => 0,
+        health if health >= full => 100,
+        health => (health * 100 / full).clamp(1, 99),
+    }
+}
+
+/// Ticks until the next activation if the actor keeps `saved` AP.
+pub fn delay_after(data: &Data, kind: Kind, saved: u32) -> u32 {
+    let values = &data.match_values;
+    let (speed, discount, ap) = match unit(data, kind) {
+        Some(unit) => (unit.speed, values.unit_discount, unit.ap),
+        None => (
+            values.building_speed,
+            values.building_discount,
+            values.building_ap,
+        ),
+    };
+    delay(values.base_cooldown, speed, discount, saved, ap)
+}
+
+/// The best route through every waypoint in order to the last tile. `None` if it cannot be done
+/// in one move.
+pub fn route(data: &Data, view: &View, own: &Own, through: &[Tile]) -> Option<MovePreview> {
+    let values = unit(data, own.kind)?;
+    let member = own.activation?;
+    let is_unit = |kind| kind != Kind::Hq;
+    let mut walker = Walker {
+        data,
+        board: &view.board,
+        class: values.class,
+        allowance: values.movement,
+        used: member.used,
+    };
+    let (&end, waypoints) = through.split_last()?;
+    let mut steps = Vec::new();
+    let mut at = own.tile;
+    for (&tile, last) in waypoints
+        .iter()
+        .map(|tile| (tile, false))
+        .chain([(&end, true)])
+    {
+        let occupant = |place| {
+            let mut mine = view.own.iter();
+            let mut others = view.others.iter();
+            let enemy = |other: &Other| other.in_sight && is_unit(other.kind);
+            if others.any(|other| enemy(other) && other.tile == place) {
+                Occupant::Enemy
+            } else if last
+                && mine.any(|it| it.actor != own.actor && is_unit(it.kind) && it.tile == place)
+            {
+                Occupant::Friend
+            } else {
+                Occupant::None
+            }
+        };
+        if tile == at {
+            continue;
+        }
+        let Route { steps: more, used } = walker.routes(at, occupant).remove(&tile)?;
+        steps.extend(more);
+        walker.used = used;
+        at = tile;
+    }
+    if steps.is_empty() || at == own.tile {
+        return None;
+    }
+    let ap_left = member.ap.checked_sub(1)?;
+    let seen = visible_tiles(data, view);
+    let there = Own {
+        tile: at,
+        ..own.clone()
+    };
+    let in_range = match ap_left {
+        0 => Vec::new(),
+        _ => targets(data, view, &there),
+    };
+    Some(MovePreview {
+        old_information: steps.iter().any(|tile| !seen.contains(tile)),
+        route: steps,
+        ap_cost: 1,
+        ap_left,
+        points_left: Quarters::from_quarters(
+            values
+                .movement
+                .quarters()
+                .saturating_sub(walker.used.quarters()),
+        ),
+        delay: delay_after(data, own.kind, ap_left),
+        in_range,
+    })
+}
+
+/// Enemies this actor could hit from where it stands.
+pub fn targets(data: &Data, view: &View, own: &Own) -> Vec<Handle> {
+    let mut found: Vec<Handle> = attacks(data, view, own)
+        .into_iter()
+        .filter_map(|order| match order {
+            GroupOrder::Attack { target, .. } => Some(target),
+            _ => None,
+        })
+        .collect();
+    found.dedup();
+    found
+}
+
+/// Every weapon that can hit the target, the most damaging first, or the limit that stops all.
+pub fn attack(data: &Data, own: &Own, target: &Other) -> Result<Vec<AttackPreview>, NoAttack> {
+    let Some(values) = unit(data, target.kind) else {
+        return Err(NoAttack::Indestructible);
+    };
+    let before = target.health.filter(|_| target.in_sight);
+    let before = before.ok_or(NoAttack::NotInSight)?;
+    let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
+    let mut limit = NoAttack::Unarmed;
+    let mut found = Vec::new();
+    for (weapon, &id) in weapons.iter().enumerate() {
+        match shot(data, data.weapon(id), values.armor, own.tile, target.tile) {
+            Ok(damage) => found.push(AttackPreview {
+                weapon,
+                damage,
+                before,
+                after: before.saturating_sub(damage),
+                full: values.health,
+            }),
+            Err(error) => limit = NoAttack::Limit(error),
+        }
+    }
+    found.sort_by_key(|preview| core::cmp::Reverse(preview.damage));
+    match found.is_empty() {
+        true => Err(limit),
+        false => Ok(found),
+    }
+}
+
+/// Members that seem able to do something and have done nothing yet, for the **End** button.
+/// Resting ones never count (M15).
+pub fn unused(data: &Data, view: &View) -> usize {
+    let members = view.own.iter().filter(|own| {
+        let full = unit(data, own.kind).map_or(data.match_values.building_ap, |unit| unit.ap);
+        let fresh = own.activation.filter(|member| {
+            member.opening != Opening::Skipped && !member.attacked && member.ap == full
+        });
+        fresh.is_some() && !own.rest
+    });
+    members
+        .filter(|own| {
+            !moves(data, view, own).is_empty()
+                || capture(data, view, own).is_some()
+                || !attacks(data, view, own).is_empty()
+        })
+        .count()
+}
+
+/// Why a route is refused, for drawing the reason at the pointed tile.
+pub fn blocked(data: &Data, view: &View, own: &Own, tile: Tile) -> Option<RouteError> {
+    let values = unit(data, own.kind)?;
+    let is_unit = |kind| kind != Kind::Hq;
+    if view
+        .own
+        .iter()
+        .any(|it| is_unit(it.kind) && it.tile == tile)
+    {
+        return Some(RouteError::StopTaken);
+    }
+    let walker = Walker {
+        data,
+        board: &view.board,
+        class: values.class,
+        allowance: values.movement,
+        used: Quarters::default(),
+    };
+    match walker.enter(Quarters::default(), tile) {
+        Err(error) => Some(error),
+        Ok(_) => Some(RouteError::TooFar),
+    }
+}
