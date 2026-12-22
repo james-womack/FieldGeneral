@@ -65,7 +65,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 **Decided at stage 2** Internet play waits until after the map editor, so its relay test moved to [stage 6b](#stage-6b--online). LAN play was added instead.
 
 **Risk test first**
-- Draw 480 simple units. Make one [game version](client.md#asset-pipeline) of the Abrams and draw 200 of it.
+- Draw 480 simple units. Make one [game version](client.md#asset-pipeline) of the Abrams and draw 200 of it. **Passes** on 2026-12-22 on the development computer, at 710 and 275 frames a second. On its weak built-in graphics the results were 112 and 50. The [minimum computer](delivery.md#performance-targets) is still to be tested. See the [drawing test](../../examples/drawing/README.md).
 
 **Accept**
 - Two people finish a match from either side on mouse and keyboard and on a gamepad.
