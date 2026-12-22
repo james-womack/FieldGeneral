@@ -1,8 +1,10 @@
 //! Random matches, replays and comparisons (13.47). The command line and the tests share them.
 
 pub mod choose;
+pub mod kill;
 pub mod matches;
 pub mod random;
+pub mod screens;
 pub mod twin;
 
 use std::{

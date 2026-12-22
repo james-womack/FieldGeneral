@@ -19,6 +19,7 @@ pub struct Table {
     pub viewers: Vec<Viewer>,
     /// Everything each player was shown, as text.
     pub logs: Vec<String>,
+    pub commands: Vec<MatchCommand>,
 }
 
 impl Table {
@@ -29,6 +30,7 @@ impl Table {
             logs: vec![String::new(); viewers.len()],
             state,
             viewers,
+            commands: Vec::new(),
         };
         table.show(&events);
         table
@@ -36,6 +38,7 @@ impl Table {
 
     pub fn apply(&mut self, command: &MatchCommand) -> Result<Vec<Event>, Reason> {
         let events = self.state.apply(command)?;
+        self.commands.push(command.clone());
         self.show(&events);
         Ok(events)
     }

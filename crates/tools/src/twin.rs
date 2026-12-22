@@ -17,7 +17,11 @@ use view::{
     orders::{attacks, capture, moves, ready},
 };
 
-use crate::{matches::Table, random::Random};
+use crate::{
+    matches::Table,
+    random::Random,
+    screens::{self, Learned},
+};
 
 const WATCHED: PlayerId = PlayerId(0);
 const OTHER: PlayerId = PlayerId(1);
@@ -177,6 +181,8 @@ fn order_by(table: &mut Table, player: PlayerId, order: Order<Handle>) -> Result
 /// One match as the watched player saw it, and what really happened.
 struct Sent {
     screen: String,
+    /// From a session, on a second computer and on a shared device.
+    learned: [Learned; 2],
     truth: String,
     captures: usize,
 }
@@ -253,8 +259,16 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
             .map_err(|reason| format!("ending got {reason:?}"))?;
     }
     let truth = format!("{:?}", table.state.actors());
+    let setup = table.state.setup().clone();
+    let screen = table.logs.swap_remove(0) + &views;
+    // The same through a session, for a second computer and for a shared device with saves.
+    let learned = [
+        screens::shown_to(WATCHED, &setup, &table.commands, false)?,
+        screens::shown_to(WATCHED, &setup, &table.commands, true)?,
+    ];
     Ok(Sent {
-        screen: table.logs.swap_remove(0) + &views,
+        screen,
+        learned,
         truth,
         captures: table.logs.concat().matches("CaptureWarning").count(),
     })
@@ -276,10 +290,28 @@ pub fn compare_captures(seed: u64, turns: usize) -> Result<usize, String> {
 fn pair(seed: u64, turns: usize, plan: Plan) -> Result<(Sent, Sent), String> {
     let first = sent(seed, seed ^ 0xaaaa_0000, turns, plan)?;
     let second = sent(seed, seed ^ 0xbbbb_0000, turns, plan)?;
-    if first.screen == second.screen {
-        return Ok((first, second));
+    same(&first.screen, &second.screen)?;
+    for (one, other) in first.learned.iter().zip(&second.learned) {
+        same(&one.log, &other.log)?;
+        let mut both = 0;
+        for (events, screen) in &one.screens {
+            if let Some(twin) = other.screens.get(events) {
+                same(screen, twin)?;
+                both += 1;
+            }
+        }
+        if both < one.screens.len() / 2 {
+            return Err("too few screens to compare".into());
+        }
     }
-    let mut lines = first.screen.lines().zip(second.screen.lines());
+    Ok((first, second))
+}
+
+fn same(first: &str, second: &str) -> Result<(), String> {
+    if first == second {
+        return Ok(());
+    }
+    let mut lines = first.lines().zip(second.lines());
     let (left, right) = lines
         .find(|(left, right)| left != right)
         .unwrap_or(("one has more", ""));

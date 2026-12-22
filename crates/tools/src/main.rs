@@ -1,13 +1,14 @@
 //! Command line for checks that need no graphics.
 
-use std::{env, process::ExitCode};
+use std::{env, path::Path, process::ExitCode};
 
 use rules::actor::{Defeat, Outcome};
-use tools::{each, matches, twin};
+use tools::{each, kill, matches, screens::Folder, twin};
 
 const HELP: &str = "\
 tools random [matches] [first seed]   play random matches, replay each and compare
-tools twins [pairs] [first seed]      compare matches that differ only in hidden play";
+tools twins [pairs] [first seed]      compare matches that differ only in hidden play
+tools stop [times] [first seed]       kill a playing process and go on with its save";
 
 fn main() -> ExitCode {
     let words: Vec<String> = env::args().skip(1).collect();
@@ -24,6 +25,14 @@ fn main() -> ExitCode {
         Some("twins") => {
             number(1, 200).and_then(|count| number(2, 0).and_then(|seed| twins(count, seed)))
         }
+        Some("stop") => {
+            number(1, 200).and_then(|count| number(2, 0).and_then(|seed| stop(count, seed)))
+        }
+        // Started by `stop`.
+        Some("play-until-killed") => number(2, 0).and_then(|seed| {
+            let folder = words.get(1).ok_or("a folder is missing")?;
+            kill::child(Path::new(folder), seed)
+        }),
         _ => Err(HELP.into()),
     };
     match done {
@@ -99,5 +108,22 @@ fn twins(count: u64, first: u64) -> Result<(), String> {
     println!(
         "{count} pairs with hidden captures looked the same, {different} with a different number"
     );
+    Ok(())
+}
+
+fn stop(count: u64, first: u64) -> Result<(), String> {
+    let program = env::current_exe().map_err(|error| error.to_string())?;
+    let program = program.to_str().ok_or("the program needs a plain path")?;
+    let results = each(first, count, |seed| {
+        let folder = Folder::new();
+        kill::check(program, &["play-until-killed"], folder.path(), seed)
+            .map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let steps: Result<Vec<usize>, String> = results.into_iter().collect();
+    let steps = steps?;
+    let during = steps.iter().filter(|&&steps| steps > 0).count();
+    println!("{count} stops, {during} of them after something was shown, nothing taken back");
+    let (bytes, time) = kill::largest(Folder::new().path())?;
+    println!("480 units and buildings: {bytes} bytes a record, {time:?} for each order");
     Ok(())
 }
