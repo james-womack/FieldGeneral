@@ -24,4 +24,5 @@ Open the relevant round for its decisions, dependencies and remaining work. Each
 
 ## Next, when requested
 
-1. [Stage 1](architecture/plan.md#stage-1--turn-order) of implementation, turn order. [Stage 0](architecture/plan.md#stage-0--setup) is complete, except Windows checks, which wait for the end of [stage 3](architecture/plan.md#stage-3--basic-editor)
+1. Settle the open [conflict between B9 groups and the tick order](architecture/plan.md#stage-1--turn-order)
+2. [Stage 2](architecture/plan.md#stage-2--small-3d-match) of implementation, the small 3D match. [Stage 0](architecture/plan.md#stage-0--setup) and [stage 1](architecture/plan.md#stage-1--turn-order) are complete, except Windows checks, which wait for the end of [stage 3](architecture/plan.md#stage-3--basic-editor)

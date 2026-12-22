@@ -41,10 +41,22 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Build** `rules`, `sim`, first `view` and `filter`, and `tools`. [Ticks](simulation.md#ticks), groups, AP, delay, skips, Rest, undo, deadline as a command, HQ, Infantry and Tank, simple sight, frozen forecast, tick limit.
 
-**Accept**
-- The README exit test, the [repeat test](delivery.md#tests) and the first hidden twin test pass.
-- Written cases pass for ties, hidden actors inside a group, B9 groups, undo locks and Rest M7. M2 follows in stage 4 and M1 in 5a.
-- A thousand random matches end or reach a limit without error.
+**Accept**, results on 2026-12-22, Linux only
+
+| Test | Result |
+| --- | --- |
+| [README exit test](../../README.md#1-prove-the-turn-order): the same commands give the same state and player logs, with ties, removed actors, blocked units and repeated skips | Passes |
+| [Repeat test](delivery.md#tests) | Passes after every command, in debug and release builds. A stored fingerprint lets Windows be compared at the end of [stage 3](#stage-3--basic-editor) |
+| First hidden twin test | Passes for [written cases](../../crates/filter/tests/shown.rs) and 500 random pairs, plus 15,000 in one longer run. Leaks added on purpose are caught |
+| Written cases for ties, hidden actors inside a group, B9 groups, undo locks and Rest M7. M2 follows in stage 4 and M1 in 5a | Pass, in [`crates/sim/tests`](../../crates/sim/tests) |
+| A thousand random matches end or reach a limit without error | Passes, plus 15,000 in one longer run. Every undo is also compared with playing the group without that action |
+
+**Left for later stages** An enemy can stand on an HQ without effect until [occupation](../rules/buildings.md#occupation) comes with HQ capture in stage 2. Until 5a an HQ has nothing to do and always skips, and a player without units is out. The simulation refuses terrain with cover or concealment and other units than Infantry and Tank.
+
+**Open** [B9](../rules/scheduling.md#groups) and the [tick order](../rules/scheduling.md#tick-order) disagree in one case. Built as B9 says.
+
+- **Example** All are due on the same tick, in this order: a Red Tank Blue cannot see, a Blue Tank Red cannot see, a Red Infantry Blue sees. Red's group starts with its Tank and takes the Infantry along, since the Blue Tank between them is hidden and waits. Blue sees the Infantry act before the Blue Tank.
+- **Conflict** Without the hidden Red Tank, the Blue Tank acts first. So a hidden actor changed the order of visible ones, which the tick order forbids. The random twin tests avoid this case.
 
 ## Stage 2 — Small 3D match
 

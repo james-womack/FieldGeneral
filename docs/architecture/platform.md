@@ -31,15 +31,17 @@
 | --- | --- | --- |
 | `ron` | `rules` | Reads the [data files](content.md#data-files) |
 | `serde` | `rules` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
+| `blake3` | `sim` | The [tie priority](simulation.md#seeds) hash, also used for state fingerprints. Its `pure` setting leaves out assembly, so every computer runs the same code |
 
 ## One command
 
     cargo test --locked
 
-This builds the workspace and runs every test and check, the same on Windows and Linux. The first run installs the pinned Rust through [rustup](https://rustup.rs). The [ban on hash maps, floating point, clocks, threads and system randomness](simulation.md#repeatable-results) is part of the build itself, so any build of `rules` or `sim` fails on them. The code is in [`checks/banned.rs`](../../checks/banned.rs).
+This builds the workspace and runs every test and check, the same on Windows and Linux. The first run installs the pinned Rust through [rustup](https://rustup.rs). The [ban on hash maps, floating point, clocks, threads and system randomness](simulation.md#repeatable-results) is part of the build itself, so any build of `rules`, `sim`, `view` or `filter` fails on them. It also refuses any dependency not listed for that crate. The code is in [`checks/banned.rs`](../../checks/banned.rs).
 
 - [GitHub Actions](../../.github/workflows/check.yml) runs it on Windows and Linux for tags starting with `v`, as [decided at stage 0](delivery.md#tests). It is free while the repository is public.
 - To check Windows between tags, install rustup and its C++ build tools on a Windows PC, clone the repository and run the command.
+- To try more seeds, run `cargo run --release -p tools -- random 10000` for random matches or `twins 10000` for hidden twins.
 - The asset examples are not part of it. Build each with `cargo build --locked` in its own folder.
 
 ## Workspace
