@@ -31,7 +31,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 | Test | Result |
 | --- | --- |
-| Both systems build and test from a fresh copy with [one command](platform.md#one-command) | Linux passes. **Windows not run yet.** A Windows compile check from Linux passes, but nothing was linked or run. The first version tag or a Windows PC settles it |
+| Both systems build and test from a fresh copy with [one command](platform.md#one-command) | Linux passes. **Windows not run yet.** A Windows compile check from Linux passes, but nothing was linked or run. **Decided** Postponed to [stage 2](#stage-2--small-3d-match), the first playable game |
 | Using a hash map, floating point or clock in `sim` fails the build | Passes, also for threads and system randomness, and in `rules` |
 | The [2-of-3 AP delay](simulation.md#numbers) gives exactly 10 ticks | Passes |
 | Wrong values, unknown fields and broken links in [data files](content.md#data-files) name the file and line | Passes |
@@ -56,6 +56,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Accept**
 - Two people finish a match from either side on mouse and keyboard and on a gamepad.
+- The game and all tests so far build and run on Windows, postponed from [stage 0](#stage-0--setup).
 - Closing the program at any moment never takes back a permanent action.
 - The next player never sees the last player's private information.
 
