@@ -5,3 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 build = "build.rs"
+
+[dependencies]
+ron = { version = "0.12.3", default-features = false }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }

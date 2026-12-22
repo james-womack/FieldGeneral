@@ -1,0 +1,12 @@
+// Percentage of base damage against each armor. 0 is immune.
+// A test compares them with docs/rules/combat.md.
+[
+    (id: "bullets", foot: 100, light_vehicle: 50, heavy_armor: 10, aircraft: 50, vessel: 10, structure: 10),
+    (id: "anti_air_gun", foot: 100, light_vehicle: 50, heavy_armor: 10, aircraft: 100, vessel: 5, structure: 10),
+    (id: "rotary_cannon", foot: 100, light_vehicle: 100, heavy_armor: 90, aircraft: 75, vessel: 60, structure: 60),
+    (id: "cannon", foot: 50, light_vehicle: 100, heavy_armor: 75, aircraft: 100, vessel: 50, structure: 50),
+    (id: "rocket", foot: 25, light_vehicle: 100, heavy_armor: 100, aircraft: 100, vessel: 75, structure: 75),
+    (id: "explosive", foot: 100, light_vehicle: 75, heavy_armor: 50, aircraft: 100, vessel: 75, structure: 100),
+    (id: "air_defense_missile", foot: 0, light_vehicle: 0, heavy_armor: 0, aircraft: 100, vessel: 0, structure: 0),
+    (id: "torpedo", foot: 0, light_vehicle: 0, heavy_armor: 0, aircraft: 0, vessel: 100, structure: 0),
+]
