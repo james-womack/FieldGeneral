@@ -16,7 +16,7 @@ Show only order and [groups](scheduling.md#groups) on the timeline. Each visible
 
 Freeze countdowns per observer through hidden activations, even on reopening a tooltip. Refresh together when the next activation visible to that observer begins. Use accurate order and ticks at normal refreshes even when unseen actions changed visible recovery. Allow inference. Hidden actions never cause early refreshes or disclose actors, timestamps, AP breakdowns, reasons or replay cues.
 
-Online, show steady neutral **Waiting** between all turns, except during a [teammate's live turn](multiplayer.md#teammate-information) (**9.9**). No hidden player identity, turn timers or restarts between consecutive hidden activations. Elapsed time may suggest activity.
+Online, show steady neutral **Waiting** between all turns, except during a [teammate's live turn](multiplayer.md#teammate-information) (**9.9**). No hidden player identity, turn timers or restarts between consecutive hidden activations. Elapsed time may suggest activity. Matches with AI use one [fixed wait](ai.md#pace), online or not (**11.7**).
 
 ## Playback
 

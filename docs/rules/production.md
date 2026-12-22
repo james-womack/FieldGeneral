@@ -34,7 +34,7 @@ Free reversible preview shows order, progress lost, supply released and full ori
 | Release under unchanged ownership | Resume exact work independently of building countdown. Reversible departure undo restores suspension without elapsed time. Apply [retry timing](deployment.md#batch) even if activation resumes at zero |
 | Completed capture | At commitment clear both slots together and fully refund original prices to former owner before results. Empty producer, no private order details for capturer. Undone capture leaves suspension intact |
 | Producer destruction or [demolition](buildings.md#damage-and-removal) | Immediately clear both slots and fully refund owner once. No refund for deployed units even if killed by same attack. HQs indestructible |
-| Elimination or surrender | Discard remaining orders and committed funds without refund or redistribution. No inherited production at neutral sites. Preserve uninterrupted partial capture. AI takeover instead preserves position |
+| Elimination or surrender | Discard remaining orders and committed funds without refund or redistribution. No inherited production at neutral sites. Preserve uninterrupted partial capture. [AI takeover](ai.md#takeover) instead preserves position |
 
 Settle each accepted order once. A retry or completion belongs to that order, never to its slot. Ignore stale attempts even if the same unit type is reordered. Promotion retains the waiting order's identity. A deployed unit's later loss releases living usage only.
 

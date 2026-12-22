@@ -16,11 +16,11 @@ Open the relevant round for its decisions, dependencies and remaining work. Each
 - [Round 8 — Unit roster and progression](rounds/08.md)
 - [Round 9 — Match configuration and multiplayer](rounds/09.md)
 - [Round 10 — Maps and map editor](rounds/10.md)
+- [Round 11 — AI and single-player](rounds/11.md), consistency audit pending
 
 [Combined R4–5 resolutions](reviews/completed-audits.md) · [Completed R6 audit](reviews/round-6-audit.md) · [Completed R7 audit](reviews/round-7-audit.md) · [Completed R8 audit](reviews/round-8-audit.md) · [Completed R9 audit](reviews/round-9-audit.md) · [Completed R10 audit](reviews/round-10-audit.md)
 
 ## Remaining rounds in order
 
-- [Round 11 — AI and single-player](rounds/11.md)
 - [Round 12 — Presentation and user experience](rounds/12.md)
 - [Round 13 — Technical architecture and implementation planning](rounds/13.md)

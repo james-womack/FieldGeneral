@@ -20,7 +20,7 @@ Oil Wells are resource tiles on [open land or water](maps.md#placement) (**10.7*
 
 ## Transfers
 
-Surviving teammates may voluntarily send funds, never spend directly from each other's balances. Only between actions during the sender's own existing playable group before End or expiry, using its timer. Same for AI. Transfers never create a handoff, prevent a skip or reopen a skipped group. No transfers during reactions or automatic resolution.
+Surviving teammates may voluntarily send funds, never spend directly from each other's balances. Only between actions during the sender's own existing playable group before End or expiry, using its timer. Same for AI, which gives [on request or to save a teammate](ai.md#teamwork) (**11.29**). Transfers never create a handoff, prevent a skip or reopen a skipped group. No transfers during reactions or automatic resolution.
 
 - One accepted transfer per other surviving teammate per group. Positive amount up to entire current available balance excluding spending and commitments. Recheck after each transaction. Switching and unrelated undo never reset allowances. Fresh playable group resets even on same tick. Previews and rejection use neither funds nor allowance.
 - Atomically debit and credit full amount on acceptance, irreversible with [dependency locks](commitment.md#dependencies). No fee, AP, cooldown change, earnings or spending. Never repeat or reverse at End or timeout. Recipient can use funds at next legal opportunity. No interruption, extra activation or result check.

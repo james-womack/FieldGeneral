@@ -69,4 +69,6 @@ Use an authoritative host for 2–8 players. Send each client only its own filte
 
 Finish the editor with symmetry, stamps, random maps, versions, sharing through the lobby and AI seats in test play.
 
+Add the four [AI difficulty levels and personalities](docs/rules/ai.md), skirmish and the short [guided lessons](docs/rules/ai.md#single-player).
+
 **First playtest** — Starts after this milestone, with the [full editor](docs/rules/maps.md#editor) and the [first playtest maps](docs/rules/maps.md#first-playtest-maps). Earlier exit tests are internal checks.

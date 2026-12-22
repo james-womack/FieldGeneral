@@ -1,6 +1,6 @@
 # Maps and map editor
 
-[Index](../INDEX.md) · [R10](../rounds/10.md) · [Map tests](../playtesting/maps.md)
+[Index](../INDEX.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [AI](ai.md) · [Map tests](../playtesting/maps.md)
 
 All numbers are provisional.
 
@@ -103,7 +103,7 @@ Painting terrain keeps elevation and changing elevation keeps terrain, as in [te
 - **10.21** Select an area to copy, move, rotate, flip, clear, swap terrain or change owner. Save any selection as a stamp in a personal library and reuse it on any map. **[J8](../reviews/round-10-audit.md#findings)** Pasted objects keep their seat. If the map lacks that seat, treat them as in an [unused seat](#seats).
 - **10.19** An edit that leaves a building, unit or Oil Well on terrain it cannot use removes that object. An alert names what was removed and offers to undo back to just before that edit. **[J7](../reviews/round-10-audit.md#findings)** This covers only an object whose own tile no longer allows it, including a bridge tile whose water was painted over. Anything broken by a neighboring tile stays and shows as an [error](#validation), such as a naval yard without water or a bridge without a bank.
 - **10.22 provisional** Undo and redo the last 100 steps. One brush stroke or bulk edit, with its removals, is one step. Closing the map clears the steps.
-- **10.23** Test play starts a match on the current map, saved or not, and returns to the editor with the map unchanged. Choose which seats to control and leave the rest to [AI](../rounds/11.md). Adjust fog, money and other [match settings](multiplayer.md#match-settings). [Errors](#validation) still block it. **[J11](../reviews/round-10-audit.md#findings)** Test play leaves no save, result or replay and keeps the undo steps.
+- **10.23** Test play starts a match on the current map, saved or not, and returns to the editor with the map unchanged. Choose which seats to control, or none, and leave the rest to [AI](ai.md#maps-and-test-play) (**11.39**). Adjust fog, money and other [match settings](multiplayer.md#match-settings). [Errors](#validation) still block it. **[J11](../reviews/round-10-audit.md#findings)** Test play leaves no save, result or replay and keeps the undo steps.
 - **10.24** Only Save changes the stored map. A separate automatic backup every few minutes (**provisional**) allows recovery after a crash.
 - **10.25** Live symmetry repeats each edit across two or four matching sections by mirror or rotation, including heights, starts, Oil Wells and buildings. Turn it on or off at any time. Quarter turns need a square map. For eight seats, each of four sections holds two starts. **[J8](../reviews/round-10-audit.md#findings)** A tile on the center line or center point matches itself, so it can hold terrain, Oil Wells and neutral buildings but nothing owned by a player. One edit with all its copies and removals is one undo step.
 
@@ -124,4 +124,4 @@ Painting terrain keeps elevation and changing elevation keeps terrain, as in [te
 ## Deferred
 
 - **10.30** Special objectives, such as holding a site, surviving or protecting a unit, until after the first playtest. HQ capture and elimination remain the only [ways to win](victory.md#elimination).
-- **10.31** Scenarios and scripts until [Round 11](../rounds/11.md), alongside campaigns, challenges and tutorials.
+- **10.31** Scenarios with [simple triggers](ai.md#after-the-first-playtest) until after the first playtest, followed by challenges and then a campaign (**11.41–11.44**). [Guided lessons](ai.md#single-player) need neither and are in the first playtest.

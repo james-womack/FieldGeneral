@@ -19,7 +19,7 @@ First activations use zero discount. Starting units and buildings count from tic
 
 1. Enter the earliest due tick. Resolve simultaneous independent scheduled changes as one batch before actors, including production completions and [eligible deployments](deployment.md#batch) after other changes. If events occurred, check victory once after the entire batch even if no actors are due. Stop on a result.
 2. Resolve actor groups on that tick with a separate [result check](victory.md#result-order) after each, including on the final tick. Building actions and recurring income use initiative.
-3. Default to descending speed, including hidden actors. Only at equal tick and speed derive priority independently from match seed, scheduled tick and stable actor ID. Identical inputs must reproduce the same order. Keep the match seed hidden during play. [Map seeds and random starts](maps.md#random-maps) never use or reveal it (**10.27**). Priority can vary across ticks without guaranteed alternation. Adding a hidden actor cannot reorder visible actors.
+3. Default to descending speed, including hidden actors. Only at equal tick and speed derive priority independently from match seed, scheduled tick and stable actor ID. Identical inputs must reproduce the same order. Keep the match seed hidden during play, including from AI, whose [own seeds](ai.md#seeds-and-replays) are separate (**11.5**). [Map seeds and random starts](maps.md#random-maps) never use or reveal it (**10.27**). Priority can vary across ticks without guaranteed alternation. Adding a hidden actor cannot reorder visible actors.
 
 ## Groups
 

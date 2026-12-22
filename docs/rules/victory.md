@@ -7,8 +7,8 @@
 Check once after each simultaneous [independent event batch](scheduling.md#tick-order) before groups. Separately check after every group commits, including automatic closure, timeout and final occupation changes. Destruction is immediate, victory never mid-group. At group end stop at the first decided result.
 
 1. Normal victory and elimination, original HQ losses before production checks.
-2. [All accepted surrenders](multiplayer.md#surrender) together and their result.
-3. **[H1](../reviews/round-9-audit.md#findings)** End [without human sides](multiplayer.md#saves) if every human's side is eliminated and two or more AI sides survive (**9.32**).
+2. [All accepted surrenders](multiplayer.md#surrender) together and their result, including accepted [AI offers](ai.md#votes-and-surrender) (**11.34**).
+3. **[H1](../reviews/round-9-audit.md#findings)** End [without human sides](multiplayer.md#saves) if every human's side is eliminated and two or more AI sides survive (**9.32**). Skip this in a match that [started with no human seat](ai.md#maps-and-test-play) (**11.39**).
 4. Negotiated draw among current survivors.
 5. Permanent stalemate in the resulting position.
 

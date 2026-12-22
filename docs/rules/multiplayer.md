@@ -22,7 +22,7 @@
 
 **9.6** Every [repair](health.md#repairs) provider may treat teammates' units, and Engineers may repair teammates' buildings, under the normal limits. The provider's owner spends the AP on their own turn. No permission needed.
 
-**9.7** Teammates' [transports](transport.md#transfers) may carry your units under the normal rules. Only the passenger's owner can start boarding an allied craft, on that unit's activation. Only the craft's owner unloads.
+**9.7** Teammates' [transports](transport.md#transfers) may carry your units under the normal rules. Only the passenger's owner can start boarding an allied craft, on that unit's activation. Only the craft's owner unloads. An AI owner follows the passenger's [marked destination](ai.md#teamwork) (**11.30**).
 
 **9.8** When a player is eliminated, teammates' passengers and aircraft aboard their craft are removed with it. Remove them before testing the remaining players for [living units and production](victory.md#elimination). Count this as administrative removal, not a [loss](results.md#totals).
 
@@ -33,6 +33,7 @@
 - Undone moves disappear from the live view and leave nothing in logs. Teammates sharing a device use the [quick handoff](visibility.md#playback) instead.
 - Show a teammate's turn in place of **Waiting**. Hidden enemy turns keep the neutral screen.
 - [Purchases, orders and transfers](economy.md#privacy) keep their Round 6 privacy, even while watching.
+- **11.28** Teammates can send each other a few [signals](ai.md#teamwork), including to and from AI.
 
 ## Match settings
 
@@ -70,7 +71,7 @@
 
 **9.22** Online play continues until the missing player's next playable group, or the current one if they drop during it. The match then pauses, for 2 minutes by default. The host sets the length in the lobby, locked at match start.
 
-**9.23** When the pause runs out, AI takes the [existing position](#surrender). A player who reconnects after that takes back control at their next playable group. **[H6](../reviews/round-9-audit.md#findings)** Reconnecting during the pause resumes the same group at once.
+**9.23** When the pause runs out, AI takes the [existing position](#surrender), always as [Normal and Balanced](ai.md#takeover) (**11.35–11.36**). A player who reconnects after that takes back control at their next playable group. **[H6](../reviews/round-9-audit.md#findings)** Reconnecting during the pause resumes the same group at once.
 
 Limits against abuse:
 
@@ -91,13 +92,13 @@ Limits against abuse:
 
 **9.31** When no human from a surviving side is connected, freeze the match at once and keep the save. Disconnect pauses do not run while it is frozen. **[H16](../reviews/round-9-audit.md#decisions) provisional** If nobody resumes an online save within 30 days, end the match. Eliminated sides lose, remaining sides are undecided, and [results](results.md) and replays open for everyone.
 
-**9.32** In any match, once every human's side is eliminated and two or more AI sides survive, end the match and show [results](results.md) at once. Humans have lost, and surviving AI sides are marked undecided. An eliminated human whose AI teammate survives is still in contention, so play continues. **[H7](../reviews/round-9-audit.md#findings)** If no surviving human player remains, that eliminated human can resume the saved match.
+**9.32** In any match, once every human's side is eliminated and two or more AI sides survive, end the match and show [results](results.md) at once. Humans have lost, and surviving AI sides are marked undecided. **Revision 11.39** This and 9.31 do not apply to a match on one device that [started with no human seat](ai.md#maps-and-test-play). An eliminated human whose AI teammate survives is still in contention, so play continues. **[H7](../reviews/round-9-audit.md#findings)** If no surviving human player remains, that eliminated human can resume the saved match.
 
 ## Joining
 
 **9.33** Join online through an invitation or a code to a private lobby. No public match list or matchmaking in the first version. Reconsider once there are enough players.
 
-**9.38** Starts follow the map's [seats](maps.md#seats), random unless all human players agree to choose (**10.16**). Random starts are drawn only when the match begins and favor even arrangements (**[J14](../reviews/round-10-audit.md#decisions)**). The host picks the map, [settings](#match-settings), [teams](#teams) and AI seats, and can remove players. Any change clears every Ready mark. The host starts once everyone is ready.
+**9.38** Starts follow the map's [seats](maps.md#seats), random unless all human players agree to choose (**10.16**). Random starts are drawn only when the match begins and favor even arrangements (**[J14](../reviews/round-10-audit.md#decisions)**). The host picks the map, [settings](#match-settings), [teams](#teams) and AI seats with their [difficulty and personality](ai.md#personalities) (**11.27**), and can remove players. Any change clears every Ready mark. The host starts once everyone is ready.
 
 **9.34** After the start, a newcomer can replace the AI only in a seat a human left, if all [connected](#votes) surviving human players agree. They inherit the position as [AI takeover](#surrender) does, and the original player can no longer reclaim it. No one who has [spectated](#spectators-and-eliminated-players) or played another seat in that match can take one.
 
@@ -130,7 +131,7 @@ Negotiated draws require every surviving player including each teammate. Recheck
 
 **[H12](../reviews/round-9-audit.md#decisions)** Votes on [idle turns](#idle-turns), [pauses](#agreed-pauses), [timer changes](#match-settings) and [late joining](#joining) need only the connected surviving human players. A disconnected player's missing vote never blocks them, but no vote passes without at least one voter. Draws and team surrenders still need every required player.
 
-Evaluate all teams on the same post-normal-elimination roster before surrender. Recalculate replacement AI consent only for team surrender. Evaluate draws among survivors after surrenders. Other AI voting awaits [Round 11](../rounds/11.md).
+Evaluate all teams on the same post-normal-elimination roster before surrender. Recalculate every AI vote at resolution. Evaluate draws among survivors after surrenders. [AI voting](ai.md#votes-and-surrender) follows **11.32–11.33**.
 
 **9.28** [Draw](victory.md#draws), [team surrender](#surrender) and [timer change](#match-settings) proposals stay open for up to 24 ticks (**provisional**).
 
@@ -147,6 +148,6 @@ Voluntary individual surrender in duels and free-for-alls. Whole-team surrender 
 
 **[H13](../reviews/round-9-audit.md#decisions)** Choosing to leave an online duel or free-for-all counts as individual surrender at the next [result check](victory.md#result-order). Warn before confirming. Leaving during an [agreed pause](#agreed-pauses) is not surrender, so players can stop and resume a [save](#saves). A lost connection or closed game is a [disconnect](#disconnects).
 
-Voluntary team departure without team surrender hands the existing position to AI, preserving assets, units, AP, initiative and fog. **Revision 9.31** Continue only while a human from a surviving side is present in the match, replacing continuation after the last human leaves. See [online saves](#saves). While surviving humans remain on that team, replacement AI agrees to team surrender when all those humans agree. No automatic consent without humans. See [disconnects](#disconnects) for unplanned absence.
+Voluntary team departure without team surrender hands the existing position to AI, preserving assets, units, AP, initiative and fog. **Revision 9.31** Continue only while a human from a surviving side is present in the match, replacing continuation after the last human leaves. See [online saves](#saves). While surviving humans remain on that team, replacement AI agrees to team surrender when all those humans agree. No automatic consent without humans. **11.33** extends this to original AI teammates. **11.34** An AI side that never had a human may [offer surrender](ai.md#votes-and-surrender). See [disconnects](#disconnects) for unplanned absence.
 
 See also [handoffs](visibility.md#playback), [financial privacy](economy.md#privacy) and [post-match access](results.md).
