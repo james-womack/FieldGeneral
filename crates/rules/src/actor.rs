@@ -1,15 +1,16 @@
 //! Words about units, buildings and results that the simulation and the views share.
 
 use crate::{command::PlayerId, data::UnitId};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     Unit(UnitId),
     Hq,
 }
 
 /// How a member starts its group.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Opening {
     CanAct,
     /// Has something to do, but rests. It can be woken while the group is open.
@@ -18,7 +19,7 @@ pub enum Opening {
     Skipped,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Outcome {
     /// The last player left, and how the last opponent went out.
     Won {
@@ -31,7 +32,7 @@ pub enum Outcome {
 }
 
 /// Why a player is out. Only the final result may say it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Defeat {
     /// Their original HQ was captured.
     HqCaptured,

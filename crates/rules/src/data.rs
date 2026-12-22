@@ -13,11 +13,11 @@ use alloc::{
 use core::fmt;
 
 use ron::value::RawValue;
-use serde::{Deserialize, de};
+use serde::{Deserialize, Serialize, de};
 
 use crate::numbers::{Fraction, Quarters};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum MovementClass {
     Foot,
     Wheeled,
@@ -27,7 +27,7 @@ pub enum MovementClass {
 }
 
 /// The columns of the damage table.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Armor {
     Foot,
     LightVehicle,
@@ -37,7 +37,7 @@ pub enum Armor {
     Structure,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Producer {
     Hq,
     Barracks,
@@ -46,14 +46,14 @@ pub enum Producer {
     NavalYard,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Tier {
     Basic,
     Advanced,
 }
 
 /// What a unit can do beyond moving and attacking. The rules for each stay in code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Ability {
     /// Captures and claims sites.
     Capture,
@@ -80,13 +80,13 @@ pub enum Ability {
     Stealth,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Fire {
     Direct,
     Indirect,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Target {
     /// Ground units, buildings, parked aircraft and beached landers.
     Ground,
@@ -100,7 +100,7 @@ pub enum Target {
     Submarine,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Terrain {
     Plains,
     Road,
@@ -128,18 +128,18 @@ impl Terrain {
 }
 
 /// Position in [`Data::units`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct UnitId(pub usize);
 
 /// Position in [`Data::weapons`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct WeaponId(pub usize);
 
 /// Position in [`Data::damage_types`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct DamageTypeId(pub usize);
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Unit {
     pub id: String,
     pub class: MovementClass,
@@ -159,13 +159,13 @@ pub struct Unit {
 }
 
 /// Both ends included.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Range {
     pub min: u32,
     pub max: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Weapon {
     pub id: String,
     pub damage_type: DamageTypeId,
@@ -181,7 +181,7 @@ pub struct Weapon {
     pub overwatch: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DamageType {
     pub id: String,
     pub foot: u32,
@@ -213,13 +213,13 @@ impl DamageType {
 }
 
 /// Percentages taken off damage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Cover {
     pub direct: u32,
     pub indirect: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TerrainValues {
     pub terrain: Terrain,
     /// Cost to enter. `None` where the class cannot go.
@@ -236,7 +236,7 @@ pub struct TerrainValues {
 }
 
 /// Values shared by the whole match.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MatchValues {
     pub base_cooldown: u32,
     /// Discount on the delay for saving all AP.
@@ -250,7 +250,7 @@ pub struct MatchValues {
 }
 
 /// Every balance value, checked and linked.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Data {
     pub units: Vec<Unit>,
     pub weapons: Vec<Weapon>,

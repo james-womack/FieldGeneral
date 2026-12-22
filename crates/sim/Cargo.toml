@@ -10,3 +10,4 @@ build = "build.rs"
 # `pure` leaves out assembly, so every computer runs the same code.
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 rules = { path = "../rules" }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }

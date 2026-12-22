@@ -1,0 +1,12 @@
+[package]
+name = "net"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Turns messages into compact bytes, as in saves.
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }
+view = { path = "../view" }

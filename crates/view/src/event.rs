@@ -1,6 +1,7 @@
 //! Shown events, the only source for screens, sound, logs and AI memory.
 
 use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
@@ -12,13 +13,13 @@ use rules::{
 use crate::forecast::{Entry, Forecast};
 
 /// One shown event, numbered per viewer without gaps.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shown {
     pub number: u32,
     pub event: ShownEvent,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ShownEvent {
     /// An activation you can see began.
     Forecast(Forecast),
@@ -118,7 +119,7 @@ pub enum ShownEvent {
     Ended(Outcome),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownStep {
     pub tile: Tile,
     /// Enemies sighted here. Each pauses the move and locks it.
@@ -126,7 +127,7 @@ pub struct ShownStep {
 }
 
 /// An actor at a place where the viewer saw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seen {
     pub actor: Handle,
     pub owner: Option<PlayerId>,
@@ -135,7 +136,7 @@ pub struct Seen {
 }
 
 /// An attack, with only the ends the viewer saw.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenShot {
     pub shooter: Option<Seen>,
     pub weapon: WeaponId,
@@ -144,7 +145,7 @@ pub struct SeenShot {
 }
 
 /// Why Rest ended by itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Woken {
     Damaged,
     Detected(Handle),

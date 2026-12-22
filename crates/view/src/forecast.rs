@@ -3,10 +3,11 @@
 
 use alloc::vec::Vec;
 use core::cmp::Reverse;
+use serde::{Deserialize, Serialize};
 
 use rules::command::{Handle, PlayerId};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     pub actor: Handle,
     pub owner: PlayerId,
@@ -14,7 +15,7 @@ pub struct Entry {
     pub speed: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Forecast {
     /// From next to later.
     pub entries: Vec<Entry>,

@@ -4,6 +4,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
@@ -28,17 +29,17 @@ pub struct State {
     pub(crate) now: Now,
 }
 
-/// The part that changes.
-#[derive(Clone, Debug, Hash)]
-pub(crate) struct Now {
-    pub tick: u32,
-    pub players: Vec<Player>,
-    pub actors: BTreeMap<ActorId, Actor>,
-    pub open: Option<Group>,
-    pub outcome: Option<Outcome>,
+/// The part that changes. Saves hold it whole, so loading never plays anything again.
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
+pub struct Now {
+    pub(crate) tick: u32,
+    pub(crate) players: Vec<Player>,
+    pub(crate) actors: BTreeMap<ActorId, Actor>,
+    pub(crate) open: Option<Group>,
+    pub(crate) outcome: Option<Outcome>,
 }
 
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 pub(crate) struct Player {
     pub eliminated: bool,
     /// Enemies in sight, and the last seen place of the others.
@@ -51,7 +52,7 @@ pub(crate) struct Player {
     pub last_playable: u32,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Actor {
     /// `None` for the HQ of an eliminated player.
     pub owner: Option<PlayerId>,
@@ -70,7 +71,7 @@ pub struct Actor {
 }
 
 /// An enemy as one player last saw it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Known {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
@@ -93,7 +94,7 @@ impl Known {
 }
 
 /// The group being played.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(crate) struct Group {
     pub player: PlayerId,
     pub number: GroupNumber,
@@ -105,7 +106,7 @@ pub(crate) struct Group {
     pub enemies: BTreeMap<ActorId, Tile>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Member {
     pub opening: Opening,
     pub ap: u32,
@@ -114,7 +115,7 @@ pub struct Member {
     pub attacked: bool,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(crate) struct Action {
     pub number: ActionNumber,
     pub actor: ActorId,
@@ -124,7 +125,7 @@ pub(crate) struct Action {
     pub effect: Effect,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(crate) enum Effect {
     Moved(Moved),
     Attacked(Attacked),
@@ -132,6 +133,20 @@ pub(crate) enum Effect {
 }
 
 impl State {
+    pub fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    pub fn now(&self) -> &Now {
+        &self.now
+    }
+
+    /// Puts a saved match back together. Both parts must come from the same match.
+    pub fn restore(setup: Setup, now: Now) -> Self {
+        let mark = Fingerprint::of(&setup);
+        Self { setup, mark, now }
+    }
+
     pub fn data(&self) -> &Data {
         &self.setup.data
     }

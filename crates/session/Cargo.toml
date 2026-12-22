@@ -1,0 +1,19 @@
+[package]
+name = "session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Mixes the match seed.
+blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
+filter = { path = "../filter" }
+# Turns the match into the bytes that `store` keeps.
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+rules = { path = "../rules" }
+serde = { version = "1.0.230", default-features = false, features = ["alloc", "derive"] }
+sim = { path = "../sim" }
+store = { path = "../store" }
+view = { path = "../view" }
+

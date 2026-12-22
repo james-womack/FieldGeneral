@@ -1,11 +1,12 @@
 //! The square board.
 
 use alloc::{vec, vec::Vec};
+use serde::{Deserialize, Serialize};
 
 use crate::data::Terrain;
 
 /// `x` grows east and `y` grows south.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Tile {
     pub x: u8,
     pub y: u8,
@@ -34,7 +35,7 @@ impl Tile {
 }
 
 /// In the order that settles equal routes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Direction {
     North,
     East,
@@ -47,11 +48,27 @@ impl Direction {
 }
 
 /// Terrain only. Units and buildings belong to whoever knows about them.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "AnyBoard")]
 pub struct Board {
     width: u8,
     /// Rows from north to south.
     terrain: Vec<Terrain>,
+}
+
+/// A board as read, before its size is checked.
+#[derive(Deserialize)]
+struct AnyBoard {
+    width: u8,
+    terrain: Vec<Terrain>,
+}
+
+impl TryFrom<AnyBoard> for Board {
+    type Error = &'static str;
+
+    fn try_from(board: AnyBoard) -> Result<Self, Self::Error> {
+        Self::new(board.width, board.terrain).ok_or("the board does not fill whole rows")
+    }
 }
 
 impl Board {

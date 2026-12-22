@@ -7,12 +7,14 @@ extern crate alloc;
 
 mod event;
 mod forecast;
+pub mod message;
 pub mod orders;
 
 pub use event::{Seen, SeenShot, Shown, ShownEvent, ShownStep, Woken};
 pub use forecast::{Entry, Forecast};
 
 use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
@@ -22,7 +24,7 @@ use rules::{
 };
 
 /// Everything one player may know now, enough to join or come back with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct View {
     pub you: PlayerId,
     pub board: Board,
@@ -38,7 +40,7 @@ pub struct View {
     pub outcome: Option<Outcome>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Own {
     pub actor: Handle,
     pub kind: Kind,
@@ -54,7 +56,7 @@ pub struct Own {
     pub activation: Option<Activation>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
     pub opening: Opening,
     pub ap: u32,
@@ -63,7 +65,7 @@ pub struct Activation {
     pub attacked: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Other {
     pub actor: Handle,
     /// As last seen. `None` for the HQ of an eliminated player.
@@ -76,14 +78,14 @@ pub struct Other {
     pub in_sight: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Turn {
     pub group: GroupNumber,
     /// Standing actions in order.
     pub actions: Vec<Standing>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Standing {
     pub action: ActionNumber,
     pub actor: Handle,

@@ -1,11 +1,12 @@
 //! Names of players and actors, and the commands every player, AI and network message uses (13.6).
 
 use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
 
 use crate::{board::Tile, combat::AttackLimit, route::RouteError};
 
 /// A player's place in the match, counted from 0.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PlayerId(pub u8);
 
 impl PlayerId {
@@ -16,7 +17,7 @@ impl PlayerId {
 
 /// The true name of a unit or building, made from where it came from and never used again.
 /// It never leaves the host, players get a [`Handle`] instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ActorId {
     /// The unit that started on this tile.
     StartUnit(Tile),
@@ -25,19 +26,19 @@ pub enum ActorId {
 }
 
 /// One viewer's name for a unit or building, counted in the order that viewer saw them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Handle(pub u32);
 
 /// Counts one player's own groups from 1.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct GroupNumber(pub u32);
 
 /// Counts the actions of one group from 1. Undone numbers are not used again.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ActionNumber(pub u32);
 
 /// What a player orders. Players name actors by [`Handle`], the simulation by [`ActorId`].
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Command<Name> {
     pub player: PlayerId,
     /// Counts the player's accepted commands from 0, so late and repeated ones are refused.
@@ -45,7 +46,7 @@ pub struct Command<Name> {
     pub order: Order<Name>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Order<Name> {
     /// Something only the player in control can do.
     InGroup {
@@ -56,7 +57,7 @@ pub enum Order<Name> {
     Rest { actor: Name, on: bool },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GroupOrder<Name> {
     /// Every tile to enter, in order, without the starting tile.
     Move {
@@ -120,7 +121,7 @@ impl<Name: Copy> Command<Name> {
 }
 
 /// What a rejection may say. Only facts the player already knows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Reason {
     MatchOver,
     NotPlaying,
@@ -151,7 +152,7 @@ pub enum Reason {
 }
 
 /// Why an action can never be undone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Lock {
     /// It sighted an enemy.
     Sighting,

@@ -5,6 +5,7 @@ use crate::{
     data::{Armor, Data, Target, Weapon},
     numbers::round_damage,
 };
+use serde::{Deserialize, Serialize};
 
 /// Ordinary sight on level ground.
 pub fn in_sight(sight: u32, from: Tile, to: Tile) -> bool {
@@ -12,7 +13,7 @@ pub fn in_sight(sight: u32, from: Tile, to: Tile) -> bool {
 }
 
 /// The known limit that stops an attack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AttackLimit {
     /// The weapon cannot aim at ground units.
     WrongTarget,

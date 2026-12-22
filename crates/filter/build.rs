@@ -2,5 +2,5 @@
 mod banned;
 
 fn main() {
-    banned::check_crate(&["rules", "sim", "view"]);
+    banned::check_crate(&["rules", "serde", "sim", "view"]);
 }

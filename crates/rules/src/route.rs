@@ -4,6 +4,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::{
     board::{Board, Direction, Tile},
@@ -21,7 +22,7 @@ pub enum Occupant {
     Enemy,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RouteError {
     Empty,
     /// Two tiles in a row are not neighbors.

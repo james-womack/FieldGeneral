@@ -24,5 +24,5 @@ mod undo;
 pub use event::*;
 pub use fingerprint::Fingerprint;
 pub use setup::{Seat, Setup, StartError};
-pub use state::{Actor, Known, Member, State};
+pub use state::{Actor, Known, Member, Now, State};
 pub use turn::priority;

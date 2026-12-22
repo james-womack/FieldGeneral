@@ -4,6 +4,7 @@ use alloc::{
     collections::{BTreeMap, BTreeSet},
     vec::Vec,
 };
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::Kind,
@@ -21,7 +22,7 @@ use crate::{
 };
 
 /// Everything a match starts with. The same setup and commands always give the same match.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Setup {
     pub data: Data,
     pub board: Board,
@@ -33,7 +34,7 @@ pub struct Setup {
     pub seed: [u8; 32],
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Seat {
     pub hq: Tile,
     pub units: Vec<(UnitId, Tile)>,

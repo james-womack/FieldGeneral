@@ -8,5 +8,10 @@ publish.workspace = true
 [dependencies]
 filter = { path = "../filter" }
 rules = { path = "../rules" }
+session = { path = "../session" }
 sim = { path = "../sim" }
+store = { path = "../store" }
 view = { path = "../view" }
+
+[dev-dependencies]
+net = { path = "../net" }

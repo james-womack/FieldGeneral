@@ -8,6 +8,7 @@
 extern crate alloc;
 
 use alloc::{collections::BTreeMap, vec::Vec};
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::Kind,
@@ -21,7 +22,7 @@ use view::{
 };
 
 /// One player's side of the filter. The session keeps one for every seat.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Viewer {
     player: PlayerId,
     /// True IDs in the order this viewer first saw them. A handle is a position in this list.
@@ -190,10 +191,12 @@ impl Viewer {
                 building,
                 from,
             } => {
-                let building = self.name(*building);
                 if *player == me {
-                    ShownEvent::Captured { building }
+                    ShownEvent::Captured {
+                        building: self.name(*building),
+                    }
                 } else if *from == Some(me) {
+                    let building = self.name(*building);
                     self.forecast
                         .frozen
                         .retain(|(frozen, _)| *frozen != building);

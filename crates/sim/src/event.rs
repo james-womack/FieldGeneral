@@ -2,6 +2,7 @@
 //! past sight again.
 
 use alloc::{collections::BTreeMap, vec::Vec};
+use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
@@ -13,7 +14,7 @@ use rules::{
 use crate::state::Known;
 
 /// Everything that changes a match, in the order the host fixed (13.12).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MatchCommand {
     Player(Command<ActorId>),
     /// The session's timer ran out.
@@ -24,7 +25,7 @@ pub enum MatchCommand {
 }
 
 /// A set of players.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Players(u8);
 
 impl Players {
@@ -37,13 +38,13 @@ impl Players {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Event {
     pub tick: u32,
     pub kind: EventKind,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EventKind {
     /// What a player knows before the first tick.
     Placed {
@@ -141,7 +142,7 @@ pub enum EventKind {
 }
 
 /// One timeline entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Due {
     pub actor: ActorId,
     pub owner: PlayerId,
@@ -149,7 +150,7 @@ pub struct Due {
     pub speed: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Moved {
     pub player: PlayerId,
     pub action: ActionNumber,
@@ -167,7 +168,7 @@ pub struct Moved {
     pub stop_seen: Players,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Step {
     pub tile: Tile,
     /// Opponents who saw the unit here.
@@ -176,7 +177,7 @@ pub struct Step {
     pub sighted: Vec<ActorId>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Attacked {
     pub player: PlayerId,
     pub action: ActionNumber,
@@ -196,7 +197,7 @@ pub struct Attacked {
     pub health_left: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SightChange {
     /// Now in sight, with the ticks until its next activation.
     Gained {
@@ -209,13 +210,13 @@ pub enum SightChange {
     Cleared,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WakeCause {
     Damaged,
     Detected(ActorId),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ClosedBy {
     End,
     Timer,

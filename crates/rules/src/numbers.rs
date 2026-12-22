@@ -1,9 +1,13 @@
 //! Exact numbers (13.10). Whole numbers only, and every calculation stops on overflow.
 
+use serde::{Deserialize, Serialize};
+
 const OVERFLOW: &str = "number too large";
 
 /// Movement points, counted in quarters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct Quarters(u32);
 
 impl Quarters {
@@ -40,7 +44,7 @@ impl Quarters {
 }
 
 /// A pair of whole numbers, always in lowest terms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Fraction {
     top: u128,
     bottom: u128,
