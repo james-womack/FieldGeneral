@@ -52,6 +52,37 @@ pub enum ShownEvent {
         parts: Vec<Vec<Tile>>,
     },
     Shot(SeenShot),
+    /// Your own order to capture. It takes effect when the turn ends.
+    CaptureOrdered {
+        action: ActionNumber,
+        actor: Handle,
+        building: Handle,
+    },
+    /// Your unit holds the building and can finish the capture on its next activation.
+    CaptureStarted {
+        actor: Handle,
+        building: Handle,
+    },
+    /// Someone has begun to capture your building. Nothing says who or how.
+    CaptureWarning {
+        building: Handle,
+    },
+    /// The building is yours.
+    Captured {
+        building: Handle,
+    },
+    /// Your building was captured.
+    BuildingLost {
+        building: Handle,
+    },
+    /// An enemy unit stands on the building, so it does nothing for its owner.
+    Suspended {
+        building: Handle,
+    },
+    /// Your building works again.
+    Released {
+        building: Handle,
+    },
     Undone {
         action: ActionNumber,
         actor: Handle,

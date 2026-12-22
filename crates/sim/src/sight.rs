@@ -29,9 +29,9 @@ impl State {
         }
     }
 
-    /// Whether this actor alone sees a tile.
+    /// Whether this actor alone sees a tile. A suspended building sees nothing.
     pub(crate) fn detects(&self, actor: &Actor, tile: Tile) -> bool {
-        in_sight(self.sight(actor.kind), actor.tile, tile)
+        actor.works() && in_sight(self.sight(actor.kind), actor.tile, tile)
     }
 
     /// Whether a player sees a tile now.
@@ -108,6 +108,13 @@ impl State {
                     marker: Some(*marker),
                 },
                 Some(_) => continue,
+                // Captured, so it is no enemy any more.
+                None if self
+                    .actor(actor)
+                    .is_some_and(|now| now.owner == Some(player)) =>
+                {
+                    continue;
+                }
                 None if old.is_some_and(|old| old.visible) => SightChange::Lost { marker: None },
                 None => SightChange::Cleared,
             };
@@ -192,6 +199,7 @@ impl State {
                     }
                 }
             }
+            Effect::Capture { .. } => {}
         }
     }
 
@@ -216,6 +224,7 @@ impl State {
                     (enters && !actor.detected.contains(&moved.actor))
                         .then_some(WakeCause::Detected(moved.actor))
                 }
+                Effect::Capture { .. } => None,
             };
             if actor.rest
                 && let Some(cause) = cause

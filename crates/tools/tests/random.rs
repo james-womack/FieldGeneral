@@ -9,10 +9,13 @@ fn a_thousand_random_matches_end_and_repeat_exactly() {
         matches::replay(&record).map_err(|error| format!("seed {seed}, replay: {error}"))?;
         let limit = record.setup.tick_limit.expect("random matches have one");
         assert!(record.end.outcome().is_some() && record.end.tick() <= limit);
-        Ok(record.undos)
+        Ok((record.undos, record.captures))
     });
-    let undos: Result<Vec<usize>, String> = results.into_iter().collect();
-    let undos: usize = undos.unwrap_or_else(|error| panic!("{error}")).iter().sum();
+    let counts: Result<Vec<(usize, usize)>, String> = results.into_iter().collect();
+    let counts = counts.unwrap_or_else(|error| panic!("{error}"));
+    let undos: usize = counts.iter().map(|(undos, _)| undos).sum();
+    let captures: usize = counts.iter().map(|(_, captures)| captures).sum();
+    assert!(captures > 200, "capture was hardly tested: {captures}");
     assert!(undos > 10_000, "undo was hardly tested: {undos}");
 }
 
@@ -27,6 +30,17 @@ fn hidden_twins_look_the_same_to_the_player_who_cannot_see() {
     assert!(hidden > 450, "too few pairs hid anything: {hidden}");
 }
 
+#[test]
+fn hidden_captures_look_the_same_to_an_uninvolved_player() {
+    let results = each(0, 300, |seed| {
+        twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let more: Result<Vec<usize>, String> = results.into_iter().collect();
+    let more = more.unwrap_or_else(|error| panic!("{error}"));
+    let hidden = more.iter().filter(|&&more| more > 0).count();
+    assert!(hidden > 150, "too few pairs hid a capture: {hidden}");
+}
+
 /// The same value on every system and in every build. Rules and state changes alter it on purpose.
 /// Then check that nothing else did, and store the new one.
 #[test]
@@ -38,6 +52,6 @@ fn twenty_matches_give_the_stored_fingerprint() {
     let found = Fingerprint::of(&ends).to_string();
     assert_eq!(
         found,
-        "5f8eba560b630964f105db2f62b0ea9cb18a19d93fcd464ef85132b1486d8738"
+        "764525be66d733e624aeda7743d1ccabe73660a5f8f3d7e359710e60b7695d14"
     );
 }

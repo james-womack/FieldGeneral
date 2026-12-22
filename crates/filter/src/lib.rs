@@ -118,6 +118,7 @@ impl Viewer {
             EventKind::Forecast {
                 player,
                 entries,
+                frozen,
                 ticks_left,
             } => {
                 if *player != me {
@@ -132,8 +133,13 @@ impl Viewer {
                         speed: due.speed,
                     })
                     .collect();
+                let frozen = frozen
+                    .iter()
+                    .map(|&(id, left)| (self.name(id), left))
+                    .collect();
                 self.forecast = Forecast {
                     entries,
+                    frozen,
                     ticks_left: *ticks_left,
                 };
                 ShownEvent::Forecast(self.forecast.clone())
@@ -144,6 +150,80 @@ impl Viewer {
             | EventKind::Attacked(Attacked { action, .. }) => {
                 self.held.insert(*action, event.clone());
                 return None;
+            }
+            EventKind::CaptureOrdered {
+                player,
+                action,
+                actor,
+                building,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                ShownEvent::CaptureOrdered {
+                    action: *action,
+                    actor: self.name(*actor),
+                    building: self.name(*building),
+                }
+            }
+            EventKind::CaptureStarted {
+                player,
+                actor,
+                building,
+                owner,
+            } => {
+                if *player == me {
+                    ShownEvent::CaptureStarted {
+                        actor: self.name(*actor),
+                        building: self.name(*building),
+                    }
+                } else if *owner == Some(me) {
+                    ShownEvent::CaptureWarning {
+                        building: self.name(*building),
+                    }
+                } else {
+                    return None;
+                }
+            }
+            EventKind::Captured {
+                player,
+                building,
+                from,
+            } => {
+                let building = self.name(*building);
+                if *player == me {
+                    ShownEvent::Captured { building }
+                } else if *from == Some(me) {
+                    self.forecast
+                        .frozen
+                        .retain(|(frozen, _)| *frozen != building);
+                    ShownEvent::BuildingLost { building }
+                } else {
+                    return None;
+                }
+            }
+            EventKind::Suspended {
+                building,
+                owner,
+                seen,
+            } => {
+                if *owner != me && !seen.has(me) {
+                    return None;
+                }
+                let building = self.name(*building);
+                self.forecast.remove(building);
+                ShownEvent::Suspended { building }
+            }
+            // The countdown returns with the next refresh, so it cannot show hidden ticks.
+            EventKind::Released { building, owner } => {
+                if *owner != me {
+                    return None;
+                }
+                let building = self.name(*building);
+                self.forecast
+                    .frozen
+                    .retain(|(frozen, _)| *frozen != building);
+                ShownEvent::Released { building }
             }
             EventKind::Undone {
                 player,
@@ -216,6 +296,7 @@ impl Viewer {
             EventKind::Eliminated { player } => {
                 if *player == me {
                     self.forecast.entries.retain(|entry| entry.owner != me);
+                    self.forecast.frozen.clear();
                 }
                 ShownEvent::Eliminated { player: *player }
             }
@@ -342,6 +423,8 @@ impl Viewer {
                 tile: actor.tile,
                 health: health(actor.kind, actor.health),
                 rest: actor.rest,
+                suspended: !actor.works(),
+                capturing: actor.capturing.map(name),
                 activation: members.get(&id).map(|member| Activation {
                     opening: member.opening,
                     ap: member.ap,

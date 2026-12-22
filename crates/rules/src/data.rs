@@ -192,6 +192,12 @@ pub struct DamageType {
     pub structure: u32,
 }
 
+impl Unit {
+    pub fn can_capture(&self) -> bool {
+        self.abilities.contains(&Ability::Capture)
+    }
+}
+
 impl DamageType {
     /// Percentage of base damage. 0 is immune.
     pub fn percent(&self, armor: Armor) -> u32 {

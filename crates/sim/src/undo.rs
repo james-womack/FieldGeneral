@@ -43,12 +43,14 @@ impl State {
             return Err(reason);
         }
         let action = self.group_mut().actions.remove(index);
-        let Effect::Moved(moved) = action.effect else {
-            unreachable!("attacks are always locked");
-        };
-        let player = moved.player;
+        let player = self.group().player;
         let knew = self.known(player).clone();
-        self.actor_mut(action.actor).tile = moved.from;
+        match action.effect {
+            Effect::Moved(moved) => self.actor_mut(action.actor).tile = moved.from,
+            // Nothing but AP changes before the group ends.
+            Effect::Capture { .. } => {}
+            Effect::Attacked(_) => unreachable!("attacks are always locked"),
+        }
         self.group_mut().members.insert(action.actor, action.before);
         self.look(player);
         let undone = EventKind::Undone {
@@ -117,6 +119,8 @@ impl State {
                     && match &action.effect {
                         Effect::Moved(moved) => self.same_move(moved, &mut own, &enemies),
                         Effect::Attacked(shot) => self.spotted(&own, shot.at),
+                        // Needs only the tile the unit stands on.
+                        Effect::Capture { .. } => true,
                     };
             if !holds {
                 broken.push(index);
@@ -130,6 +134,7 @@ impl State {
                         enemies.remove(&shot.target);
                     }
                 }
+                Effect::Capture { .. } => {}
             }
         }
         broken
@@ -139,7 +144,8 @@ impl State {
     fn spotted(&self, own: &BTreeMap<ActorId, Tile>, tile: Tile) -> bool {
         self.now.actors.iter().any(|(id, actor)| {
             let at = match actor.kind {
-                Kind::Hq => (actor.owner == Some(self.group().player)).then_some(actor.tile),
+                Kind::Hq => (actor.owner == Some(self.group().player) && actor.works())
+                    .then_some(actor.tile),
                 Kind::Unit(_) => own.get(id).copied(),
             };
             at.is_some_and(|at| in_sight(self.sight(actor.kind), at, tile))

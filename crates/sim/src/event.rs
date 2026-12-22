@@ -63,10 +63,44 @@ pub enum EventKind {
         player: PlayerId,
         /// Every actor they can see, in order.
         entries: Vec<Due>,
+        /// Their own suspended buildings with the ticks each has left.
+        frozen: Vec<(ActorId, u32)>,
         ticks_left: Option<u32>,
     },
     Moved(Moved),
     Attacked(Attacked),
+    /// A capture was ordered. It stays private and changes nothing until its group ends.
+    CaptureOrdered {
+        player: PlayerId,
+        action: ActionNumber,
+        actor: ActorId,
+        building: ActorId,
+    },
+    /// The first half of a capture is committed. The building's owner is warned.
+    CaptureStarted {
+        player: PlayerId,
+        actor: ActorId,
+        building: ActorId,
+        owner: Option<PlayerId>,
+    },
+    /// The building changed hands.
+    Captured {
+        player: PlayerId,
+        building: ActorId,
+        from: Option<PlayerId>,
+    },
+    /// An enemy unit stayed on the building, so it stops working.
+    Suspended {
+        building: ActorId,
+        owner: PlayerId,
+        /// Everyone but the owner who sees it.
+        seen: Players,
+    },
+    /// The occupier is gone. Its countdown goes on from where it stopped.
+    Released {
+        building: ActorId,
+        owner: PlayerId,
+    },
     Undone {
         player: PlayerId,
         action: ActionNumber,

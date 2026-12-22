@@ -16,6 +16,7 @@ fn a_new_entry_takes_its_place_and_moves_no_other() {
     let start = [entry(0, 0, 0, 100), entry(1, 0, 6, 100), entry(2, 0, 6, 80)];
     let mut forecast = Forecast {
         entries: start.to_vec(),
+        frozen: vec![],
         ticks_left: None,
     };
     forecast.insert(entry(3, 1, 6, 100));

@@ -7,7 +7,7 @@ use game::*;
 use rules::{
     actor::Opening,
     board::Tile,
-    command::{ActorId, Command, Handle, Order, PlayerId},
+    command::{ActorId, Command, GroupOrder, Handle, Order, PlayerId},
 };
 use view::{Shown, ShownEvent, View};
 
@@ -345,4 +345,85 @@ fn hidden_twin_an_undone_move_in_plain_sight_leaves_no_trace() {
     let rows = &["hi.I...............T..H", "......................."];
     let plans = [Hidden::Nothing, Hidden::MoveAndUndo];
     twins(rows, &plans, unit(3, 0), None, |_, _| {});
+}
+
+/// Shows whether `event` is in a list, without its details.
+fn has(shown: &[ShownEvent], event: impl Fn(&ShownEvent) -> bool) -> bool {
+    shown.iter().any(event)
+}
+
+#[test]
+fn a_capture_warns_the_owner_only_once_committed_and_names_only_the_building() {
+    let (infantry, enemy) = (unit(6, 0), unit(20, 0));
+    let mut table = Table::new(Game::ordered(
+        &["h.....iH............I"],
+        &[infantry, enemy],
+    ));
+    let base = table.handle(B, tile(7, 0));
+    table.game.slide(infantry, 7);
+    let capture = GroupOrder::Capture { actor: infantry };
+    table.game.try_order(capture).unwrap();
+    let [left, right] = table.release();
+    assert!(has(&left, |event| matches!(
+        event,
+        ShownEvent::CaptureOrdered { .. }
+    )));
+    assert_eq!(right, []);
+    table.game.end();
+    let [left, right] = table.release();
+    assert!(has(&left, |event| matches!(
+        event,
+        ShownEvent::CaptureStarted { .. }
+    )));
+    assert!(right.contains(&ShownEvent::CaptureWarning { building: base }));
+    assert!(right.contains(&ShownEvent::Suspended { building: base }));
+    let view = table.view(B);
+    let own = view.own.iter().find(|own| own.actor == base).unwrap();
+    assert!(own.suspended);
+    assert!(
+        view.forecast
+            .entries
+            .iter()
+            .all(|entry| entry.actor != base)
+    );
+    let seen = table.view(A);
+    let unit = seen.own.iter().find(|own| own.tile == tile(7, 0)).unwrap();
+    assert!(unit.capturing.is_some());
+}
+
+#[test]
+fn an_owner_sees_frozen_ticks_only_after_the_next_refresh() {
+    let (infantry, enemy) = (unit(6, 0), unit(20, 0));
+    let mut table = Table::new(Game::ordered(
+        &["h.....iH............I"],
+        &[infantry, enemy],
+    ));
+    let base = table.handle(B, tile(7, 0));
+    table.game.slide(infantry, 7);
+    table.game.end();
+    let shown = &table.release()[1];
+    let place = |found: fn(&ShownEvent) -> bool| shown.iter().position(found);
+    let suspended = place(|event| matches!(event, ShownEvent::Suspended { .. }));
+    let refresh = place(|event| matches!(event, ShownEvent::Forecast(_)));
+    assert!(suspended < refresh, "{shown:?}");
+    assert_eq!(table.view(B).forecast.frozen, [(base, 0)]);
+}
+
+#[test]
+fn an_undone_capture_warns_nobody() {
+    let (infantry, enemy) = (unit(6, 0), unit(20, 0));
+    let [plain, undone] = [false, true].map(|tried| {
+        let rows = &["h.....iH............I"];
+        let mut table = Table::new(Game::ordered(rows, &[infantry, enemy]));
+        table.game.slide(infantry, 7);
+        if tried {
+            let capture = GroupOrder::Capture { actor: infantry };
+            table.game.try_order(capture).unwrap();
+            table.game.try_undo(2).unwrap();
+        }
+        table.game.end();
+        table.release();
+        table.sent(B)
+    });
+    assert_eq!(plain, undone);
 }

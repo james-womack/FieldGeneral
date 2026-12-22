@@ -69,6 +69,10 @@ pub enum GroupOrder<Name> {
         weapon: usize,
         target: Name,
     },
+    /// Takes the building the actor stands on, over two activations in a row.
+    Capture {
+        actor: Name,
+    },
     Undo {
         action: ActionNumber,
     },
@@ -98,6 +102,9 @@ impl<Name: Copy> Command<Name> {
                         actor: name(*actor)?,
                         weapon: *weapon,
                         target: name(*target)?,
+                    },
+                    GroupOrder::Capture { actor } => GroupOrder::Capture {
+                        actor: name(*actor)?,
                     },
                     GroupOrder::Undo { action } => GroupOrder::Undo { action: *action },
                     GroupOrder::End => GroupOrder::End,
@@ -130,6 +137,8 @@ pub enum Reason {
     /// Has attacked or used all its AP.
     Finished,
     Route(RouteError),
+    /// Only foot units on a building of someone else, or of nobody, can capture.
+    NothingToCapture,
     NoSuchWeapon,
     NotInSight,
     /// HQs can never be damaged.

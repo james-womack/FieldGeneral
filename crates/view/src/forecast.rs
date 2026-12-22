@@ -18,6 +18,8 @@ pub struct Entry {
 pub struct Forecast {
     /// From next to later.
     pub entries: Vec<Entry>,
+    /// Your own suspended buildings with the ticks each has left. They are not on the timeline.
+    pub frozen: Vec<(Handle, u32)>,
     /// With a tick limit, frozen like the countdowns.
     pub ticks_left: Option<u32>,
 }

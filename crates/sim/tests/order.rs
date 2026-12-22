@@ -2,7 +2,7 @@
 mod game;
 
 use game::*;
-use rules::actor::{Opening, Outcome};
+use rules::actor::{Defeat, Opening, Outcome};
 use rules::command::{Command, GroupNumber, GroupOrder, Order, Reason};
 use sim::{EventKind, MatchCommand, Setup, StartError, State};
 
@@ -201,7 +201,13 @@ fn a_destroyed_actor_leaves_the_order_and_the_result_waits_for_the_end() {
     assert_eq!(game.state.actor(target).map(|actor| actor.health), None);
     assert_eq!(game.state.outcome(), None, "victory never comes mid-group");
     game.end();
-    assert_eq!(game.state.outcome(), Some(Outcome::Won(A)));
+    assert_eq!(
+        game.state.outcome(),
+        Some(Outcome::Won {
+            winner: A,
+            by: Defeat::NoUnits
+        })
+    );
     assert!(game.state.is_eliminated(B));
     assert_eq!(game.try_end_after(), Err(Reason::MatchOver));
 }

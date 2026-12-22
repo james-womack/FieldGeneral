@@ -7,7 +7,7 @@ use alloc::{
 use core::cmp::Reverse;
 
 use rules::{
-    actor::{Kind, Opening, Outcome},
+    actor::{Defeat, Kind, Opening, Outcome},
     command::{ActorId, GroupNumber, Lock, PlayerId},
     numbers::{Quarters, delay},
 };
@@ -109,9 +109,10 @@ impl State {
             };
             members.insert(id, member);
         }
-        let playable = openings.iter().any(|(_, opening)| match opening {
+        let playable = openings.iter().any(|(id, opening)| match opening {
             Opening::CanAct => true,
-            Opening::Resting => ignore_rest,
+            // A unit due to finish a capture ignores Rest (M1).
+            Opening::Resting => ignore_rest || self.now.actors[id].capturing.is_some(),
             Opening::Skipped => false,
         });
 
@@ -175,10 +176,16 @@ impl State {
                 })
             })
             .collect();
+        let own = self.now.actors.iter();
+        let frozen = own
+            .filter(|(_, actor)| actor.owner == Some(player))
+            .filter_map(|(&id, actor)| Some((id, actor.suspended?)))
+            .collect();
         let limit = self.setup.tick_limit;
         EventKind::Forecast {
             player,
             entries,
+            frozen,
             ticks_left: limit.map(|limit| limit - self.now.tick),
         }
     }
@@ -217,6 +224,7 @@ impl State {
             }
         }
         self.release(&committed, events);
+        self.settle_buildings(events);
         for (id, _) in members {
             let actor = &self.now.actors[&id];
             let detected: BTreeSet<ActorId> = self
@@ -233,40 +241,64 @@ impl State {
         self.check_result(events);
     }
 
-    /// A player without units is out, since nobody can produce any before stage 5a.
+    /// Original HQ losers go out first, then players without units, since nobody can produce any
+    /// before stage 5a.
     fn check_result(&mut self, events: &mut Vec<Event>) {
-        let playing = |state: &Self| -> Vec<PlayerId> {
-            let players = state.players();
-            players
-                .filter(|&player| !state.is_eliminated(player))
-                .collect()
-        };
-        for player in playing(self) {
-            let mut actors = self.now.actors.values();
-            if actors.any(|actor| actor.owner == Some(player) && actor.kind != Kind::Hq) {
-                continue;
-            }
-            self.now.players[player.index()].eliminated = true;
-            for (&id, actor) in &mut self.now.actors {
-                if actor.owner == Some(player) {
-                    (actor.owner, actor.due, actor.rest) = (None, None, false);
-                    // They still know what became of their own HQ.
-                    let known = &mut self.now.players[player.index()].known;
-                    known.insert(id, Known::of(actor, actor.tile, false));
-                }
-            }
-            self.push(events, EventKind::Eliminated { player });
-            for viewer in self.players() {
-                let before = self.known(viewer).clone();
-                self.look(viewer);
-                self.tell(viewer, &before, events);
+        let mut last = None;
+        for defeat in [Defeat::HqCaptured, Defeat::NoUnits] {
+            let out: Vec<PlayerId> = self
+                .playing()
+                .filter(|&player| match defeat {
+                    Defeat::HqCaptured => {
+                        let hq = ActorId::StartBuilding(self.setup.seats[player.index()].hq);
+                        self.now.actors[&hq].owner != Some(player)
+                    }
+                    Defeat::NoUnits => !self
+                        .now
+                        .actors
+                        .values()
+                        .any(|actor| actor.owner == Some(player) && actor.kind != Kind::Hq),
+                })
+                .collect();
+            for player in out {
+                last = Some(defeat);
+                self.eliminate(player, events);
             }
         }
-        match playing(self)[..] {
-            [] => self.end(Outcome::NobodyLeft, events),
-            [winner] => self.end(Outcome::Won(winner), events),
+        let playing: Vec<PlayerId> = self.playing().collect();
+        match (&playing[..], last) {
+            ([], _) => self.end(Outcome::NobodyLeft, events),
+            (&[winner], Some(by)) => self.end(Outcome::Won { winner, by }, events),
             _ => {}
         }
+    }
+
+    fn playing(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        let players = self.players();
+        players.filter(|&player| !self.is_eliminated(player))
+    }
+
+    /// Takes a player's units away and leaves their buildings to nobody. A capture going on there
+    /// keeps its progress.
+    fn eliminate(&mut self, player: PlayerId, events: &mut Vec<Event>) {
+        self.now.players[player.index()].eliminated = true;
+        let mut before: Vec<_> = self.players().map(|id| self.known(id).clone()).collect();
+        self.now
+            .actors
+            .retain(|_, actor| actor.owner != Some(player) || actor.kind == Kind::Hq);
+        for (&id, actor) in &mut self.now.actors {
+            if actor.owner == Some(player) {
+                (actor.owner, actor.due, actor.suspended) = (None, None, None);
+                actor.rest = false;
+                // They still know what became of their own buildings.
+                let known = Known::of(actor, actor.tile, false);
+                self.now.players[player.index()].known.insert(id, known);
+                before[player.index()].insert(id, known);
+            }
+        }
+        self.push(events, EventKind::Eliminated { player });
+        self.settle_occupation(events);
+        self.everyone_looks(before, events);
     }
 
     fn end(&mut self, outcome: Outcome, events: &mut Vec<Event>) {

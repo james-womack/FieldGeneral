@@ -86,6 +86,8 @@ impl State {
                         0,
                         1,
                     )),
+                    suspended: None,
+                    capturing: None,
                     rest: false,
                     detected: BTreeSet::new(),
                 };

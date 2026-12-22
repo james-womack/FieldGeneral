@@ -63,6 +63,8 @@ pub struct Record {
     pub end: State,
     /// Accepted undos, each compared with playing the group without that action.
     pub undos: usize,
+    /// Buildings that changed hands.
+    pub captures: usize,
 }
 
 /// Two to four players with a few units on a small open map.
@@ -117,7 +119,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
     let mut table = Table::new(setup.clone());
     let mut commands: Vec<MatchCommand> = Vec::new();
     let mut marks = vec![table.state.fingerprint()];
-    let mut undos = 0;
+    let (mut undos, mut captures) = (0, 0);
     // The state when the group opened and the commands standing since, to check undo.
     let mut opened = (table.state.clone(), Vec::new());
     check(&table.state)?;
@@ -149,6 +151,8 @@ pub fn play(seed: u64) -> Result<Record, String> {
         let events = table
             .apply(&command)
             .map_err(|reason| format!("{command:?} looked legal but got {reason:?}"))?;
+        let captured = |event: &&Event| matches!(event.kind, EventKind::Captured { .. });
+        captures += events.iter().filter(captured).count();
         commands.push(command.clone());
         marks.push(table.state.fingerprint());
         check(&table.state)?;
@@ -171,6 +175,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
             let number = events.first().and_then(|event| match &event.kind {
                 EventKind::Moved(moved) => Some(moved.action),
                 EventKind::Attacked(shot) => Some(shot.action),
+                EventKind::CaptureOrdered { action, .. } => Some(*action),
                 _ => None,
             });
             opened.1.push((number, command));
@@ -183,6 +188,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
         logs: table.logs,
         end: table.state,
         undos,
+        captures,
     })
 }
 
@@ -267,7 +273,26 @@ fn check(state: &State) -> Result<(), String> {
                 }
             }
             (None, None) => {}
+            (Some(_), None) if !actor.works() && actor.kind == Kind::Hq => {}
             _ => return fail("an actor missed its activation"),
+        }
+    }
+    // Before the first order everything stands where the last group left it.
+    if state.undo_list().is_empty() {
+        for building in state
+            .actors()
+            .values()
+            .filter(|actor| actor.kind == Kind::Hq)
+        {
+            let occupied = building.owner.is_some()
+                && state.actors().values().any(|actor| {
+                    actor.tile == building.tile
+                        && actor.kind != Kind::Hq
+                        && actor.owner != building.owner
+                });
+            if state.open_group().is_some() && occupied == building.works() {
+                return fail("a building is wrongly suspended");
+            }
         }
     }
     for player in state.players() {

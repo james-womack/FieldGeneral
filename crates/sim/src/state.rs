@@ -58,8 +58,12 @@ pub struct Actor {
     pub kind: Kind,
     pub tile: Tile,
     pub health: u32,
-    /// Tick of the next activation. `None` for buildings without an owner.
+    /// Tick of the next activation. `None` for buildings that are suspended or have no owner.
     pub due: Option<u32>,
+    /// Ticks left when an enemy unit began to occupy this building. It does nothing until released.
+    pub suspended: Option<u32>,
+    /// The building this unit has captured halfway. Its next activation must finish it.
+    pub capturing: Option<ActorId>,
     pub rest: bool,
     /// Enemies in its own detection when its last activation ended.
     pub(crate) detected: BTreeSet<ActorId>,
@@ -124,6 +128,7 @@ pub(crate) struct Action {
 pub(crate) enum Effect {
     Moved(Moved),
     Attacked(Attacked),
+    Capture { building: ActorId },
 }
 
 impl State {
@@ -200,6 +205,18 @@ impl State {
             tick: self.now.tick,
             kind,
         });
+    }
+
+    /// Compares what players know before and after a change to everything, and reports it.
+    pub(crate) fn everyone_looks(
+        &mut self,
+        before: Vec<BTreeMap<ActorId, Known>>,
+        events: &mut Vec<Event>,
+    ) {
+        for (viewer, before) in self.players().zip(before) {
+            self.look(viewer);
+            self.tell(viewer, &before, events);
+        }
     }
 
     pub(crate) fn unit(&self, id: ActorId) -> Option<&Unit> {

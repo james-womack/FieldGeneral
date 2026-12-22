@@ -4,14 +4,15 @@
 //! `no_std` removes the system's hash maps, clocks, threads and randomness.
 //! `build.rs` also refuses floating point, see `checks/banned.rs`.
 //!
-//! Stage 1 has HQs, Infantry and Tanks on open, level ground. Occupation and capture come with
-//! stage 2, terrain and overwatch with stage 4, and money, orders and recovery with stage 5a.
+//! So far there are HQs, Infantry and Tanks on open, level ground. Terrain and overwatch come with
+//! stage 4, and money, orders and recovery with stage 5a.
 #![no_std]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
 mod act;
+mod building;
 mod event;
 mod fingerprint;
 mod setup;

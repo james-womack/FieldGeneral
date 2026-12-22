@@ -20,8 +20,21 @@ pub enum Opening {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Outcome {
-    Won(PlayerId),
+    /// The last player left, and how the last opponent went out.
+    Won {
+        winner: PlayerId,
+        by: Defeat,
+    },
     /// Nobody survived the last check.
     NobodyLeft,
     TickLimit,
+}
+
+/// Why a player is out. Only the final result may say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Defeat {
+    /// Their original HQ was captured.
+    HqCaptured,
+    /// No units left, and no way to make any.
+    NoUnits,
 }

@@ -72,6 +72,7 @@ impl State {
                 weapon,
                 target,
             } => self.order_attack(player, *actor, *weapon, *target, events),
+            GroupOrder::Capture { actor } => self.order_capture(player, *actor, events),
             GroupOrder::Undo { action } => self.undo(*action, events),
             GroupOrder::End => {
                 self.close_group(ClosedBy::End, events);
@@ -101,7 +102,7 @@ impl State {
     }
 
     /// The member, if it can act now.
-    fn ready(&self, player: PlayerId, id: ActorId) -> Result<Member, Reason> {
+    pub(crate) fn ready(&self, player: PlayerId, id: ActorId) -> Result<Member, Reason> {
         let actor = self.actor(id).filter(|actor| actor.owner == Some(player));
         let actor = actor.ok_or(Reason::NotYours)?;
         let member = self.group().members.get(&id).copied();
@@ -156,7 +157,8 @@ impl State {
         };
         let from = self.now.actors[&id].tile;
         let weapons = 0..self.unit(id).map_or(0, |unit| unit.weapons.len());
-        walker.can_move(from, |tile| self.apparent(player, id, tile))
+        self.capturable(player, id).is_some()
+            || walker.can_move(from, |tile| self.apparent(player, id, tile))
             || weapons.into_iter().any(|weapon| {
                 let mut targets = self.known(player).keys();
                 targets.any(|&target| self.damage(player, id, weapon, target).is_ok())
@@ -186,7 +188,7 @@ impl State {
         shot(&self.setup.data, weapon, armor, from, seen.tile).map_err(Reason::Attack)
     }
 
-    fn next_action(&mut self) -> ActionNumber {
+    pub(crate) fn next_action(&mut self) -> ActionNumber {
         let group = self.group_mut();
         group.last_action += 1;
         ActionNumber(group.last_action)
@@ -364,7 +366,7 @@ impl State {
     }
 
     /// Adds an action to the open group. A permanent one also locks what it needed.
-    fn stand(&mut self, action: Action, events: &mut Vec<Event>) {
+    pub(crate) fn stand(&mut self, action: Action, events: &mut Vec<Event>) {
         let permanent = action.lock.is_some();
         self.group_mut().actions.push(action);
         if permanent {

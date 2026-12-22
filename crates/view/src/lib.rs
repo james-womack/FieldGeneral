@@ -7,6 +7,7 @@ extern crate alloc;
 
 mod event;
 mod forecast;
+pub mod orders;
 
 pub use event::{Seen, SeenShot, Shown, ShownEvent, ShownStep, Woken};
 pub use forecast::{Entry, Forecast};
@@ -45,6 +46,10 @@ pub struct Own {
     /// `None` for HQs, which cannot be damaged.
     pub health: Option<u32>,
     pub rest: bool,
+    /// A building an enemy unit occupies.
+    pub suspended: bool,
+    /// The building this unit has captured halfway.
+    pub capturing: Option<Handle>,
     /// Set for members of your open group.
     pub activation: Option<Activation>,
 }

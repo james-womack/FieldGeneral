@@ -2,7 +2,7 @@
 
 use std::{env, process::ExitCode};
 
-use rules::actor::Outcome;
+use rules::actor::{Defeat, Outcome};
 use tools::{each, matches, twin};
 
 const HELP: &str = "\
@@ -42,23 +42,41 @@ fn random(count: u64, first: u64) -> Result<(), String> {
         let outcome = record.end.outcome();
         let outcome = outcome.ok_or_else(|| format!("seed {seed} stopped without a result"))?;
         let turns = matches::turns(&record);
-        Ok::<_, String>((outcome, record.commands.len(), turns, record.undos))
+        Ok::<_, String>((
+            outcome,
+            record.commands.len(),
+            turns,
+            record.undos,
+            record.captures,
+        ))
     });
-    let (mut won, mut limit, mut nobody) = (0, 0, 0);
-    let (mut commands, mut turns, mut undos) = (0, 0, 0);
+    let (mut hqs, mut units, mut limit, mut nobody) = (0, 0, 0, 0);
+    let (mut commands, mut turns, mut undos, mut captures) = (0, 0, 0, 0);
     for result in results {
-        let (outcome, more_commands, more_turns, more_undos) = result?;
+        let (outcome, more_commands, more_turns, more_undos, more_captures) = result?;
         match outcome {
-            Outcome::Won(_) => won += 1,
+            Outcome::Won {
+                by: Defeat::HqCaptured,
+                ..
+            } => hqs += 1,
+            Outcome::Won {
+                by: Defeat::NoUnits,
+                ..
+            } => units += 1,
             Outcome::TickLimit => limit += 1,
             Outcome::NobodyLeft => nobody += 1,
         }
         commands += more_commands;
         turns += more_turns;
         undos += more_undos;
+        captures += more_captures;
     }
-    println!("{count} matches: {won} won, {limit} at the tick limit, {nobody} with nobody left");
-    println!("{commands} commands, {turns} turns, {undos} undos, every replay the same");
+    println!(
+        "{count} matches: {hqs} won by HQ capture, {units} by destroying the last units, {limit} at the tick limit, {nobody} with nobody left"
+    );
+    println!(
+        "{commands} commands, {turns} turns, {undos} undos, {captures} captures, every replay the same"
+    );
     Ok(())
 }
 
@@ -71,5 +89,15 @@ fn twins(count: u64, first: u64) -> Result<(), String> {
         different += u64::from(differs?);
     }
     println!("{count} pairs looked the same, {different} of them with different hidden states");
+    let results = each(first, count, |seed| {
+        twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}, capture: {error}"))
+    });
+    let mut different = 0;
+    for more in results {
+        different += u64::from(more? > 0);
+    }
+    println!(
+        "{count} pairs with hidden captures looked the same, {different} with a different number"
+    );
     Ok(())
 }
