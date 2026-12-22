@@ -2,9 +2,11 @@
 
 ## Resume
 
-**[Round 11](rounds/11.md) and its [consistency audit](reviews/round-11-audit.md) complete.** Next, when requested, start [Round 12](rounds/12.md). Answers are in [AI rules](rules/ai.md). **11.39** adds an exception to 9.31–9.32 for [AI-only matches](rules/ai.md#maps-and-test-play). **10.3** revises 7.4, so [HQs train Engineers](rules/buildings.md#facilities).
+**[Round 12](rounds/12.md) and its [consistency audit](reviews/round-12-audit.md) complete.** Next, when requested, start [Round 13](rounds/13.md). Answers are in [Match interface](rules/interface.md), [Motion, accessibility and sound](rules/presentation.md) and [Screens and notices](rules/screens.md). **12.17** adds [Rest](rules/scheduling.md#rest) to the skip rule, and **12.33** makes [sighting](rules/movement.md#sightings) and [overwatch](rules/overwatch.md#reaction) pauses a maximum the mover can end early. **M5** lets the [menu pause](rules/screens.md#menus-and-lobby) any match on one device.
 
-[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md), [R8 audit](reviews/round-8-audit.md), [R9 audit](reviews/round-9-audit.md), [R10 audit](reviews/round-10-audit.md) and [R11 audit](reviews/round-11-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P15](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
+[Round 11](rounds/11.md) and its [consistency audit](reviews/round-11-audit.md) complete. **11.39** adds an exception to 9.31–9.32 for [AI-only matches](rules/ai.md#maps-and-test-play). **10.3** revises 7.4, so [HQs train Engineers](rules/buildings.md#facilities).
+
+[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md), [R8 audit](reviews/round-8-audit.md), [R9 audit](reviews/round-9-audit.md), [R10 audit](reviews/round-10-audit.md), [R11 audit](reviews/round-11-audit.md) and [R12 audit](reviews/round-12-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P19](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
 
 Carry forward [6.26a supply growth](rules/supply.md#budget) and [6.42 first delay from deployment](rules/scheduling.md#delay). All [roster values](rules/roster.md) are provisional.
 
@@ -16,5 +18,5 @@ Carry forward [6.26a supply growth](rules/supply.md#budget) and [6.42 first dela
 
 | Scheduled reviews complete | Future planning |
 | --- | --- |
-| [1 AP](rounds/01.md) · [2 Schedule](rounds/02.md) · [3 Fog](rounds/03.md) | [12 UX](rounds/12.md) |
-| [4 Movement and combat](rounds/04.md) · [5 Victory](rounds/05.md) · [6 Economy](rounds/06.md) · [7 Buildings](rounds/07.md) · [8 Units](rounds/08.md) · [9 Multiplayer](rounds/09.md) · [10 Maps](rounds/10.md) · [11 AI](rounds/11.md) | [13 Architecture](rounds/13.md) |
+| [1 AP](rounds/01.md) · [2 Schedule](rounds/02.md) · [3 Fog](rounds/03.md) | [13 Architecture](rounds/13.md) |
+| [4 Movement and combat](rounds/04.md) · [5 Victory](rounds/05.md) · [6 Economy](rounds/06.md) · [7 Buildings](rounds/07.md) · [8 Units](rounds/08.md) · [9 Multiplayer](rounds/09.md) · [10 Maps](rounds/10.md) · [11 AI](rounds/11.md) · [12 UX](rounds/12.md) | |

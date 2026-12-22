@@ -4,7 +4,7 @@
 
 ## HQ Engineers
 
-**P12** Track [HQs that train Engineers](../rules/buildings.md#facilities). Wipe out an army and see whether the loser returns with an Engineer, how long the match drags on, and whether attackers can finish by capturing, occupying or surrounding the HQ. Compare half speed with full speed and with no HQ production. Count HQ prompts per round and the time they add, since an operational HQ [rarely skips](../rules/buildings.md#facilities) (**[J2](../reviews/round-10-audit.md#findings)**).
+**P12** Track [HQs that train Engineers](../rules/buildings.md#facilities). Wipe out an army and see whether the loser returns with an Engineer, how long the match drags on, and whether attackers can finish by capturing, occupying or surrounding the HQ. Compare half speed with full speed and with no HQ production. Count HQ prompts per round and the time they add, since an operational HQ [rarely skips](../rules/buildings.md#facilities) (**[J2](../reviews/round-10-audit.md#findings)**). Repeat with [Rest](../rules/scheduling.md#rest) (**[P16](initiative.md#presentation-tradeoffs)**).
 
 ## [Map rules](../rules/maps.md)
 

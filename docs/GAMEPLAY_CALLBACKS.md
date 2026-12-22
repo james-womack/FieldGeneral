@@ -6,7 +6,7 @@ These are proposed checks. No playtest findings yet. For each tradeoff, link the
 
 | Test area | Includes |
 | --- | --- |
-| [Initiative](playtesting/initiative.md) | Priority, AP frequency, skips, privacy, handoff, undo, timeout, overwatch |
+| [Initiative](playtesting/initiative.md) | Priority, AP frequency, skips, privacy, handoff, undo, timeout, overwatch, and [P16 Rest, P17 early pauses, P18 playback before the timer, P19 music and shared sound](playtesting/initiative.md#presentation-tradeoffs) |
 | [Movement](playtesting/movement.md) | Standing review of all current and future movement, routes, terrain, bridges |
 | [Combat](playtesting/combat.md) | Lines, cover, damage, blasts, repairs, status effects |
 | [Domains](playtesting/domains.md) | Aircraft, submarines, sonar review, landers, cargo and P1 pickup timing |
@@ -15,4 +15,4 @@ These are proposed checks. No playtest findings yet. For each tradeoff, link the
 | [AI](playtesting/ai.md) | [P13 strength, P14 fixed wait, P15 surrender offers](playtesting/ai.md#tradeoffs), fairness, personalities, teammates, votes, lessons |
 | [Maps](playtesting/maps.md) | Sizes, starts, [P12 HQ Engineers](playtesting/maps.md#hq-engineers), opening knowledge, site placement, fairness, editor |
 
-Keep balance risks separate from [consistency review](reviews/round-11-audit.md).
+Keep balance risks separate from [consistency review](reviews/round-12-audit.md).

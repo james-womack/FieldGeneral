@@ -1,6 +1,6 @@
 # Maps and map editor
 
-[Index](../INDEX.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [AI](ai.md) · [Map tests](../playtesting/maps.md)
+[Index](../INDEX.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [AI](ai.md) · [Map tests](../playtesting/maps.md)
 
 All numbers are provisional.
 
@@ -94,7 +94,7 @@ With [fog off](multiplayer.md#match-settings) everything on the board is known, 
 
 ## Editor
 
-**10.18** Every player can open the editor from the main menu in the first playtest, with the full tools including [symmetry, random maps, sharing and versions](../rounds/10.md). The first playtest waits for them. **[J17](../reviews/round-10-audit.md#decisions)** The basic editor is built right after the first small match, as [README milestone 3](../../README.md). Later milestones add tools for their own features, and the first playtest follows milestone 6.
+**10.18** Every player can open the [editor](screens.md#map-editor-screens) from the main menu in the first playtest, with the full tools including [symmetry, random maps, sharing and versions](../rounds/10.md). The first playtest waits for them. **[J17](../reviews/round-10-audit.md#decisions)** The basic editor is built right after the first small match, as [README milestone 3](../../README.md). Later milestones add tools for their own features, and the first playtest follows milestone 6.
 
 Painting terrain keeps elevation and changing elevation keeps terrain, as in [terrain](terrain.md#ground). Levels run from −3 to +3.
 

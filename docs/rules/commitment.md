@@ -1,6 +1,6 @@
 # Undo and group commitment
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R9](../rounds/09.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
 
 ## Dependencies
 
@@ -14,7 +14,7 @@ Unless specifically committed, an action can be undone if it affected no other u
 
 ## Deadline
 
-One real-time timer per group, separate from simulation ticks. Multiplayer can change or disable it, including [mid-match by unanimous agreement](multiplayer.md#match-settings) (**9.17**). Default seconds = 60 + 30 × (opening member count − 1), with [other presets](multiplayer.md#match-settings) (**9.18**). Count units and buildings once each in a [B9 group](scheduling.md#groups). Moving, switching and undo share it. Exhausting actions neither pauses nor resets it.
+One real-time timer per group, separate from simulation ticks. It starts after any [playback](presentation.md#playback) still to be shown (**12.35**). Multiplayer can change or disable it, including [mid-match by unanimous agreement](multiplayer.md#match-settings) (**9.17**). Default seconds = 60 + 30 × (opening member count − 1), with [other presets](multiplayer.md#match-settings) (**9.18**). Count units and buildings once each in a [B9 group](scheduling.md#groups). Moving, switching and undo share it. Exhausting actions neither pauses nor resets it. In a match on one device, opening the [menu](screens.md#menus-and-lobby) pauses it (**[M5](../reviews/round-12-audit.md#decisions)**).
 
 Eligible actions remain reversible through the last AP of the last actor until **End** or expiry. End commits all remaining reversible actions. With no timer, use End for an input group.
 

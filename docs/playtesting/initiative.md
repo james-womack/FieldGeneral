@@ -34,3 +34,23 @@
 | Preview | Arm, switch and undo versus commit or timeout. Check AP, private icon and identical overlays with concealed blockers. Check same-player spotting outside defender sight never triggers a shot. Ask if coverage implies a guaranteed shot. |
 | Speed | Cross between fast and slow stance expirations. Track renewals and prediction. |
 | Overlap | Decoy then valuable target. Swap speeds. Compare first-shot kill with three shots (+4 seconds). Verify remaining stances, concealment, damage attribution and decoy strength. |
+
+## Presentation tradeoffs
+
+**P16 Rest** Compare [Rest](../rules/scheduling.md#rest) with a plain End button. Track prompts and real time saved per round, forgotten units, missed cancellations and gifts, wake-ups that came too late, needless wake-ups from [visible threats](../rules/scheduling.md#rest) (**[M2](../reviews/round-12-audit.md#decisions)**) and whether opponents can tell a resting group from an active one. Read together with [P12](maps.md#hq-engineers).
+
+**P17 Ending pauses early** Compare the [Continue button](../rules/presentation.md#motion) with full pauses. Track time saved, enemies or shots missed after continuing, how often new and experienced players use it and whether the 1-second minimum is long enough.
+
+**P18 Playback before the timer** Compare the online [20-second limit](../rules/presentation.md#playback) with starting the timer at once and with no limit. Track added waiting for two and eight players, how often the limit is reached, what the delay reveals and drops during playback (**[M11](../reviews/round-12-audit.md#findings)**).
+
+**P19 Music and shared sound** Compare the [steady playlist](../rules/presentation.md#sound) with music that reacts to visible events, asking players about tiredness and drama. On a [shared device](../rules/presentation.md#sound) compare silent turns with full sound and headphones. Track missed events and what opponents learn by listening.
+
+| Concern | Compare or observe |
+| --- | --- |
+| [Perspective](../rules/interface.md#camera) | Ask players to judge range near and far with overlays off, then on. Track wrong selections on far tiles and units missed behind hills. |
+| [Threat map](../rules/interface.md#previews-and-overlays) | Track its use, turn length and players who take unshaded tiles as safe despite hidden enemies. |
+| [End count](../rules/interface.md#orders) | Track turns ended by mistake with units left to act, since End never asks (**[M6](../reviews/round-12-audit.md#decisions)**). |
+| [Menu pause](../rules/screens.md#menus-and-lobby) | On a shared device, track pauses used to gain thinking time or stall (**[M5](../reviews/round-12-audit.md#decisions)**). |
+| [Second press](../rules/interface.md#orders) | Count prevented slips against added time, on gamepad and mouse, with the setting on and off. |
+| [Cue privacy](../rules/interface.md#cues-and-hidden-information) | Run the same turn with and without hidden units and compare screen, sound, camera, log and minimap for every viewer. |
+| [Access](../rules/presentation.md#accessibility) | Play with sound off, reduced motion, 200% text and simulated color vision. Check nothing is missed and emblems read when zoomed out. |

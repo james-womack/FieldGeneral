@@ -10,7 +10,7 @@
 
 **9.10** Allow any split of two to eight players into two or more teams, including uneven ones. The lobby marks uneven teams. No automatic compensation.
 
-**9.11** Each player has one of eight unique colors. In team play add a shared team marker on units, buildings and the timeline. [Round 12](../rounds/12.md) sets the marker design and colorblind support.
+**9.11** Each player has one of eight unique colors. In team play add a shared team marker on units, buildings and the timeline. See the [emblems, borders and color settings](interface.md#players-and-teams) (**12.8–12.9**).
 
 ### Allied access
 

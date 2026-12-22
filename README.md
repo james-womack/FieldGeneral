@@ -18,7 +18,7 @@ Build a headless Bevy app with two sides, infantry, a tank and a base per side. 
 
 ## 2. Play a small 3D match
 
-Start with a 12 × 12 square grid, orthographic camera, chunky silhouettes, team colors and clear selection outlines. Use two local players with a private handoff screen. Prototype four-way movement, one move followed by one action or Wait, and victory by capturing the opposing HQ.
+Start with a 12 × 12 square grid, [mild perspective camera](docs/rules/interface.md#camera), chunky silhouettes, team colors and clear selection outlines. Use two local players with a private handoff screen. Prototype four-way movement, one move followed by one action or Wait, and victory by capturing the opposing HQ.
 
 Show reachable tiles, path cost, target preview and the visible initiative list. Use the same rules for previews and resolution. Validate actual movement on the host so preview paths cannot disclose hidden occupants.
 

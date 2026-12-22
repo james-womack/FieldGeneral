@@ -63,7 +63,7 @@ A lean never overrides [defending its HQ](#strategy) or taking a clear win. **De
 
 **11.6** Visible AI turns play at Normal, Fast or Instant speed, with a skip button. Alone against AI, change it at any time. Online and on a shared device the host sets one speed in the lobby. Speed also scales pauses during AI turns, replacing the fixed [sighting](movement.md#sightings), [contact](movement.md#contact-and-fallback) and [overwatch](overwatch.md#reaction) lengths there. It never changes rules, results or a human's [turn timer](commitment.md#deadline), and a summary of visible events stays available after a skip. [Teammates](multiplayer.md#teammate-information) watch an AI teammate's turn live at the same speed.
 
-- **[L5](../reviews/round-11-audit.md#findings)** Pauses keep their full length on a human's turn, even when an AI unit is seen or fires overwatch.
+- **[L5](../reviews/round-11-audit.md#findings)** Pauses keep their normal length on a human's turn, even when an AI unit is seen or fires overwatch. That human can [continue early](presentation.md#motion) (**12.33**).
 - **[L5](../reviews/round-11-audit.md#findings)** An AI's own sighting and contact pauses show only to its teammates. Opponents would otherwise learn that it had seen something.
 - **[L5](../reviews/round-11-audit.md#findings)** Every online lobby shows the speed setting, even without AI seats, since AI can take over later. Default Normal (**provisional**).
 - **[L5](../reviews/round-11-audit.md#findings)** Online, a skip only jumps your own view ahead. The match keeps the host's speed for everyone else.

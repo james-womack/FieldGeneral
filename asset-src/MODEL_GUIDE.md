@@ -9,7 +9,7 @@ Start with the [Abrams in Bevy](abrams/art/abrams-bevy.png) and the [seven-secon
 1. Create a new folder under `asset-src/<unit>/`. Keep editable source in `art/`, runtime exports in `assets/models/` and any repeatable export steps in `scripts/`. Save a new Blender file before changing the reference. If using Blender MCP, check the current scene and file path first.
 2. Block out the largest three shapes. For the Abrams these are the broad hull, wedge turret and oversized barrel. For a scout car, try a short body, high cab and chunky tires. Exaggerate the one feature that identifies the unit. Leave clear gaps around it.
 3. Set the root at ground level, centered under the body. Use Blender Z up and +X forward. Keep the ground contact at Z = 0. Compare with the Abrams hull, about 5.5 Blender units long and 3.6 wide. These are reference proportions. Choose the game scale against a grid tile and check overhangs when rotating.
-4. Inspect the silhouette from a high three-quarter orthographic view. Shrink the preview to roughly 64–96 pixels across. Make the front and rear distinct before adding small details. Compare with the Abrams side by side under the same light.
+4. Inspect the silhouette from a high three-quarter view in [mild perspective](../docs/rules/interface.md#camera), from all four diagonal directions, since players rotate in quarter turns. Shrink the preview to roughly 64–96 pixels across. Make the front and rear distinct before adding small details. Compare with the Abrams side by side under the same light.
 5. Round the edges that catch light. On an Abrams-sized vehicle, try bevel widths of 0.03–0.08 units with one or two segments, weighted normals and 12–24 sides on prominent cylinders. Keep broad flat planes. Use grouped details such as paired lights, vents or a hatch handle to suggest scale.
 6. Leave room for motion. Pivot each moving part around its hinge and test the full range before adding trim. Avoid overlapping coplanar surfaces, especially where the rotating assembly passes over the deck. Slightly recess panels or give them real thickness.
 
@@ -31,7 +31,9 @@ Keep the Abrams' flat colors, roughness around 0.54 and low metallic values on p
 | Insignia and lamps | Ivory | `#FFF6D7` |
 | Optics and signal accents | Optics, Signal | `#2CDDFF`, `#FF6524` |
 
-Reserve one material named exactly `Team` for parts that switch allegiance. Place a broad patch on each side and a visible area on top. Echo it on a smaller forward-facing piece. Keep insignia, windows and lights on independent materials. Check the design in all four team colors and in grayscale. A badge or distinctive marking helps players recognize units with similar colors.
+Reserve one material named exactly `Team` for parts that switch allegiance. Place a broad patch on each side and a visible area on top. Echo it on a smaller forward-facing piece. Keep insignia, windows and lights on independent materials. Give each patch a thin light edge on its own material, so green stays clear of olive armor and black clear of graphite recesses. Check the design in all eight [player colors](../docs/rules/interface.md#players-and-teams) and in grayscale. The game shows each player's emblem on the unit base, so do not model emblems into the unit.
+
+These four shades are set. Orange, yellow, pink and black still need shades, checked against the paint above. The existing examples show only these four, without the edge.
 
 | Blue | Red | Green | Purple |
 | --- | --- | --- | --- |

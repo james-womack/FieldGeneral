@@ -1,6 +1,6 @@
 # Landers and passengers
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [Maps](maps.md) · [Domains tests](../playtesting/domains.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [Maps](maps.md) · [Domains tests](../playtesting/domains.md)
 
 ## Shoreline
 
@@ -22,7 +22,7 @@ Every beach entered must have orthogonally adjacent water within one level. Igno
 - On landers each eligible passenger uses one slot regardless of type. **Provisional** two slots. **8.1, 8.4** The [Lander](roster.md#naval) carries foot units only. The Heavy Lander carries any mix of foot units and ground vehicles. See [transport AP](activation.md#provisional-roster).
 - Success is irreversible for both. Lock [prerequisites](commitment.md#dependencies), including approach, frozen recovery inputs and canceled stances. Boarding cancels pending or armed passenger overwatch without refund or restoration. A pending stance may be undone before boarding.
 - Boarding adds no overwatch check. Approaches and lander movement still trigger normally. Check [sightings](movement.md#sightings) and eligible overwatch against a successfully unloaded passenger. Spent reactions stay spent. Remove casualties immediately.
-- Hidden occupants cannot affect preview or eligibility. Blocked unload costs 1 lander AP, locks attempt and prerequisites, keeps passenger aboard and countdown frozen. Apply the normal [contact](movement.md#contact-and-fallback) reveal and five-second timer pause, then normal visibility and markers. No passenger entry or reaction.
+- Hidden occupants cannot affect preview or eligibility. Blocked unload costs 1 lander AP, locks attempt and prerequisites, keeps passenger aboard and countdown frozen. Apply the normal [contact](movement.md#contact-and-fallback) reveal and timer pause of up to five seconds, then normal visibility and markers. No passenger entry or reaction.
 
 ## Timing
 

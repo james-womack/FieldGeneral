@@ -15,5 +15,6 @@ Rules are confirmed unless marked provisional, initial playtest, proposed, defer
 | Objectives | [Facilities](rules/buildings.md#facilities) · [Construction](rules/buildings.md#construction) · [Upgrades](rules/buildings.md#upgrades) · [Occupation and capture](rules/buildings.md#occupation) · [Victory, recovery and draws](rules/victory.md) |
 | AI | [AI players and single-player](rules/ai.md) |
 | Players | [Fog, timeline and handoffs](rules/visibility.md) · [Teams, votes and takeover](rules/multiplayer.md) · [Results and replay](rules/results.md) |
+| Interface | [Match interface](rules/interface.md) · [Motion, accessibility and sound](rules/presentation.md) · [Screens and notices](rules/screens.md) |
 
 Plan for deterministic simulation, AI and multiplayer with up to eight players from the first prototype. [Architecture planning](rounds/13.md) follows gameplay clarification.

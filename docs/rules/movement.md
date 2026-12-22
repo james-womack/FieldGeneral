@@ -19,9 +19,9 @@ Edit or cancel previews freely. Start without extra confirmation for [1 AP](acti
 
 ## Sightings
 
-Check acting-side sightings every step and on takeoff, touchdown, diving, surfacing and successful unloading even without horizontal movement. On first seeing each enemy during a move, alert on it, permanently lock the entire action including prior steps, and pause movement and timer five seconds. Simultaneous sightings share one pause. Later new enemies pause again. During an AI's turn this and the contact pause scale with [AI speed](ai.md#pace) (**[L5](../reviews/round-11-audit.md#findings)**). Reappearance of the same one does not. Transitions within a move share sighting history and lock the move.
+Check acting-side sightings every step and on takeoff, touchdown, diving, surfacing and successful unloading even without horizontal movement. On first seeing each enemy during a move, alert on it, permanently lock the entire action including prior steps, and pause movement and timer for up to five seconds. Simultaneous sightings share one pause. Later new enemies pause again. During an AI's turn this and the contact pause scale with [AI speed](ai.md#pace) (**[L5](../reviews/round-11-audit.md#findings)**). Reappearance of the same one does not. Transitions within a move share sighting history and lock the move.
 
-No prompt, stopping or rerouting during a pause. Automatically resume the clock and original clear route with normal movement costs and no extra AP, even on last AP. [Overwatch](overwatch.md#reaction) replaces that step's pause if fired. Sightings alone add no reaction. Loss of sight or switching cannot undo the lock.
+**Revision 12.33** makes five seconds the longest pause, replacing a fixed length. After 1 second (**provisional**) the moving player can [continue early](presentation.md#motion). No other prompt, stopping or rerouting during a pause. Without input, automatically resume the clock and original clear route with normal movement costs and no extra AP, even on last AP. [Overwatch](overwatch.md#reaction) replaces that step's pause if fired. Sightings alone add no reaction. Loss of sight or switching cannot undo the lock.
 
 ## Contact and fallback
 

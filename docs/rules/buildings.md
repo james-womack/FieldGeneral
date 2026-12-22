@@ -1,10 +1,10 @@
 # Buildings, occupation and capture
 
-[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [Maps](maps.md) · [Victory tests](../playtesting/victory.md)
+[Index](../INDEX.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R9](../rounds/09.md) · [R10](../rounds/10.md) · [R11](../rounds/11.md) · [R12](../rounds/12.md) · [Maps](maps.md) · [Victory tests](../playtesting/victory.md)
 
 ## Facilities
 
-**7.4, revision 10.3** The original HQ pays [baseline income](economy.md#payments) and trains Engineers only, replacing an HQ that could not produce. It works as a producer with normal [orders, slots and cancellation](production.md), price and [exits](deployment.md#exits), but builds at half speed (**provisional**), so an Engineer takes 20 ticks instead of 10. It pays and activates like any building, so ordering spends AP and moves its next payment from 8 ticks to 10 or 12. Its payment covers an Engineer, so an operational HQ almost always has an order or cancellation to offer and rarely skips (**[J2](../reviews/round-10-audit.md#findings)**). No upgrades or unit repairs. An operational HQ with an open exit counts for [zero-unit recovery](victory.md#recovery).
+**7.4, revision 10.3** The original HQ pays [baseline income](economy.md#payments) and trains Engineers only, replacing an HQ that could not produce. It works as a producer with normal [orders, slots and cancellation](production.md), price and [exits](deployment.md#exits), but builds at half speed (**provisional**), so an Engineer takes 20 ticks instead of 10. It pays and activates like any building, so ordering spends AP and moves its next payment from 8 ticks to 10 or 12. Its payment covers an Engineer, so an operational HQ almost always has an order or cancellation to offer and rarely skips (**[J2](../reviews/round-10-audit.md#findings)**). Its owner can set it to [Rest](scheduling.md#rest) (**12.17**). No upgrades or unit repairs. An operational HQ with an open exit counts for [zero-unit recovery](victory.md#recovery).
 
 **7.5** Each facility has its own [orders and queue](production.md). The [roster](roster.md) assigns individual units within these roles.
 
