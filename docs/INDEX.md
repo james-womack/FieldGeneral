@@ -2,9 +2,9 @@
 
 ## Resume
 
-**[Round 10](rounds/10.md) decisions complete through 10.31.** Next, when requested, run the Round 10 consistency audit, then start [Round 11](rounds/11.md). **10.3** revises 7.4, so [HQs train Engineers](rules/buildings.md#facilities). Answers go in [map rules](rules/maps.md). Round 9 and its audit complete.
+**[Round 10](rounds/10.md) and its audit complete.** Next, when requested, start [Round 11](rounds/11.md). **10.3** revises 7.4, so [HQs train Engineers](rules/buildings.md#facilities). Answers go in [map rules](rules/maps.md).
 
-[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md), [R8 audit](reviews/round-8-audit.md) and [R9 audit](reviews/round-9-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P12](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
+[R4–5 audit](reviews/completed-audits.md), [R6 audit](reviews/round-6-audit.md), [R7 audit](reviews/round-7-audit.md), [R8 audit](reviews/round-8-audit.md), [R9 audit](reviews/round-9-audit.md) and [R10 audit](reviews/round-10-audit.md) complete. Preserve [D1 last seen map](rules/visibility.md#observation), [B2 stalemate](rules/victory.md#draws) and [B9 mixed groups](rules/scheduling.md#groups). [P1–P12](GAMEPLAY_CALLBACKS.md) await playtesting. Planning only.
 
 Carry forward [6.26a supply growth](rules/supply.md#budget) and [6.42 first delay from deployment](rules/scheduling.md#delay). All [roster values](rules/roster.md) are provisional.
 

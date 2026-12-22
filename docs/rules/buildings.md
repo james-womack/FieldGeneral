@@ -4,7 +4,7 @@
 
 ## Facilities
 
-**7.4, revision 10.3** The original HQ pays [baseline income](economy.md#payments) and trains Engineers only, replacing an HQ that could not produce. It works as a producer with normal [orders, slots and cancellation](production.md), price and [exits](deployment.md#exits), but builds at half speed (**provisional**), so an Engineer takes 20 ticks instead of 10. Activation timing and income are unchanged. No upgrades or unit repairs. An operational HQ with an open exit counts for [zero-unit recovery](victory.md#recovery).
+**7.4, revision 10.3** The original HQ pays [baseline income](economy.md#payments) and trains Engineers only, replacing an HQ that could not produce. It works as a producer with normal [orders, slots and cancellation](production.md), price and [exits](deployment.md#exits), but builds at half speed (**provisional**), so an Engineer takes 20 ticks instead of 10. It pays and activates like any building, so ordering spends AP and moves its next payment from 8 ticks to 10 or 12. Its payment covers an Engineer, so an operational HQ almost always has an order or cancellation to offer and rarely skips (**[J2](../reviews/round-10-audit.md#findings)**). No upgrades or unit repairs. An operational HQ with an open exit counts for [zero-unit recovery](victory.md#recovery).
 
 **7.5** Each facility has its own [orders and queue](production.md). The [roster](roster.md) assigns individual units within these roles.
 
@@ -26,7 +26,7 @@
 
 ## Construction
 
-**7.8** Players can build on any suitable Plains or Road tile without designated plots. Only Forest and Swamp may be cleared for AP. Building and demolition use two turns. See [terrain](terrain.md#ground) and [map setup](../rounds/10.md).
+**7.8** Players can build on any suitable Plains or Road tile without designated plots. Only Forest and Swamp may be cleared for AP. Building and demolition use two turns. See [terrain](terrain.md#ground) and [map setup](maps.md#placement).
 
 **7.9** Only the Engineer, a foot unit trained at a Barracks or [HQ](#facilities), can construct, clear or demolish. It can defend itself at half basic Infantry power. See its [weapons and stats](roster.md#weapons-and-health).
 
@@ -34,7 +34,7 @@
 
 Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute movement, cover and [sight lines](lines.md) at commitment. Building there takes two further activations. A newly completed building starts its full [first delay](scheduling.md#delay) at completion, without an immediate payment.
 
-**7.11** Engineers can construct all four producers and, for [initial playtesting P6](../playtesting/economy.md#construction), Cities and Refineries. HQs and Oil Wells are map-placed only. Apply [City supply](supply.md#budget) on completion before results.
+**7.11** Engineers can construct every producer except the HQ (**[J1](../reviews/round-10-audit.md#findings)**) and, for [initial playtesting P6](../playtesting/economy.md#construction), Cities and Refineries. HQs and Oil Wells are map-placed only. Apply [City supply](supply.md#budget) on completion before results.
 
 **7.12** Clearing costs AP only. Require the full construction price at start. Reserve it on submission against other spending and gifts. Undo before first commitment restores it in full. At commitment charge once. If committed work lapses or the Engineer leaves or dies, abandon it and refund half once. Settle reversible departures on commitment. **D2** If the Engineer dies before first commitment, release the whole reservation. A refund from later destruction arrives immediately, before [recovery](victory.md#recovery) is checked. Elimination or surrender discards committed construction funds without refund, as with [orders](production.md#interruption). Completion costs nothing further. Count actual net [spending](results.md#totals) separately from [unit refunds](production.md#interruption). Use [building prices](#prices) and test with even amounts for exact halves.
 

@@ -14,4 +14,4 @@ These are proposed checks. No playtest findings yet. For each tradeoff, link the
 | [Economy](playtesting/economy.md) | Income, claims, balances, supply, orders, recovery, deployment, accounting, [P3–P5](reviews/round-6-audit.md) and [P6 and P8 construction](playtesting/economy.md#construction), [P9 Refinery payback](playtesting/economy.md#calculated-814-pace) |
 | [Maps](playtesting/maps.md) | Sizes, starts, [P12 HQ Engineers](playtesting/maps.md#hq-engineers), opening knowledge, site placement, fairness, editor |
 
-Keep balance risks separate from [consistency review](reviews/round-9-audit.md).
+Keep balance risks separate from [consistency review](reviews/round-10-audit.md).

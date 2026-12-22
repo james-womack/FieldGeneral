@@ -1,6 +1,6 @@
 # Scheduling and initiative
 
-[Index](../INDEX.md) · [R1](../rounds/01.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R11](../rounds/11.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
+[Index](../INDEX.md) · [R1](../rounds/01.md) · [R2](../rounds/02.md) · [R3](../rounds/03.md) · [R4](../rounds/04.md) · [R5](../rounds/05.md) · [R6](../rounds/06.md) · [R7](../rounds/07.md) · [R8](../rounds/08.md) · [R10](../rounds/10.md) · [Maps](maps.md) · [R11](../rounds/11.md) · [R13](../rounds/13.md) · [Initiative tests](../playtesting/initiative.md)
 
 ## Delay
 
@@ -19,7 +19,7 @@ First activations use zero discount. Starting units and buildings count from tic
 
 1. Enter the earliest due tick. Resolve simultaneous independent scheduled changes as one batch before actors, including production completions and [eligible deployments](deployment.md#batch) after other changes. If events occurred, check victory once after the entire batch even if no actors are due. Stop on a result.
 2. Resolve actor groups on that tick with a separate [result check](victory.md#result-order) after each, including on the final tick. Building actions and recurring income use initiative.
-3. Default to descending speed, including hidden actors. Only at equal tick and speed derive priority independently from match seed, scheduled tick and stable actor ID. Identical inputs must reproduce the same order. Priority can vary across ticks without guaranteed alternation. Adding a hidden actor cannot reorder visible actors.
+3. Default to descending speed, including hidden actors. Only at equal tick and speed derive priority independently from match seed, scheduled tick and stable actor ID. Identical inputs must reproduce the same order. Keep the match seed hidden during play. [Map seeds and random starts](maps.md#random-maps) never use or reveal it (**10.27**). Priority can vary across ticks without guaranteed alternation. Adding a hidden actor cannot reorder visible actors.
 
 ## Groups
 

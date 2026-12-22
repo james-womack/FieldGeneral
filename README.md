@@ -2,7 +2,7 @@
 
 A turn-based strategy game in Rust and Bevy. Players command ground, sea and air units on a cartoon-style 3D grid. Each unit and building has its own place in time. A player who controls a ridge can see farther, but a valley behind it can hide the opponent's next move.
 
-**Status** — Design stage. The following milestones are proposed, with prototype values open to playtesting.
+**Status** — Design stage. The following milestones are proposed, with prototype values open to playtesting. Where they differ, the [confirmed rules](docs/design-decisions.md) govern.
 
 ## 1. Prove the turn order
 
@@ -24,17 +24,25 @@ Show reachable tiles, path cost, target preview and the visible initiative list.
 
 **Exit test** — Finish a match from either side without developer controls.
 
-## 3. Make terrain and vision matter
+## 3. Build the basic map editor
+
+Use the same versioned map format as the match loader, starting with the first prototype map. Paint terrain, place HQs and starting units, assign owners, undo edits and launch a local test match. Validate bounds, legal placement and player starts. Save and reload without changing the map.
+
+Every later milestone uses this editor and adds the tools for its own features, following the [editor rules](docs/rules/maps.md#editor).
+
+**Exit test** — Build, save, reload and play a new map without editing files by hand.
+
+## 4. Make terrain and vision matter
 
 Support elevations −3 through +3 and a match-level fog toggle. Define movement costs, sight and attack modifiers by terrain and movement class. Include forest, swamp, road, plains and desert. Add water for naval movement and define coastal production tiles.
 
-Prototype uphill sight and range bonuses relative to the target. Trace intervening ridges for line of sight. Evaluate area effects from the impact tile to each affected tile, with intervening high ground shielding valleys in either direction. Keep the exact thresholds tunable.
+Prototype uphill sight and range bonuses relative to the target. Trace intervening ridges for line of sight. Evaluate area effects from the impact tile to each affected tile, with intervening high ground shielding valleys in either direction. Keep the exact thresholds tunable. Add elevation, water and bridge tools to the editor.
 
 **Exit test** — Compare the same encounter on flat ground, across a ridge and inside a valley. With fog enabled, check the board, timeline, previews and event log for leaks. With fog disabled, reveal all units.
 
-## 4. Add the economy and roster
+## 5. Add the economy and roster
 
-Schedule income, production and area-effect buildings alongside units. Resolve passive income automatically. Offer production, upgrades or area targeting only when legal. Start with one base and one upgrade branch before expanding. Decide whether upgrades unlock production or change existing units.
+Schedule income, production and area-effect buildings alongside units. Resolve passive income automatically. Offer production, upgrades or area targeting only when legal. Start with one base and one upgrade branch before expanding. Decide whether upgrades unlock production or change existing units. Add building, Oil Well and neutral site placement to the editor.
 
 | Domain | Starting unit | Upgrade choices |
 | --- | --- | --- |
@@ -53,12 +61,12 @@ Schedule income, production and area-effect buildings alongside units. Resolve p
 
 **Exit test** — Earn funds, produce a unit, upgrade and deploy it. Verify occupied spawn tiles, insufficient funds and ownership changes.
 
-## 5. Build the map editor
-
-Use the same versioned map format as the match loader, starting with the first prototype map. Paint terrain and elevation, place starting buildings, assign owners, undo edits and launch a test match. Validate bounds, legal placement and player starts. Save and reload without changing the map.
-
 ## 6. Finish single-player and multiplayer
 
 Give AI the same filtered observations and legal commands as a human. Start with scoring objectives, movement and production. Run automated matches to detect stalls.
 
 Use an authoritative host for 2–8 players. Send each client only its own filtered snapshot and events. Validate actor ownership and activation IDs, reject stale commands and restore a private snapshot on reconnect. Test a full eight-player match including hidden activations and disconnects.
+
+Finish the editor with symmetry, stamps, random maps, versions, sharing through the lobby and AI seats in test play.
+
+**First playtest** — Starts after this milestone, with the [full editor](docs/rules/maps.md#editor) and the [first playtest maps](docs/rules/maps.md#first-playtest-maps). Earlier exit tests are internal checks.
