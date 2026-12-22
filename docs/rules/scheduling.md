@@ -9,7 +9,7 @@ Units and buildings share a chronological tick schedule. Each has speed, cooldow
     delay = max(1, ceil(base cooldown × 100 / speed × (1 − discount)))
     discount = maximum discount × remaining AP / starting AP
 
-Combine first, round up once, discard the fraction. Saving all AP gives the maximum discount on Wait or automatic skip. **Provisional** unit maximum 50%. Unit base cooldowns await [R8](../rounds/08.md). [Income sources](economy.md#payments) also benefit from AP savings.
+Combine first, round up once, discard the fraction. Saving all AP gives the maximum discount on Wait or automatic skip. **Provisional** unit maximum 50%. Units use base cooldown 12 with [individual speeds](roster.md#movement-and-tempo). [Income sources](economy.md#payments) also benefit from AP savings.
 
 **7.3 provisional** All buildings use speed 100, base cooldown 12 and maximum discount ⅓. With [2 AP](activation.md#building-budgets), spending 2 / 1 / 0 gives 12 / 10 / 8 ticks. This never speeds up [queue work](production.md#queue).
 

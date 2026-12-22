@@ -4,7 +4,7 @@
 
 ## Range
 
-Use horizontal Manhattan distance (diamond). Set weapon and sight ranges independently. Elevation alone changes neither damage nor direct or indirect range. Ground sight per target is max(1, base sight + observer elevation − target elevation), with no upper cap. Still check obstruction and concealment.
+Use horizontal Manhattan distance (diamond). Set weapon and [sight ranges](roster.md#sight) independently. Elevation alone changes neither damage nor direct or indirect range. Ground sight per target is max(1, base sight + observer elevation − target elevation), with no upper cap. Still check obstruction and concealment.
 
 All airborne units stay at +5. If either endpoint is airborne, use base sight range without height adjustment. Apply normal line and corner checks to sloping lines with airborne endpoints. Airborne targets receive no ground cover. Intervening reductions still apply.
 
@@ -12,7 +12,7 @@ All airborne units stay at +5. If either endpoint is airborne, use base sight ra
 
 ## Radar
 
-**7.19** A constructed or starting [Radar](buildings.md#facilities) can spend 2 AP to scan a provisional 5-tile diamond centered on itself through terrain, concealment and bridge decks. Reveal surface and airborne targets to its owner, including ground occupants, buildings and surface vessels. No submerged or embarked contacts. [R8](../rounds/08.md) reviews stealth interactions. Permit the scan even with no contacts. Commit on execution like [sonar](naval.md#detection), no refund or undo.
+**7.19** A constructed or starting [Radar](buildings.md#facilities) can spend 2 AP to scan a provisional 5-tile diamond centered on itself through terrain, concealment and bridge decks. Reveal surface and airborne targets to its owner, including ground occupants, buildings and surface vessels. No submerged or embarked contacts. This includes the [Stealth Fighter](aircraft.md#stealth). Permit the scan even with no contacts. Commit on execution like [sonar](naval.md#detection), no refund or undo.
 
 Detection and spotting persist through switches until [group](scheduling.md#groups) End or timeout, then apply ordinary [fog and markers](visibility.md#observation). No new attack rights through solid obstacles or changes to reaction detection. An earlier opening skip stands even if a target is revealed. A solo scan may provide intelligence without an opportunity to fire.
 

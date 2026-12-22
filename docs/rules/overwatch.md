@@ -8,7 +8,19 @@ Only designated units may deliberately arm on their own activation. Require ≥1
 
 On commitment show a small icon on visible armed enemies. Show coverage only on inspection, using observer information alone. Hidden blockers cannot alter it. Clear both when stance or visibility ends.
 
-Standard coverage spans all directions in normal weapon range with usual visibility and targeting. No chosen facing or zone. The defender must detect the target itself. [Round 8](../rounds/08.md) decides eligibility, indirect spotting exceptions and any benefit for extra AP. None assigned yet.
+Standard coverage spans all directions in normal weapon range with usual visibility and targeting. No chosen facing or zone. The defender must detect the target itself. Extra AP gives no benefit initially (**8.12**). There are no indirect spotting exceptions.
+
+**8.12** Eligible units:
+
+| Unit | Range |
+| --- | --- |
+| Machine Gunner, Rocket Man, Sniper, Tank, Battle Tank, Anti-Air Machine Gunner, Destroyer, Battle Cruiser | Normal |
+| SAM | 3, reduced from 5 |
+| Fighter | 2, reduced from 3 |
+| Stealth Fighter | 3, reduced from 4 |
+| Cruiser air-defense missiles | 3, reduced from 4 |
+
+**8.13** A unit with two weapons uses the legal one dealing the most damage. Infantry, Engineer and all transports cannot use overwatch. **Revisit after playtesting** indirect units, including Mortar, if they prove too weak.
 
 ## Reaction
 

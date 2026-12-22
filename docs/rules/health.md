@@ -4,11 +4,11 @@
 
 ## Survival
 
-**Provisional** 100 maximum unit HP. See [building HP and protection](buildings.md#damage-and-removal). Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
+**8.11 provisional** Maximum HP varies by [unit](roster.md#weapons-and-health), 60–160 with 100 as standard. In play show health as 0–100% of maximum, including [structures](buildings.md#damage-and-removal), damage and repair previews. A Unit Directory lists true HP values. Rules always use exact HP, so a survivor never shows 0% and a damaged unit never shows 100%. See [building HP and protection](buildings.md#damage-and-removal). Full effectiveness down to 1 HP. At 0 immediately destroy, stop actions, remove from schedule, release occupation and free space. Brief visible effect, no persistent wreck, obstruction or cover. Respect [fog](visibility.md#observation).
 
 ## Repairs
 
-**Initial playtest** include repairs to surviving units, capped at maximum HP. Allow repeated repairs between recipient activations. Restore 20 HP for the first AP plus 10 per extra AP.
+**Initial playtest** include repairs to surviving units, capped at maximum HP. Allow repeated repairs between recipient activations. Restore 20 HP for the first AP plus 10 per extra AP, so 40 HP for 3.
 
 | Confirmed mechanic | Rule |
 | --- | --- |
@@ -16,7 +16,7 @@
 | Cost | Require ≥1 AP, spend all remaining provider AP. No recovery saving, recipient AP or resource cost |
 | Range | Same tile or orthogonally adjacent, elevation difference ≤1 |
 | Scaling | Each additional AP adds less than the first |
-| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. [R8](../rounds/08.md) assigns mobile providers. Allied permission awaits [R9](../rounds/09.md) |
+| Eligibility | **7.15** Each operational [producer](buildings.md#facilities) repairs its own unit category. **8.12** Mobile providers are the [Carrier](aircraft.md#carrier) for aircraft aboard, the Engineer for ground vehicles, and the Humvee and Armored Personnel Carrier for foot units. Allied permission awaits [R9](../rounds/09.md) |
 
 **7.16** Require a damaged surviving unit within normal repair limits. Ground units must be unembarked. Aircraft must be [parked at an owned Airfield](aircraft.md#landing). Vessels must be afloat on the surface, including surfaced submarines. No airborne, submerged, beached or embarked repairs at buildings.
 
@@ -24,4 +24,4 @@
 
 ## Deferred effects
 
-Omit suppression, separate immobilization and extra temporary stat modifiers initially. Revisit suppression after overwatch testing and the others after playtesting. Existing movement limits, cover, sonar and recovery stand. Electronic warfare inclusion, effects and providers await Round 8.
+Omit suppression, separate immobilization and extra temporary stat modifiers initially. Revisit suppression after overwatch testing and the others after playtesting. Existing movement limits, cover, sonar and recovery stand. Electronic warfare is [deferred](roster.md#air) with its aircraft.

@@ -10,6 +10,8 @@
 | Forest and cover | Sweep diagonally, adjacent and overhead. Count new sightings and pauses. Compare damage to aircraft over plains, forest and city. |
 | Reach | Race over terrain and water against ground detours. Route damaged aircraft to near, distant or lost facilities. Measure response, return time and patrols. After testing compare proposed fuel limits. |
 | Launch and landing | Launch and attack vs already airborne with and without overwatch. Declare landing on last AP vs early, from overhead or too late. Test occupied air transit, forced return and interception windows. |
+| [Carrier](../rules/aircraft.md#carrier) | Compare two aircraft aboard vs an Airfield, launch and landing under fire, repairs vs escort duty and sinking empty vs full. Track mobile air dominance and loss swings. |
+| [Stealth](../rules/aircraft.md#stealth) | Send a Stealth Fighter at Fighters with and without AWACS and Radar. Compare warning time, first shots, repeated safe strikes and whether AWACS becomes mandatory. |
 | Parking | Fly through formations vs stopping. Move ground guard aside to land. Check changed slots and ground vs air weapon eligibility. If permitted compare urban parked cover to plains and airborne exposure. |
 | Interception | Send decoy then valuable aircraft versus alternate route. Cover only launch tile, then approach and touchdown. Verify lethal launch prevents movement and dual-purpose defender fires once. Track blockades. |
 
@@ -19,7 +21,7 @@
 | --- | --- |
 | Rivers | Compare large vs small ships inland and travel time at sea vs river. Replace friendly ship with enemy under bridge. Measure blockade cost and defensive response. |
 | Submarine states | Dive beneath blockade and try surfacing under ship vs beyond. Compare patrol, attack and retreat choices, submerged approaches vs late dives. Measure speed, exposure and AP flexibility. |
-| Hidden slots | Compare clear, secretly occupied and visibly blocked dive, surface and landing slots where possible. Check contact, 1 AP total including approach, identical apparent options, no undo and reactions only on actual movement. |
+| Hidden slots | Compare clear, secretly occupied and visibly blocked dive, surface and landing slots where possible. Check contact, 1 AP total including approach (2 for a dive), identical apparent options, no undo and reactions only on actual movement. |
 | Ambush | Surface and attack in place vs taking an eligible step. Repeat submerged with detection. Only steps draw fire. Measure channel defense. |
 | Weapons | Compare submerged-capable attacks with required surfacing, direct reveal and marker vs concealed indirect attack. Test narrow and open beach approaches with and without escorts. |
 
@@ -50,4 +52,5 @@
 | Exposure | Probe secretly blocked vs empty exits with concealment surviving adjacency. Verify identical preview, charged contact, frozen cargo and alternate attempt. Compare successful unloading under fire vs absorbing shot with craft. Test boarding before vs after entering coverage. |
 | Secrecy | Compare empty, hidden and witnessed loads, then observers seeing either or both participants. Check sound, camera, models, markers, tooltip, logs and replay. Remove sole passenger sight vs second observer. Compare initiative after waiting vs unseen transfer and decoy targeting. |
 | Capacity | Compare light, heavy and mixed loads across 1–3 slots and one vs two exits. Track trips, AP, exposure, sheltering from direct fire and blasts. Sink empty to full craft ashore and afloat. Verify only current cargo lost, no leaked casualties or stale turns. |
+| [Copters](../rules/transport.md#copters) | Compare copter and lander delivery by time, cost and exposure. Drop foot units behind a defended line or beside an HQ. Track surprise captures, interception and full-load losses. |
 | Relays | Try pickup before due, due but before group, then after start. Compare boarding preventing skip vs genuine skip then lander arrival. Test timeout and repeated pickups for duplicate recovery or turns. |

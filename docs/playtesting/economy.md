@@ -68,3 +68,12 @@ Compare demolition of a full advanced producer at timeout with enemy destruction
 | Concern | Compare or observe |
 | --- | --- |
 | Openings | Use Round 8 prices and actual cooldowns. Vary starting funds against AP, slots, early payment and pooled transfers. Check equal separate setup credits and unchanged payouts. Measure rushes, opening variety and time from zero to purchase, deployment and action vs second HQ capture. Compare cancellation, received gift and last-unit sacrifice without bonus. |
+
+### Calculated 8.14 pace
+
+Not playtest results. **P9 — Refinery payback.** Compare early Refineries against an equal value of units.
+
+- Idle HQ pays at tick 12 and then every 8, so 12 payments or 1,800 by tick 100.
+- A Refinery repays its price after 6 payments, 52 ticks after completion if idle.
+- An Infantry holder waiting every turn is paid about every 6 ticks, or 8.3 per tick. A Refinery gives 12.5 and the HQ 18.75.
+- Starting supply of 24 fits four Infantry, an Engineer, two Machine Gunners, two Tanks, an Artillery and an Anti-Air Machine Gunner, using 23.

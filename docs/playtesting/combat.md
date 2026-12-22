@@ -37,3 +37,59 @@
 | Access | Test mixed recipients at specialized providers on same, adjacent and diagonal tiles, with 0–2 levels difference, congestion, bridges and landing sites. Track incompatible choices. |
 | Concentration | Match 30 damage against 2 AP repairs, vary initiative and speeds. Compare lone vs paired providers and targeting support vs repaired tank. Track net HP, retreats, mandatory pairs and stalls. Test 30 HP instead of orders vs 20 after one purchase or two purchases without repair. Check blocked queues and automatic skips. |
 | Deferred effects | Test surviving overwatch then attacking vs detouring, damaged tanks escaping vs blocked retreats. Reconsider suppression and immobilization afterward. If proposed compare radar with hidden jamming and a speed boost breaking a tie. Check understanding, counterplay and preview leaks. |
+
+## [Weapon matchups](../rules/roster.md#weapons-and-health)
+
+Calculated from the 8.11 values, not playtest results. Compare against actual pace, dominant units and time to clear buildings.
+
+Open-ground hits to destroy, at full health without cover:
+
+| Attacker | Weapon | Target | Damage | Hits |
+| --- | --- | --- | ---: | ---: |
+| Infantry | Bullets | Infantry | 40 | 3 |
+| Infantry | Bullets | Tank | 4 | 25 |
+| Engineer | Bullets | Infantry | 20 | 5 |
+| Machine Gunner | Bullets | Infantry | 60 | 2 |
+| Sniper | Bullets | Infantry | 50 | 2 |
+| Infantry | Bullets | Sniper | 40 | 2 |
+| Rocket Man | Rocket | Tank | 60 | 2 |
+| Rocket Man | Rocket | Battle Tank | 60 | 3 |
+| Rocket Man | Rocket | Infantry | 15 | 7 |
+| Mortar | Explosive | Infantry | 50 | 2 |
+| Mortar | Explosive | Artillery | 38 | 3 |
+| Mortar | Explosive | Tank | 25 | 4 |
+| Tank | Cannon | Infantry | 30 | 4 |
+| Battle Tank | Bullets | Infantry | 50 | 2 |
+| Tank | Cannon | Tank | 45 | 3 |
+| Tank | Cannon | Battle Tank | 45 | 4 |
+| Battle Tank | Cannon | Tank | 53 | 2 |
+| Artillery | Explosive | Infantry | 50 | 2 |
+| Artillery | Explosive | Tank | 25 | 4 |
+| L2L Rockets | Explosive | Infantry | 35 | 3 |
+| Anti-Air Machine Gunner | Anti-air gun | Fighter | 40 | 3 |
+| SAM | Air-defense missile | Fighter | 60 | 2 |
+| Fighter | Air-defense missile | Fighter | 60 | 2 |
+| Fighter | Air-defense missile | Close Air Support | 60 | 2 |
+| Close Air Support | Rotary cannon | Fighter | 45 | 3 |
+| Helicopter | Bullets | Fighter | 25 | 4 |
+| Helicopter | Rocket | Tank | 40 | 3 |
+| Close Air Support | Rotary cannon | Tank | 54 | 2 |
+| Bomber | Explosive | Tank | 40 | 3 |
+| Gun Boat | Cannon | Destroyer | 25 | 4 |
+| Submarine | Torpedo | Battleship | 60 | 3 |
+| Destroyer | Torpedo | Submarine | 60 | 2 |
+| Battleship | Explosive | Destroyer | 60 | 2 |
+| Cruiser | Air-defense missile | Bomber | 50 | 2 |
+
+Buildings have 200 HP:
+
+| Attacker | Damage | Hits |
+| --- | ---: | ---: |
+| Infantry | 4 | 50 |
+| Tank | 30 | 7 |
+| Rocket Man | 45 | 5 |
+| Artillery | 50 | 4 |
+| Howitzer | 60 | 4 |
+| Bomber | 80 | 3 |
+| Close Air Support | 36 | 6 |
+| Battleship | 80 | 3 |

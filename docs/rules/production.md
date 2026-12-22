@@ -16,7 +16,7 @@ Apply [fog](visibility.md#forecast) to skip checks, order and cancellation contr
 
 ## Queue
 
-Measure active work in elapsed operational simulation ticks from entering the active slot. No real-time progress during a group. AP savings, activation frequency and skips have no effect. [Round 8](../rounds/08.md) sets durations. Completion is an [independent event](deployment.md#batch).
+Measure active work in elapsed operational simulation ticks from entering the active slot. No real-time progress during a group. AP savings, activation frequency and skips have no effect. See [build times](roster.md#prices-supply-and-build-time). Completion is an [independent event](deployment.md#batch).
 
 Finished but blocked orders stay active and cancelable. No bypass. On deployment or removal immediately promote a surviving waiting order with its payment and reservation, no extra AP, activation or waiting credit. A suspended producer stays suspended. For [contention](deployment.md#contention) use the actual finish tick after all work pauses, never an earlier estimate. No promotion on simultaneous removal. Canceling only the waiting order leaves the active one untouched.
 

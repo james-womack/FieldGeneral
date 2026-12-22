@@ -6,7 +6,7 @@
 
 Use square tiles. Each step moves one tile north, east, south or west. Diagonal neighbors require at least two steps and may require a detour. Apply [terrain and elevation](terrain.md) per step. Ground units may pass through their own friendly ground units at normal cost. One ground unit may stop per tile. See [buildings](buildings.md), [air](aircraft.md), [sea](naval.md) and [landers](transport.md) for other occupancy.
 
-With the full movement allowance intact a ground unit may spend it all on one otherwise legal step costing more than the allowance for normal 1 AP. No bypassing terrain or elevation restrictions. Set minimum allowances per mobile class. **Provisional** foot 2, wheeled 3, tracked 3. Individual allowances await Round 8. [Revisit all movement after testing](../playtesting/movement.md).
+With the full movement allowance intact a ground unit may spend it all on one otherwise legal step costing more than the allowance for normal 1 AP. No bypassing terrain or elevation restrictions. Set minimum allowances per mobile class. **Provisional** foot 2, wheeled 3, tracked 3. See [individual allowances](roster.md#movement-and-tempo). [Revisit all movement after testing](../playtesting/movement.md).
 
 ## Routing
 
@@ -29,4 +29,4 @@ A hidden blocker ends the move at the last legal stop. Spend 1 AP total even on 
 
 Across domains, if passage left no legal stop at contact, fall back to the last legal position and state, including origin if necessary. Keep outward sightings and reactions. This correction costs nothing, grants no return vision and triggers no sightings or reactions. Resume observation at the final position.
 
-Diving, surfacing and landing require vacant submerged, surface and ground slots respectively. Known occupancy prevents the transition. Hidden occupancy leaves preview and eligibility unchanged. On failure apply contact and fallback, 1 AP total including approach. Only actual approach reactions occur.
+Diving, surfacing and landing require vacant submerged, surface and ground slots respectively. Known occupancy prevents the transition. Hidden occupancy leaves preview and eligibility unchanged. On failure apply contact and fallback, 1 AP total including approach, or 2 AP for a [dive](naval.md#navigation). Only actual approach reactions occur.

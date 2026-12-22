@@ -9,17 +9,27 @@ Rivers and water under bridges follow ordinary navigation. One endpoint per wate
 | Layer | Access | Orthogonal step |
 | --- | --- | --- |
 | Surface, including surfaced submarines | All surface vessels on any ordinary water, even narrow rivers, for initial playtesting | 1 point |
-| Submerged | Submarines in all water including coastal, independent of ships above regardless of owner | Provisional 1.5 points |
+| Submerged | Submarines in all water including coastal, independent of ships above regardless of owner | **8.7 provisional** 2 points |
 
-Both states share the activation movement allowance. Dive or surface for 1 AP as a separate action into a vacant destination slot. Apply [sightings](movement.md#sightings) and blocked transition rules. No overwatch for the change alone. Later steps use normal detection and targeting in the new state. Remaining AP available.
+Both states share the activation movement allowance. **Revision 8.6** Dive for 2 AP or surface for 1 AP as a separate action into a vacant destination slot, replacing 1 AP for both. Apply [sightings](movement.md#sightings) and blocked transition rules. No overwatch for the change alone. Later steps use normal detection and targeting in the new state. Remaining AP available.
 
-Only designated weapons fire submerged (Round 8). Apply [normal attack reveals](combat.md#targeting) including the overwatch exception.
+**8.5** Both submarines can fire torpedoes at ships and submarines while submerged and stay submerged. The Missile Submarine fires land-attack missiles in either state:
+
+| State | Missile AP | Range |
+| --- | --- | --- |
+| Surfaced | 2 | Longer |
+| Submerged | All remaining, minimum 3 | Slightly shorter |
+
+**8.6** Both submarines have 3 AP, offset by slower submerged movement. Every launch still [ends the activation](activation.md#actions). Movement after a surfaced launch was declined. Apply [normal attack reveals](combat.md#targeting) including the overwatch exception.
 
 ## Detection
 
 Detect submerged submarines with active sonar or directly overhead on the same tile without a deck between, including from a ship under a bridge. No passive sonar or adjacency detection.
 
+- **8.5** Only the Destroyer, Submarine and Missile Submarine have sonar.
 - Deliberate scan costs 2 AP, permanently spent even on an empty scan. An executed scan cannot be undone. Reveal contacts through the scanning group including switches. Restore normal visibility and markers at End or timeout.
 - Use horizontal diamond distance centered on scanner. Land blocks the straight line, both land flanks required at an exact corner. No routing around land. Water under bridges remains open.
 - Briefly reveal the scanner to each detected submarine's owner, then restore normal visibility and markers.
-- **Provisional** radius 4. [Round 8](../rounds/08.md) compares providers side by side before adjusting ranges. [Revisit duration and scanning overall](../playtesting/domains.md) after testing.
+- **Provisional** radius 4. [Revisit duration and scanning overall](../playtesting/domains.md) after testing.
+
+**8.9** A submerged submarine sees surface targets at half its [normal sight](roster.md#sight), rounded down, minimum 1, before height is applied. That gives the Submarine 1 tile and the Missile Submarine 2. It does not see airborne units. Finding other submerged submarines follows the sonar and overhead rules above.

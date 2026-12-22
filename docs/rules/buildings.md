@@ -6,7 +6,7 @@
 
 **7.4** The original HQ pays [baseline income](economy.md#payments) but cannot produce units. It supplies no order slots or producer cancellation prompt. For [zero-unit recovery](victory.md#recovery) money alone cannot replace a feasible route to a separate producer.
 
-**7.5** Each facility has its own [orders and queue](production.md). [R8](../rounds/08.md) assigns individual units within these roles.
+**7.5** Each facility has its own [orders and queue](production.md). The [roster](roster.md) assigns individual units within these roles.
 
 | Producer | Units |
 | --- | --- |
@@ -27,7 +27,7 @@
 
 **7.8** Players can build on any suitable Plains or Road tile without designated plots. Only Forest and Swamp may be cleared for AP. Building and demolition use two turns. See [terrain](terrain.md#ground) and [map setup](../rounds/10.md).
 
-**7.9** Only the Engineer, a foot unit trained at a Barracks, can construct, clear or demolish. It can defend itself at half basic Infantry power. [R8](../rounds/08.md) sets its combat profile and other unit values.
+**7.9** Only the Engineer, a foot unit trained at a Barracks, can construct, clear or demolish. It can defend itself at half basic Infantry power. See its [weapons and stats](roster.md#weapons-and-health).
 
 **7.10** Apply the [capture](#capture) sequence to each job on the Engineer's own tile. Require ≥1 AP and spend all remaining AP on each of two consecutive activations of the same Engineer. Use the same commitment, undo, interruption and missed follow-up rules. Count legal starts and finishes for [opening checks](scheduling.md#groups). No change to terrain or building functions until the second commitment.
 
@@ -43,7 +43,7 @@ Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute mo
 
 ## Prices
 
-**7.39 provisional** Express construction and upgrade prices in multiples of a single cash amount. [R8](../rounds/08.md) sets that amount with the economy. No additional currency.
+**7.39 provisional** Express construction and upgrade prices in multiples of a single cash amount. **8.14** One step is 200, so prices are 200, 400 and 600 and half refunds stay whole. No additional currency.
 
 | Multiple | Purchase |
 | --- | --- |
@@ -53,7 +53,7 @@ Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute mo
 
 ## Upgrades
 
-**7.20** Only producers upgrade. Unlock advanced [orders](production.md#orders) at that facility only. No global research or changes to existing units, queued orders, AP or building timing. [R8](../rounds/08.md) assigns individual units.
+**7.20** Only producers upgrade. Unlock advanced [orders](production.md#orders) at that facility only. No global research or changes to existing units, queued orders, AP or building timing. The [roster](roster.md) assigns individual units.
 
 **7.21** One advanced tier per facility, retaining all basic options and unlocking every advanced order in its category. Require the operational basic producer itself, no other buildings, branches or external research.
 
@@ -65,7 +65,7 @@ Clearing converts Forest or Swamp to Plains at unchanged elevation. Recompute mo
 
 **7.27** Original and former HQs are always indestructible. All neutral buildings are protected while neutral, including after elimination. Owned non-HQs can be destroyed even under occupation. Resolve [targeting and blasts](combat.md#targeting) normally, with protected structures immune to all damage. Protection never extends to occupants. Area targeting stays independent of hidden targets.
 
-**7.28** Use one Structure armor class. Provisionally start at 200 HP. [R8](../rounds/08.md) sets weapon eligibility and damage against it. Apply [typed damage](combat.md#damage) independently of co-located units. Plains and Roads give no cover.
+**7.28** Use one Structure armor class. Provisionally start at 200 HP. See [damage types](combat.md#damage-types). Apply [typed damage](combat.md#damage) independently of co-located units. Plains and Roads give no cover.
 
 **7.29** Engineers can [repair](health.md#repairs) damaged buildings. Capture and neutralization preserve current HP. No free healing or automatic regeneration.
 

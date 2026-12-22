@@ -10,7 +10,7 @@ Each activation starts with full AP. Units have 1–3 action points (AP). Unspen
 | --- | --- | --- |
 | Wait before acting or finish early | 0 | Save all remaining AP for recovery |
 | Move | 1 per move | May repeat before attacking. All moves share one terrain-adjusted allowance |
-| Attack | Exactly 1 | Immediately ends this unit's activation. Use AP left after payment for recovery |
+| Attack | Exactly 1, except [submarine missiles](naval.md#navigation) | Immediately ends this unit's activation. Use AP left after payment for recovery |
 | Other standard activity | 1 | Special abilities may cost more |
 
 Before each move after the first, preview its AP cost, total movement AP including this move and AP left afterward. Use visible information only. No extra confirmation.
@@ -32,10 +32,10 @@ Payments and passive benefits alone never prevent a skip. Operational HQs, Citie
 
 ## Provisional roster
 
-Initial playtest estimates. Upgrades keep the starting budget to avoid automatically gaining actions and faster recovery. [Roster review](../rounds/08.md) sets final values.
+Initial playtest estimates. Upgrades keep the starting budget to avoid automatically gaining actions and faster recovery. **8.6–8.7** set AP for submarines, transports, helicopters, Close Air Support, Engineer and Mortar.
 
 | Domain | 1 AP | 2 AP | 3 AP |
 | --- | --- | --- | --- |
-| Ground | Artillery, Howitzer, L2L Rockets, Long-range L2L Rockets | Infantry, Machine Gunner, Rocket Man, Sniper, Tank, Battle Tank, Anti-Air Machine Gunner, SAM | — |
-| Sea | Battleship, Carrier | Submarine, Missile Submarine, Cruiser, Battle Cruiser | Gun Boat, Destroyer |
-| Air | — | Bomber, Strategic Bomber, AWACS, Electronic Warfare Platform | Fighter, Stealth Fighter |
+| Ground | Artillery, Howitzer, L2L Rockets, Long-range L2L Rockets | Infantry, Engineer, Machine Gunner, Rocket Man, Sniper, Mortar, Humvee, Tank, Battle Tank, Anti-Air Machine Gunner, SAM | Armored Personnel Carrier |
+| Sea | Battleship, Carrier | Cruiser, Battle Cruiser | Gun Boat, Destroyer, Submarine, Missile Submarine, Lander, Heavy Lander |
+| Air | — | Bomber, Strategic Bomber, AWACS, Helicopter, Close Air Support | Fighter, Stealth Fighter, Transport Copter, Heavy Transport Copter |

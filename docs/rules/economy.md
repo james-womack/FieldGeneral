@@ -39,4 +39,14 @@ Survivors see surviving teammates' available balances during own input. Only par
 ## Provisional and deferred
 
 - **Initial playtest** one configurable match-wide starting amount credited separately before first activations. Standard full payouts per eligible site, no override, site limit or diminishing returns. No recurring unit or building upkeep, debt, shortage penalties or extra comeback payments or bonuses. Use full guaranteed income for recovery.
-- **Deferred** [Round 8](../rounds/08.md) sets starting funds and all payouts with unit pricing after building cooldowns. No amounts or ratios chosen. [Round 9](../rounds/09.md) reviews allowed starting values and controls.
+- **8.14 provisional** Use the values below with [unit prices](roster.md#prices-supply-and-build-time).
+
+| Setting | Value |
+| --- | --- |
+| Starting funds | 800 |
+| HQ payment | 150 per activation |
+| Refinery payment | 100 per activation |
+| Oil Well payment | 50 per holder activation |
+| [Building price step](buildings.md#prices) | 200 |
+
+- **Deferred** [Round 9](../rounds/09.md) reviews allowed starting values and controls.

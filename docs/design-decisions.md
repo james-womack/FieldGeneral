@@ -8,6 +8,7 @@ Rules are confirmed unless marked provisional, initial playtest, proposed, defer
 | --- | --- |
 | Turns | [AP and actions](rules/activation.md) · [Scheduling and groups](rules/scheduling.md) · [Undo and timeout](rules/commitment.md) |
 | Map | [Movement and contact](rules/movement.md) · [Terrain and bridges](rules/terrain.md) · [Sight and fire lines](rules/lines.md) |
+| Units | [Approved roster](rules/roster.md) |
 | Combat | [Targeting, damage and blasts](rules/combat.md) · [Overwatch](rules/overwatch.md) · [Health and repairs](rules/health.md) |
 | Domains | [Aircraft](rules/aircraft.md) · [Naval and sonar](rules/naval.md) · [Transport](rules/transport.md) |
 | Economy | [Income and transfers](rules/economy.md) · [Supply](rules/supply.md) · [Orders](rules/production.md) · [Deployment](rules/deployment.md) |
