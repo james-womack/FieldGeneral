@@ -23,6 +23,8 @@ CLIPS = {
     'destroyer': ['Scan'], 'carrier': ['Launch', 'Recover', 'Repair'],
     'lander': ['Beach', 'Refloat', 'Beached', 'MoveBeached'], 'heavy_lander': ['Beach', 'Refloat', 'Beached', 'MoveBeached'],
 }
+# Fenders hang over the quay and piles stand in the water.
+DEEP = {'naval_yard': .35, 'oil_well': 1.25}
 FORMATS = {5120: 'b', 5121: 'B', 5122: 'h', 5123: 'H', 5125: 'I', 5126: 'f'}
 SIZES = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
 
@@ -183,7 +185,8 @@ def check(entry, folder):
                 if not known[name]['loops'] and g.names[i] not in kept and not known[name]['then']:
                     for moment, pose in (('starts', first), ('ends', last)):
                         # The Fire clip of the Abrams is older than this rule and ends within a hair of rest.
-                        if name == 'Destroyed' and moment == 'ends' or ident == 'tank' and name == 'Fire':
+                        # A building rises out of nothing, and so does its second tier.
+                        if name in ('Construct', 'Upgrade') and moment == 'starts' or name == 'Destroyed' and moment == 'ends' or ident == 'tank' and name == 'Fire':
                             continue
                         if far(pose[i][path], rest[i][path], path) > .004 and g.names[i] not in info.get('turning', []):
                             problems.append(f'{name} {moment} away from rest: {g.names[i]} {path}')
@@ -200,7 +203,7 @@ def check(entry, folder):
     if domain == 'sea':
         if not low < 0 < high:
             problems.append(f'the waterline is not between {low:.2f} and {high:.2f}')
-    elif abs(low) > .05:
+    elif low < -DEEP.get(ident, .05) or low > .05:
         problems.append(f'stands at {low:.3f}, not on the ground')
     scale = entry['scale']
     # Guns may turn over the neighboring tiles, everything else stays on its own.

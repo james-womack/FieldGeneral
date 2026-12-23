@@ -113,3 +113,49 @@ def site_clips(high=4.6, door=None, tiers=True, build=True, breakable=True):
         keys('Body', (0, .12, .5, .8, 1), loc=((0, 0, 0), (0, 0, .1), (0, 0, 0), (0, 0, 0), (0, 0, 0)),
              rot=((0, 0, 0), (2, -2, 0), (-3, 4, 2), (-4, 5, 3), (-4, 5, 3)),
              scale=((1, 1, 1), (1.04, 1.04, 1.05), (1.06, 1.06, .42), (1.02, 1.02, .12), (TINY, TINY, TINY)))
+
+
+def gable(name, to, x0, x1, y0, y1, z0, z1, c, over=.1, t=.12, along='y'):
+    """A pitched roof over a rectangle, with its ridge along X or Y."""
+    x0, x1, y0, y1 = x0 - over, x1 + over, y0 - over, y1 + over
+    if along == 'y':
+        m = (x0 + x1) / 2
+        ends = [[(x0, y, z0), (x0, y, z0 + t), (m, y, z1 + t), (x1, y, z0 + t), (x1, y, z0), (m, y, z1 - .02)] for y in (y0, y1)]
+    else:
+        m = (y0 + y1) / 2
+        ends = [[(x, y0, z0), (x, y0, z0 + t), (x, m, z1 + t), (x, y1, z0 + t), (x, y1, z0), (x, m, z1 - .02)] for x in (x0, x1)]
+    return prism(name, to, ends[0], ends[1], c, 0, angle=20)
+
+
+def quonset(name, to, x0, x1, y, r, c, z=.05, high=1., ends='Concrete dark', n=8, **kw):
+    """A half-round hall along X with closed ends."""
+    arcs = [[(x, y + r * math.cos(math.pi * i / n), z + r * high * math.sin(math.pi * i / n)) for i in range(n + 1)] for x in (x0, x1)]
+    prism(name, to, arcs[0], arcs[1], c, 0, angle=30, **kw)
+    inner = [(y + r * .93 * math.cos(math.pi * i / n), z + r * .93 * high * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    prism(name + ' wall', to, [(x0 - .02, a, b) for a, b in inner], [(x1 + .02, a, b) for a, b in inner], ends, 0, angle=30)
+
+
+def lattice(to, x, y, z0, z1, w, c='Steel', steps=3, t=.07, top=1.):
+    """A square lattice mast with one diagonal on each side of every step."""
+    def corner(k, z):
+        s = 1 - (1 - top) * (z - z0) / (z1 - z0)
+        a, b = ((1, 1), (-1, 1), (-1, -1), (1, -1))[k % 4]
+        return Vector((x + a * w / 2 * s, y + b * w / 2 * s, z))
+    for k in range(4):
+        cyl('Mast leg', to, corner(k, z0), corner(k, z1), t, c, n=4)
+        for i in range(steps):
+            a, b = z0 + (z1 - z0) * i / steps, z0 + (z1 - z0) * (i + 1) / steps
+            cyl('Mast brace', to, corner(k + i % 2, a), corner(k + 1 - i % 2, b), t * .6, c, n=3)
+
+
+def chimney(to, x, y, z0, z1, r, bands=True):
+    lathe('Chimney', to, (x, y, z0), (0, 0, 1), [(0, r * 1.25), ((z1 - z0) * .5, r), (z1 - z0, r * .9), (z1 - z0 + .01, r * .65)], ['Brick', 'Ink'], n=10, mats=[0, 0, 1])
+    if bands:
+        lathe('Chimney band', to, (x, y, z1 - .42), (0, 0, 1), [(0, r * 1.02), (.2, r * 1.0)], 'Ivory', n=10)
+    exhaust(to, (x, y, z1 + .05), (0, 0, 1))
+
+
+def crates(at, count=2, to='Body'):
+    x, y = at
+    for i, (dx, dy, dz, s) in enumerate(((0, 0, 0, .5), (.5, .08, 0, .42), (.2, .04, .5, .38))[:count]):
+        box('Crate', to, (x + dx, y + dy, .06 + dz + s / 2), (s, s, s), ('Wood', 'Canvas', 'Olive')[i], .02, g=1)

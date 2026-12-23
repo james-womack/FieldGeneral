@@ -22,7 +22,7 @@ SWATCH = {
     'Canopy': '104367', 'Cyan': '13ACD6', 'Glint': '88F8FF', 'White': 'FFFBE8', 'Orange': 'FF5624',
     'Skin': 'E9B48A', 'Skin shade': 'C98D66', 'Leather': '7A5638', 'Canvas': 'A08A5B', 'Brass': 'D9A441',
     'Hazard': 'FFC22E', 'Deck': '6F7F86', 'Hull red': '8E4A48', 'Wood': '9A6B42', 'Moss': '6B7F45',
-    'Concrete': 'B9BDB4', 'Concrete dark': '8D948F', 'Brick': 'B5654A', 'Edge': 'FFF6D7', 'Team': '2185F5',
+    'Concrete': 'B9BDB4', 'Concrete dark': '8D948F', 'Brick': 'B5654A', 'Edge': 'FFF6D7', 'Earth yard': 'BBA57C', 'Asphalt pad': '6F767F', 'Pave': 'C4BFB2', 'Team': '2185F5',
 }
 S = {}  # What is being built.
 
