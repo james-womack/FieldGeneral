@@ -89,7 +89,7 @@ fn plan(kind: &str, ids: &[String], catalog: &Catalog) -> Sheet {
                 }
             }
             let (wide, high, zoom) = match entry.domain.as_str() {
-                "air" => (1.05, 1.05, 150.),
+                "air" => (1.08, 1.15, 150.),
                 "building" => (1.4, 1.45, 112.),
                 _ => (1.05, 0.92, 150.),
             };
@@ -252,6 +252,7 @@ pub fn step(
             fov: match first.domain.as_str() {
                 "foot" => 0.36,
                 "building" => 0.66,
+                "air" => 0.58,
                 _ => 0.46,
             },
             ..default()
@@ -281,6 +282,7 @@ pub fn step(
         let gap = match first.domain.as_str() {
             "foot" => 0.3,
             "building" => 0.55,
+            "air" => 0.48,
             _ => 0.42,
         };
         for (team, x, z) in [(0, -gap, gap), (1, gap, -gap)] {
@@ -314,7 +316,7 @@ pub fn step(
     for Cell(column, row, mut actor, turn, up) in sheet.cells {
         let x = (column as f32 - middle.x) * sheet.cell.x + sheet.left / sheet.zoom / 2.;
         // Lower in the cell, since models stand on the ground.
-        let y = (row as f32 - middle.y) * sheet.cell.y + 0.17;
+        let y = (row as f32 - middle.y) * sheet.cell.y + sheet.cell.y * 0.2;
         let at = right * x + toward * (y / pitch.sin()) + Vec3::Y * up;
         let place = Transform::from_translation(at)
             .with_rotation(Quat::from_rotation_y(turn.to_radians()))
