@@ -6,6 +6,7 @@
 extern crate alloc;
 
 mod check;
+pub mod edit;
 mod file;
 
 pub use check::{Problem, Start, What, check, start};
