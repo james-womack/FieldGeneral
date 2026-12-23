@@ -149,6 +149,8 @@ pub enum Tap {
     Unit(UnitId),
     Thing(Thing),
     Seat(Option<u8>),
+    /// One more or one less can play.
+    Seats(i8),
     Undo,
     Redo,
     Save,
@@ -609,6 +611,14 @@ impl Bench {
                 rig.resize(&self.board);
                 return after;
             }
+            Tap::Seats(more) => {
+                let seats = self.map().seats().saturating_add_signed(more);
+                let after = self.edit(&Edit::Seats(seats), text);
+                if self.seat.is_some_and(|seat| seat >= self.map().seats()) {
+                    self.seat = Some(0);
+                }
+                return after;
+            }
             Tap::Wheel => {
                 self.wheel = match self.wheel {
                     Some(_) => None,
@@ -707,6 +717,7 @@ pub fn refusal(why: Refusal, text: &Text) -> &str {
         Refusal::NotReady => &words.edit_not_ready,
         Refusal::Taken => &words.edit_taken,
         Refusal::Seat => &words.edit_seat,
+        Refusal::Seats => &words.edit_seats_most,
         Refusal::Size => &words.edit_size,
         Refusal::Name => &words.edit_name,
         Refusal::Nothing => &words.edit_nothing,
@@ -743,7 +754,6 @@ pub fn problem(problem: &Problem, data: &Data, text: &Text) -> String {
         What::OneExit(kind) => fill(&words.warn_one_exit, &[&thing(kind)]),
         What::UnitGround(kind) => fill(&words.wrong_unit_ground, &[&thing(kind)]),
         What::UnitOnBuilding(kind) => fill(&words.wrong_unit_building, &[&thing(kind)]),
-        What::SeatsNotReady(count) => fill(&words.wrong_seats, &[count]),
         What::NoWater => words.wrong_no_water.clone(),
         What::CutOff(it) => fill(&words.wrong_cut_off, &[&seat(it)]),
         What::NoLandRoute => words.warn_no_land.clone(),

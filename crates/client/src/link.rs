@@ -17,9 +17,8 @@ use net::{Guest, GuestId, Hello, Host, HostEvent, JoinError, Key, Refusal, ToGue
 use session::{Input, Session, Start, run, skirmish::data};
 use view::message::{FromDevice, ToDevice};
 
-/// This computer's place in the session's list of devices, and the guest's.
+/// This computer's place in the session's list of devices. The guests follow in order.
 const HERE: usize = 0;
-const THERE: usize = 1;
 /// How often the network is looked at.
 const REST: Duration = Duration::from_millis(3);
 const AGAIN: Duration = Duration::from_secs(1);
@@ -28,8 +27,10 @@ const AGAIN: Duration = Duration::from_secs(1);
 #[derive(Debug, PartialEq)]
 pub enum News {
     Device(ToDevice),
-    /// As host: who waits in the lobby, and whether their computer has checked the map.
-    Guest(Option<(String, bool)>),
+    /// As host: who waits in the lobby, and whether their computers have checked the map.
+    Guests(Vec<(String, bool)>),
+    /// As guest: everyone in the lobby, the host first.
+    People(Vec<String>),
     /// As guest: the map the host chose, already checked here.
     Map(Box<Map>),
     /// As guest: the host has answered, or the connection is lost and will be tried again.
@@ -51,9 +52,9 @@ pub enum Failure {
 
 enum Wish {
     Say(FromDevice),
-    /// As host: play on this map. The guest checks it first.
+    /// As host: play on this map. Every guest checks it first.
     Map(Box<Map>),
-    /// As host: begin with the guest in the lobby.
+    /// As host: begin with the guests in the lobby.
     Start(Box<Start>),
     Quit,
 }
@@ -105,11 +106,11 @@ impl Link {
         });
     }
 
-    /// Opens a lobby for one guest.
-    pub fn host(&mut self, port: u16, map: Map) {
+    /// Opens a lobby for as many guests as the map has seats besides the host's.
+    pub fn host(&mut self, port: u16, name: String, map: Map) {
         self.open(true, move |wishes, news| {
             match Host::listen(port) {
-                Ok(host) => Hosting::new(host, news, &map).serve(&wishes),
+                Ok(host) => Hosting::new(host, news, name, &map).serve(&wishes),
                 Err(_) => drop(news.send(News::Failed(Failure::Port))),
             }
             Ok(())
@@ -177,32 +178,40 @@ impl Drop for Link {
     }
 }
 
-/// The host's side of the network: one seat for one guest.
+/// One of the host's guests.
+struct Visitor {
+    /// Whoever has this key owns the seat, also after losing the connection.
+    key: Key,
+    id: Option<GuestId>,
+    name: String,
+    /// The last map this guest found fine.
+    fine: u32,
+}
+
+/// The host's side of the network: one seat for each guest.
 struct Hosting {
     host: Host,
     news: Sender<News>,
-    /// Whoever has this key owns the seat, also after losing the connection.
-    key: Option<Key>,
-    seat: Option<GuestId>,
     name: String,
-    /// The chosen map as text, how many were chosen, and the last one the guest found fine.
+    /// In the order of the session's devices.
+    guests: Vec<Visitor>,
+    /// The chosen map as text, how many were chosen, and how many guests have room on it.
     map: String,
     chosen: u32,
-    fine: u32,
+    room: usize,
     running: Option<(Sender<Input>, Receiver<(usize, ToDevice)>)>,
 }
 
 impl Hosting {
-    fn new(host: Host, news: Sender<News>, map: &Map) -> Self {
+    fn new(host: Host, news: Sender<News>, name: String, map: &Map) -> Self {
         Self {
             host,
             news,
-            key: None,
-            seat: None,
-            name: String::new(),
+            name,
+            guests: Vec::new(),
             map: maps::write(map),
             chosen: 1,
-            fine: 0,
+            room: usize::from(map.seats()) - 1,
             running: None,
         }
     }
@@ -216,7 +225,7 @@ impl Hosting {
                 for (device, message) in output.try_iter() {
                     if device == HERE {
                         let _ = self.news.send(News::Device(message));
-                    } else if let Some(guest) = self.seat {
+                    } else if let Some(guest) = self.guests[device - 1].id {
                         self.host.send(guest, &ToGuest::Device(message));
                     }
                 }
@@ -243,31 +252,50 @@ impl Hosting {
     fn choose(&mut self, map: &Map) {
         if self.running.is_none() {
             self.map = maps::write(map);
+            self.room = usize::from(map.seats()) - 1;
             self.chosen += 1;
-            self.send_map();
+            for guest in &self.guests {
+                self.send_map(guest);
+            }
+            self.tell_guests();
         }
     }
 
     /// Whoever waits here has to find the map fine before the match can start.
-    fn send_map(&self) {
-        if let Some(guest) = self.seat {
+    fn send_map(&self, guest: &Visitor) {
+        if let Some(id) = guest.id {
             let (number, file) = (self.chosen, self.map.clone());
-            self.host.send(guest, &ToGuest::Map { number, file });
-            self.tell_guest();
+            self.host.send(id, &ToGuest::Map { number, file });
         }
     }
 
-    fn tell_guest(&self) {
-        let fine = self.fine == self.chosen;
-        let guest = self.seat.map(|_| (self.name.clone(), fine));
-        let _ = self.news.send(News::Guest(guest));
+    fn tell_guests(&self) {
+        let guests = self.guests.iter();
+        let guests = guests.map(|guest| (guest.name.clone(), guest.fine == self.chosen));
+        let _ = self.news.send(News::Guests(guests.collect()));
+        let names = self.guests.iter().map(|guest| guest.name.clone());
+        let names: Vec<String> = [self.name.clone()].into_iter().chain(names).collect();
+        for id in self.guests.iter().filter_map(|guest| guest.id) {
+            self.host.send(id, &ToGuest::People(names.clone()));
+        }
     }
 
     fn start(&mut self, start: Start) {
-        // The guest may have left in the same moment, which the lobby then shows.
-        if self.seat.is_none() || self.fine != self.chosen || self.running.is_some() {
+        // Someone may have come or gone in the same moment, which the lobby then shows.
+        let mut devices = start.devices.iter().skip(1);
+        let mut named = |guest: &Visitor| {
+            let seat = devices.next().and_then(|seats| seats.first());
+            seat.is_some_and(|seat| start.info.players[seat.index()].name == guest.name)
+        };
+        let ready = self
+            .guests
+            .iter()
+            .all(|it| it.fine == self.chosen && named(it));
+        let all = start.devices.len() == self.guests.len() + 1;
+        if self.guests.is_empty() || !ready || !all || self.running.is_some() {
             return;
         }
+        let count = start.devices.len();
         let session = Session::start(start).expect("the lobby offers only maps without errors");
         let (input, inputs) = channel();
         let (output, outputs) = channel();
@@ -277,48 +305,87 @@ impl Hosting {
             })
         });
         self.running = Some((input, outputs));
-        self.tell(Input::Connected(HERE));
-        self.tell(Input::Connected(THERE));
+        for device in 0..count {
+            self.tell(Input::Connected(device));
+        }
+    }
+
+    /// Two players of one name could not be told apart.
+    fn free_name(&self, name: String) -> String {
+        let taken = |name: &String| {
+            *name == self.name || self.guests.iter().any(|guest| guest.name == *name)
+        };
+        if !taken(&name) {
+            return name;
+        }
+        let short: String = name.chars().take(net::NAME_LENGTH - 2).collect();
+        let others = (2..).map(|number| format!("{} {number}", short.trim_end()));
+        others
+            .into_iter()
+            .find(|name| !taken(name))
+            .expect("numbers never end")
+    }
+
+    fn place(&self, id: GuestId) -> Option<usize> {
+        self.guests.iter().position(|guest| guest.id == Some(id))
     }
 
     fn event(&mut self, event: HostEvent) {
         match event {
-            HostEvent::Joined(guest, hello) => {
-                let known = self.key == Some(hello.key);
+            HostEvent::Joined(id, hello) => {
+                let known = self.guests.iter().position(|guest| guest.key == hello.key);
                 if self.running.is_some() {
-                    if !known {
-                        return self.host.refuse(guest, Refusal::Started);
-                    }
+                    let Some(place) = known else {
+                        return self.host.refuse(id, Refusal::Started);
+                    };
                     // The old connection may not have noticed its end yet.
-                    if self.seat.replace(guest).is_some() {
-                        self.tell(Input::Disconnected(THERE));
+                    if self.guests[place].id.replace(id).is_some() {
+                        self.tell(Input::Disconnected(place + 1));
                     }
-                    return self.tell(Input::Connected(THERE));
+                    return self.tell(Input::Connected(place + 1));
                 }
-                if self.seat.is_some() && !known {
-                    return self.host.refuse(guest, Refusal::Full);
+                if let Some(place) = known {
+                    self.guests.remove(place);
                 }
-                (self.seat, self.key) = (Some(guest), Some(hello.key));
-                (self.name, self.fine) = (hello.name, 0);
-                self.send_map();
+                if self.guests.len() >= self.room {
+                    self.tell_guests();
+                    return self.host.refuse(id, Refusal::Full);
+                }
+                self.guests.push(Visitor {
+                    key: hello.key,
+                    id: Some(id),
+                    name: self.free_name(hello.name),
+                    fine: 0,
+                });
+                self.send_map(self.guests.last().expect("one just came"));
+                self.tell_guests();
             }
-            HostEvent::Message(guest, ToHost::MapFine(number)) if Some(guest) == self.seat => {
-                if self.running.is_none() && number == self.chosen {
-                    self.fine = number;
-                    self.tell_guest();
+            HostEvent::Message(id, message) => {
+                let Some(place) = self.place(id) else {
+                    return;
+                };
+                match message {
+                    ToHost::MapFine(number) => {
+                        if self.running.is_none() && number == self.chosen {
+                            self.guests[place].fine = number;
+                            self.tell_guests();
+                        }
+                    }
+                    ToHost::Device(message) => self.tell(Input::From(place + 1, message)),
                 }
             }
-            HostEvent::Message(guest, ToHost::Device(message)) if Some(guest) == self.seat => {
-                self.tell(Input::From(THERE, message));
-            }
-            HostEvent::Left(guest) if Some(guest) == self.seat => {
-                self.seat = None;
-                match self.running {
-                    Some(_) => self.tell(Input::Disconnected(THERE)),
-                    None => self.tell_guest(),
+            HostEvent::Left(id) => {
+                let Some(place) = self.place(id) else {
+                    return;
+                };
+                if self.running.is_some() {
+                    self.guests[place].id = None;
+                    self.tell(Input::Disconnected(place + 1));
+                } else {
+                    self.guests.remove(place);
+                    self.tell_guests();
                 }
             }
-            HostEvent::Message(..) | HostEvent::Left(_) => {}
         }
     }
 }
@@ -361,6 +428,15 @@ fn visit(address: &str, hello: &Hello, wishes: &Receiver<Wish>, news: &Sender<Ne
                     checked = Some(start.board);
                     let _ = news.send(News::Map(Box::new(map)));
                     guest.send(&ToHost::MapFine(number));
+                    continue;
+                }
+                Ok(Some(ToGuest::People(names))) => {
+                    // Anything longer is a mistake or an attack.
+                    if names.len() <= usize::from(*maps::SEATS.end())
+                        && names.iter().all(|name| net::name_is_fine(name))
+                    {
+                        let _ = news.send(News::People(names));
+                    }
                     continue;
                 }
                 Ok(Some(ToGuest::Device(message))) => {
@@ -448,7 +524,7 @@ mod tests {
             name: name.into(),
             color,
         };
-        let players = [person("Host", Color::Blue), person("Guest", Color::Red)];
+        let players = [person("Guest", Color::Red), person("Host", Color::Blue)];
         let devices = vec![vec![PlayerId(1)], vec![PlayerId(0)]];
         let lobby = skirmish::Lobby {
             players: players.into(),
@@ -469,10 +545,10 @@ mod tests {
             link
         };
         let mut host = Link::default();
-        host.host(port, maps::crossroads());
+        host.host(port, "Host".into(), maps::crossroads());
         thread::sleep(Duration::from_millis(100));
         let guest = join(1);
-        let waits = News::Guest(Some(("Guest".into(), true)));
+        let waits = News::Guests(vec![("Guest".into(), true)]);
         wait(&host, |news| *news == waits);
         let joined = std::cell::Cell::new(false);
         wait(&guest, |news| {
@@ -514,6 +590,77 @@ mod tests {
     }
 
     #[test]
+    fn as_many_can_join_as_the_map_has_seats() {
+        let port = 47_658;
+        let data = skirmish::data();
+        let choices = maps::random::Choices {
+            width: 32,
+            height: 32,
+            seats: 4,
+            forest: maps::random::Amount::Some,
+            hills: maps::random::Amount::Some,
+            water: maps::random::Amount::Some,
+            buildings: true,
+            units: true,
+            seed: 7,
+        };
+        let map = maps::random::generate(&maps::crossroads(), &choices, &data).unwrap();
+        let mut host = Link::default();
+        host.host(port, "Ann".into(), map.clone());
+        thread::sleep(Duration::from_millis(100));
+        let join = |name: &str, key| {
+            let mut link = Link::default();
+            link.join(format!("127.0.0.1:{port}"), name.into(), [key; 16]);
+            link
+        };
+        // Names are made different.
+        let mut guests = Vec::new();
+        for (key, name) in ["Bo", "Ann", "Bo"].into_iter().enumerate() {
+            guests.push(join(name, key as u8));
+            let ready = |news: &News| {
+                matches!(news, News::Guests(all)
+                if all.len() == key + 1 && all.iter().all(|it| it.1))
+            };
+            wait(&host, ready);
+        }
+        let people = ["Ann", "Bo", "Ann 2", "Bo 2"].map(str::to_owned);
+        let all = News::People(people.clone().into());
+        for guest in &guests {
+            wait(guest, |news| *news == all);
+        }
+        let full = News::Refused(Refusal::Full);
+        wait(&join("Cy", 9), |news| *news == full);
+        // The host plays in the last seat.
+        let order = [1, 2, 3, 0];
+        let players = order.map(|it: usize| Person {
+            name: people[it].clone(),
+            color: Color::ALL[it],
+        });
+        let lobby = skirmish::Lobby {
+            players: players.into(),
+            timer: None,
+            tick_limit: None,
+            money: 800,
+            devices: [3, 0, 1, 2].map(|seat| vec![PlayerId(seat)]).into(),
+        };
+        host.start(skirmish::start(&map, lobby).unwrap());
+        for (link, player) in [&host].into_iter().chain(&guests).zip([3, 0, 1, 2]) {
+            let shown = |news: &News| matches!(news, News::Device(ToDevice::Show { .. }));
+            let News::Device(ToDevice::Show { now, .. }) = wait(link, shown) else {
+                unreachable!()
+            };
+            assert_eq!(now.you, PlayerId(player));
+        }
+        // One of them goes, and everybody waits until they are back.
+        drop(guests.remove(1));
+        let away = |on| move |news: &News| *news == News::Device(ToDevice::Waiting(on));
+        wait(&host, away(true));
+        wait(&guests[1], away(true));
+        let _back = join("Ann", 1);
+        wait(&host, away(false));
+    }
+
+    #[test]
     fn a_guest_leaves_a_host_with_a_map_that_cannot_be_played() {
         let good = maps::write(&maps::crossroads());
         let bad = [
@@ -548,9 +695,9 @@ mod tests {
         link.join("127.0.0.1:47656".into(), "Guest".into(), [0; 16]);
         wait(&link, |news| *news == News::Failed(Failure::NoAnswer));
         let mut hosts = [Link::default(), Link::default()];
-        hosts[0].host(47_657, maps::crossroads());
+        hosts[0].host(47_657, "Host".into(), maps::crossroads());
         thread::sleep(Duration::from_millis(100));
-        hosts[1].host(47_657, maps::crossroads());
+        hosts[1].host(47_657, "Host".into(), maps::crossroads());
         wait(&hosts[1], |news| *news == News::Failed(Failure::Port));
     }
 }

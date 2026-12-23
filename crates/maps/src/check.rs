@@ -17,7 +17,7 @@ use rules::{
     route::{Occupant, Walker},
 };
 
-use crate::{Ground, HQ, Map, OIL_WELL, READY_SEATS};
+use crate::{Ground, HQ, Map, OIL_WELL};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
@@ -50,8 +50,6 @@ pub enum What {
     UnitGround(String),
     /// On a building of someone else.
     UnitOnBuilding(String),
-    /// More seats than a match can fill so far.
-    SeatsNotReady(u8),
     /// Nothing leads from this HQ to an enemy HQ, not even by air (10.13).
     CutOff(u8),
     /// Made with another version of the game.
@@ -171,9 +169,6 @@ fn sort(problems: &mut [Problem]) {
 fn errors(map: &Map, data: &Data) -> Vec<Problem> {
     let mut found = Vec::new();
     let mut add = |what, tile| found.push(Problem { what, tile });
-    if map.seats > READY_SEATS {
-        add(What::SeatsNotReady(map.seats), None);
-    }
     let mut unknown = BTreeMap::new();
     for (tile, ground) in map.tiles() {
         if let Ground::Unknown(symbol) = ground {

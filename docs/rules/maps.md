@@ -104,6 +104,10 @@ Requested at stage 3: a few maps around land, sea and air, and a few open to any
 | High Pass | 24 × 16 | **Any strategy** Mountains with a road through, a swamp and a wood as ways around, and Infantry can climb over | Stage 3 |
 | Island Chain | 24 × 16 | **Sea** Two home islands with a Naval Yard each and small islands between. No way by land | Stage 3 |
 | Two Ridges | 24 × 16 | **Air** An Airfield for each side, with mountains between that slow down everyone on the ground | Stage 3 |
+| Four Corners | 32 × 32, 4 seats | **Any strategy** An HQ in each corner, a Naval Yard for each | Stage 3 |
+| Free for All | 48 × 48, 8 seats | **Any strategy** Two HQs on each side of a large map | Stage 3 |
+
+Every map can be played by fewer people than it has [seats](#seats). At stage 3 the lobby's **Seats** setting either follows the players' order or draws the seats, and the host decides instead of all players agreeing.
 
 ## Editor
 

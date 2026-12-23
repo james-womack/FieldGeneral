@@ -57,7 +57,7 @@ impl Drop for Folder {
 pub fn start(setup: Setup, devices: Vec<Vec<PlayerId>>, timer: Option<Timer>) -> Start {
     let players = (0..setup.seats.len()).map(|index| Person {
         name: format!("Player {}", index + 1),
-        color: Color::ALL[index % 4],
+        color: Color::ALL[index],
     });
     Start {
         info: Match {

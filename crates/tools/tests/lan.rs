@@ -157,7 +157,7 @@ fn two_computers_finish_a_match_although_the_connection_drops() {
                 }
             }
             Ok(Some(ToGuest::Refused(why))) => panic!("refused: {why:?}"),
-            Ok(Some(ToGuest::Map { .. })) => panic!("this host has no lobby"),
+            Ok(Some(ToGuest::Map { .. } | ToGuest::People(_))) => panic!("this host has no lobby"),
             Ok(None) => thread::sleep(Duration::from_micros(100)),
             Err(_) => guest = joined(port, 1),
         }

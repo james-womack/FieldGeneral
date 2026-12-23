@@ -7,7 +7,7 @@ use bevy::prelude::Resource;
 use maps::{
     Map, MapId,
     edit::Edit,
-    random::{Amount, Choices as Wild, generate},
+    random::{Amount, COUNTS, Choices as Wild, generate},
 };
 use net::{PORT, Refusal, name_is_fine};
 use rules::command::{Command, Handle, Order, PlayerId};
@@ -112,7 +112,12 @@ pub enum Choice {
     TickLimit,
     /// What every player starts with.
     Money,
-    Side,
+    /// How many play on this device.
+    Players,
+    /// Whether seats are drawn.
+    DrawSeats,
+    /// Of a random map.
+    Seats,
     Speed,
     TextSize,
     Fullscreen,
@@ -202,6 +207,14 @@ pub enum Line {
         editing: bool,
         choice: Choice,
     },
+    /// A player's name and color, each with a choice of its own.
+    Person {
+        label: String,
+        name: String,
+        editing: bool,
+        color: Color,
+        choices: [Choice; 2],
+    },
     /// A map with its picture.
     Map {
         picture: Picture,
@@ -248,8 +261,10 @@ pub struct Menu {
     /// Shown on the next page as well, until something else is chosen.
     alarm: Option<String>,
     saves: Vec<Entry>,
-    /// The guest in the lobby, and whether their computer has checked the map.
-    guest: Option<(String, bool)>,
+    /// The guests in the lobby, and whether their computers have checked the map.
+    guests: Vec<(String, bool)>,
+    /// As guest: everyone in the lobby.
+    people: Vec<String>,
     /// The map for the next match. As guest, the one the host chose.
     map: Map,
     /// As guest: the host has answered.
@@ -300,7 +315,8 @@ impl Menu {
             folder,
             alarm: None,
             saves: Vec::new(),
-            guest: None,
+            guests: Vec::new(),
+            people: Vec::new(),
             map: map.unwrap_or_else(maps::crossroads),
             joined: false,
             place: None,
@@ -317,6 +333,7 @@ impl Menu {
                     forest: Amount::Some,
                     hills: Amount::Some,
                     water: Amount::Some,
+                    seats: 2,
                     buildings: true,
                     units: true,
                     seed: 0,
@@ -527,7 +544,9 @@ impl Menu {
             self.rig = self.bench.as_mut().and_then(|bench| bench.rig.take());
             return;
         }
-        (self.place, self.guest, self.joined) = (None, None, false);
+        (self.place, self.joined) = (None, false);
+        self.guests.clear();
+        self.people.clear();
         self.page = Some(Page::Main);
         self.look();
     }
@@ -547,7 +566,8 @@ impl Menu {
         let words = &text.words;
         match news {
             News::Device(_) => {}
-            News::Guest(name) => self.guest = name,
+            News::Guests(guests) => self.guests = guests,
+            News::People(people) => self.people = people,
             News::Map(map) => self.map = *map,
             News::Joined => (self.joined, desk.lost) = (true, false),
             News::Lost => (self.joined, desk.lost) = (false, true),
@@ -589,7 +609,7 @@ impl Menu {
         match choice {
             Choice::Go(Page::Host) => {
                 self.page = Some(Page::Host);
-                link.host(PORT, self.map.clone());
+                link.host(PORT, settings.names[0].clone(), self.map.clone());
             }
             Choice::Go(page) => {
                 if self.page == Some(Page::Host) || self.page == Some(Page::Guest) {
@@ -610,13 +630,22 @@ impl Menu {
             }
             Choice::Open(index) => self.resume(index, link, text),
             Choice::Start if self.page == Some(Page::Host) => {
-                if let Some((guest, true)) = &self.guest {
-                    link.start(network_match(settings, &self.map, guest));
+                if self.can_start() {
+                    let guests = self.guests.iter().map(|(name, _)| name.as_str());
+                    link.start(network_match(
+                        settings,
+                        &self.map,
+                        &guests.collect::<Vec<_>>(),
+                    ));
                 }
             }
             Choice::Start => {
-                let mut session =
-                    Session::start(shared_match(settings, &self.map)).expect("a checked map");
+                let mut session = Session::start(shared_match(
+                    settings,
+                    &self.map,
+                    playing(settings, &self.map),
+                ))
+                .expect("a checked map");
                 match session.save_in(&self.folder.join("saves"), &new_name()) {
                     Ok(()) => {
                         link.play(session);
@@ -634,20 +663,24 @@ impl Menu {
             }
             Choice::Edit(field) => self.editing = Some(field),
             Choice::Color(which) => {
-                let next = after(&Color::ALL, settings.colors[which]);
-                let taken = settings.colors[1 - which] == next;
-                settings.colors[which] = if taken {
-                    after(&Color::ALL, next)
-                } else {
-                    next
+                let players = match self.page {
+                    Some(Page::Host) => self.guests.len() + 1,
+                    _ => playing(settings, &self.map),
                 };
+                settings.next_color(which, players);
             }
             Choice::Pace => settings.pace = settings.pace.next(),
             Choice::Base => settings.custom.base = after(&BASES, settings.custom.base),
             Choice::Bonus => settings.custom.bonus = after(&BONUSES, settings.custom.bonus),
             Choice::TickLimit => settings.tick_limit = after(&LIMITS, settings.tick_limit),
             Choice::Money => settings.money = after(&FUNDS, settings.money),
-            Choice::Side => settings.host_west = !settings.host_west,
+            Choice::Players => {
+                let now = playing(settings, &self.map);
+                let most = usize::from(self.map.seats());
+                settings.players = if now < most { now + 1 } else { 2 };
+            }
+            Choice::DrawSeats => settings.draw_seats ^= true,
+            Choice::Seats => self.draft.wild.seats = after(&COUNTS, self.draft.wild.seats),
             Choice::Speed => settings.speed = settings.speed.next(),
             Choice::TextSize => settings.text_size = after(&SIZES, settings.text_size),
             Choice::Fullscreen => settings.fullscreen = !settings.fullscreen,
@@ -770,7 +803,7 @@ impl Menu {
                 let Some(bench) = &self.bench else {
                     return;
                 };
-                let start = Session::start(shared_match(settings, bench.map()));
+                let start = Session::start(test_match(settings, bench.map()));
                 link.play(start.expect("the form opens only for a map without errors"));
                 (self.place, self.page) = (Some(Place::Test), None);
             }
@@ -922,6 +955,21 @@ impl Menu {
             color: Some(settings.colors[which]),
             choice: Choice::Color(which),
         };
+        let person_line = |label: String, player: usize| {
+            let field = Field::Name(player);
+            Line::Person {
+                label,
+                name: settings.names[player].clone(),
+                editing: self.editing == Some(field),
+                color: settings.colors[player],
+                choices: [Choice::Edit(field), Choice::Color(player)],
+            }
+        };
+        let drawn = match settings.draw_seats {
+            true => &words.menu_seats_drawn,
+            false => &words.menu_seats_in_order,
+        };
+        let draw_seats = setting(&words.menu_seats, drawn.clone(), Choice::DrawSeats);
         let back = button(&words.menu_back, Some(Choice::Go(Page::Main)));
         let names_fine = |names: &[String]| names.iter().all(|name| name_is_fine(name));
         let mut rules = vec![setting(
@@ -1063,6 +1111,11 @@ impl Menu {
                         Amount::Much => words.amount_much.clone(),
                     };
                     lines.push(setting(
+                        &words.menu_seats,
+                        wild.seats.to_string(),
+                        Choice::Seats,
+                    ));
+                    lines.push(setting(
                         &words.menu_forest,
                         amount(wild.forest),
                         Choice::Forest,
@@ -1156,14 +1209,23 @@ impl Menu {
             }
             Page::Shared => {
                 lines.push(title(&words.menu_shared));
-                lines.push(self.lobby_map(settings.colors, text));
-                lines.push(input(&words.menu_west, Field::Name(0)));
-                lines.push(color(&words.menu_color, 0));
-                lines.push(input(&words.menu_east, Field::Name(1)));
-                lines.push(color(&words.menu_color, 1));
+                let count = playing(settings, &self.map);
+                lines.push(self.lobby_map(settings, count, text));
+                let most = self.map.seats();
+                if most > 2 {
+                    let value = fill(&words.menu_players_of, &[&count, &most]);
+                    lines.push(setting(&words.menu_players, value, Choice::Players));
+                }
+                for player in 0..count {
+                    let label = fill(&words.menu_player, &[&(player + 1)]);
+                    lines.push(person_line(label, player));
+                }
+                lines.push(draw_seats);
                 lines.extend(rules);
                 lines.extend(headphones);
-                let fine = names_fine(&settings.names) && settings.names[0] != settings.names[1];
+                let names = &settings.names[..count];
+                let twice = |name: &String| names.iter().filter(|it| *it == name).count() > 1;
+                let fine = names_fine(names) && !names.iter().any(twice);
                 if !fine {
                     lines.push(Line::Alarm(words.menu_names.clone()));
                 }
@@ -1203,27 +1265,24 @@ impl Menu {
             Page::Host => {
                 lines.push(title(&words.menu_host));
                 lines.push(plain(&words.menu_host_note));
-                lines.push(plain(&match &self.guest {
-                    Some((guest, true)) => fill(&words.menu_guest_here, &[guest]),
-                    Some((guest, false)) => fill(&words.menu_guest_checks, &[guest]),
-                    None => words.menu_guest_away.clone(),
-                }));
-                let sides = match settings.host_west {
-                    true => settings.colors,
-                    false => [settings.colors[1], settings.colors[0]],
-                };
-                lines.push(self.lobby_map(sides, text));
-                let side = if settings.host_west {
-                    &words.menu_side_west
-                } else {
-                    &words.menu_side_east
-                };
-                lines.push(setting(&words.menu_side, side.clone(), Choice::Side));
-                lines.push(color(&words.menu_your_color, 0));
-                lines.push(color(&words.menu_their_color, 1));
+                let count = self.guests.len() + 1;
+                lines.push(self.lobby_map(settings, count, text));
+                let most = self.map.seats();
+                lines.push(plain(&fill(&words.menu_people_of, &[&count, &most])));
+                lines.push(color(&settings.names[0], 0));
+                for (place, (name, fine)) in self.guests.iter().enumerate() {
+                    let label = match fine {
+                        true => name.clone(),
+                        false => fill(&words.menu_guest_checks, &[name]),
+                    };
+                    lines.push(color(&label, place + 1));
+                }
+                if count > usize::from(most) {
+                    lines.push(Line::Alarm(words.menu_too_many.clone()));
+                }
+                lines.push(draw_seats);
                 lines.extend(rules);
-                let ready = matches!(self.guest, Some((_, true)));
-                let start = ready.then_some(Choice::Start);
+                let start = self.can_start().then_some(Choice::Start);
                 lines.push(button(&words.menu_start, start));
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Network))));
             }
@@ -1233,6 +1292,10 @@ impl Menu {
                     true => &words.menu_joined,
                     false => &words.menu_joining,
                 }));
+                if !self.people.is_empty() {
+                    let names = self.people.join(", ");
+                    lines.push(plain(&fill(&words.menu_people, &[&names])));
+                }
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Network))));
             }
             Page::Pause => {
@@ -1359,10 +1422,21 @@ impl Menu {
         lines
     }
 
-    fn lobby_map(&self, sides: [Color; 2], text: &Text) -> Line {
+    /// Whether everyone in the lobby has a seat and has checked the map.
+    fn can_start(&self) -> bool {
+        let room = 1..usize::from(self.map.seats());
+        room.contains(&self.guests.len()) && self.guests.iter().all(|(_, fine)| *fine)
+    }
+
+    /// Seats that stay empty are grey, unless they are still to be drawn.
+    fn lobby_map(&self, settings: &Settings, players: usize, text: &Text) -> Line {
         let words = &text.words;
+        let sides = match settings.draw_seats {
+            true => &settings.colors[..],
+            false => &settings.colors[..players.min(self.map.seats().into())],
+        };
         let note = format!("{}. {}", map_size(&self.map, text), words.menu_change_map);
-        map_line(&self.map, note, Some(Choice::PickMap), &sides)
+        map_line(&self.map, note, Some(Choice::PickMap), sides)
     }
 
     fn own_line(&self, own: &Own, choice: Option<Choice>, text: &Text) -> Line {
@@ -1398,7 +1472,7 @@ fn map_size(map: &Map, text: &Text) -> String {
     let maker = map.maker();
     fill(
         &text.words.menu_map_line,
-        &[&map.width(), &map.height(), &maker],
+        &[&map.width(), &map.height(), &map.seats(), &maker],
     )
 }
 
@@ -1433,10 +1507,67 @@ fn person(name: &str, color: Color) -> Person {
     }
 }
 
-fn shared_match(settings: &Settings, map: &Map) -> Start {
-    let [west, east] = [0, 1].map(|it: usize| person(&settings.names[it], settings.colors[it]));
-    let devices = vec![vec![PlayerId(0), PlayerId(1)]];
-    begin(settings, map, vec![west, east], devices)
+/// How many play on this device: never more than the map has seats.
+fn playing(settings: &Settings, map: &Map) -> usize {
+    settings.players.clamp(2, map.seats().into())
+}
+
+/// The seat of each player (10.16). Drawn ones are fair where the map allows it.
+fn seating(settings: &Settings, map: &Map, players: usize) -> Vec<u8> {
+    /// Draws until uneven seats are taken.
+    const DRAWS: u32 = 60;
+    let all: Vec<u8> = (0..map.seats()).collect();
+    if !settings.draw_seats {
+        return all[..players].into();
+    }
+    let data = skirmish::data();
+    let mut last = Vec::new();
+    for _ in 0..DRAWS {
+        let mut left = all.clone();
+        let seed = session::new_seed();
+        let draw = seed.as_chunks().0.iter().take(players).map(|part| {
+            let number = u32::from_le_bytes(*part);
+            left.swap_remove(number as usize % left.len())
+        });
+        last = draw.collect();
+        let found = maps::check(&map.with_players(&last), &data);
+        if !found.iter().any(|it| it.what == maps::What::Uneven) {
+            break;
+        }
+    }
+    last
+}
+
+/// A match of these people, each on the device with this number.
+fn seated(settings: &Settings, map: &Map, people: Vec<(Person, usize)>) -> Start {
+    let mut seats = seating(settings, map, people.len()).into_iter().zip(people);
+    let mut seats: Vec<(u8, (Person, usize))> = seats.by_ref().collect();
+    // The match counts its players in the order of the map's seats.
+    seats.sort_by_key(|(seat, _)| *seat);
+    let order: Vec<u8> = seats.iter().map(|(seat, _)| *seat).collect();
+    let count = seats.iter().map(|(_, (_, device))| device + 1).max();
+    let mut devices = vec![Vec::new(); count.unwrap_or(0)];
+    let mut players = Vec::new();
+    for (place, (_, (person, device))) in seats.into_iter().enumerate() {
+        devices[device].push(PlayerId(place as u8));
+        players.push(person);
+    }
+    begin(settings, &map.with_players(&order), players, devices)
+}
+
+fn shared_match(settings: &Settings, map: &Map, players: usize) -> Start {
+    let people = settings.names.iter().zip(&settings.colors).take(players);
+    let people = people.map(|(name, &color)| (person(name, color), 0));
+    seated(settings, map, people.collect())
+}
+
+/// Every seat of the map in its place.
+fn test_match(settings: &Settings, map: &Map) -> Start {
+    let settings = Settings {
+        draw_seats: false,
+        ..settings.clone()
+    };
+    shared_match(&settings, map, map.seats().into())
 }
 
 fn begin(
@@ -1455,15 +1586,13 @@ fn begin(
     skirmish::start(map, lobby).expect("the lobby offers only maps without errors")
 }
 
-fn network_match(settings: &Settings, map: &Map, guest: &str) -> Start {
-    let host = person(&settings.names[0], settings.colors[0]);
-    let guest = person(guest, settings.colors[1]);
-    let (players, seats) = match settings.host_west {
-        true => ([host, guest], [0, 1]),
-        false => ([guest, host], [1, 0]),
-    };
-    let devices = seats.map(|seat| vec![PlayerId(seat)]).into();
-    begin(settings, map, players.into(), devices)
+/// Each on their own computer, the host first.
+fn network_match(settings: &Settings, map: &Map, guests: &[&str]) -> Start {
+    let names = [settings.names[0].as_str()].into_iter();
+    let people = names.chain(guests.iter().copied()).zip(&settings.colors);
+    let people = people.enumerate();
+    let people = people.map(|(device, (name, &color))| (person(name, color), device));
+    seated(settings, map, people.collect())
 }
 
 pub fn speed_name(speed: Speed, text: &Text) -> &str {
@@ -1493,6 +1622,10 @@ fn color_name(color: Color, text: &Text) -> &str {
         Color::Red => &text.words.color_red,
         Color::Green => &text.words.color_green,
         Color::Purple => &text.words.color_purple,
+        Color::Orange => &text.words.color_orange,
+        Color::Yellow => &text.words.color_yellow,
+        Color::Pink => &text.words.color_pink,
+        Color::Black => &text.words.color_black,
     }
 }
 
@@ -1558,6 +1691,8 @@ mod tests {
                 Line::Setting { choice: it, .. }
                 | Line::Slider { choice: it, .. }
                 | Line::Input { choice: it, .. } => *it == choice,
+                Line::Person { choices, .. } => choices.contains(&choice),
+                Line::Map { choice: it, .. } => *it == Some(choice),
                 _ => false,
             });
             assert!(fits, "{choice:?} is not on {offered:?}");
@@ -1692,5 +1827,53 @@ mod tests {
         game.menu.spell(3, &mut game.settings);
         game.menu.spell(1, &mut game.settings);
         assert_eq!(game.settings.names[1], "Player A");
+    }
+
+    #[test]
+    fn a_map_says_how_many_can_play_and_fewer_may() {
+        let mut game = Game::new(PathBuf::from("/nowhere"));
+        let wild = Wild {
+            seats: 8,
+            width: 48,
+            height: 48,
+            seed: 3,
+            ..game.menu.draft.wild
+        };
+        let map = generate(&maps::crossroads(), &wild, &skirmish::data()).unwrap();
+        game.choose(Choice::Go(Page::Shared));
+        let offers = |game: &Game, choice| {
+            let lines = game.menu.lines(&game.settings, &game.text);
+            let mut settings = lines.iter();
+            settings.any(|line| matches!(line, Line::Setting { choice: it, .. } if *it == choice))
+        };
+        // Two seats leave nothing to choose.
+        assert!(!offers(&game, Choice::Players));
+        game.menu.map = map.clone();
+        for players in 2..=8 {
+            assert_eq!(playing(&game.settings, &map), players);
+            for drawn in [false, true] {
+                game.settings.draw_seats = drawn;
+                let start = shared_match(&game.settings, &map, players);
+                assert_eq!(start.info.players.len(), players);
+                assert_eq!(start.setup.seats.len(), players);
+                let guests: Vec<String> = (1..players).map(|it| format!("G{it}")).collect();
+                let guests: Vec<&str> = guests.iter().map(String::as_str).collect();
+                let start = network_match(&game.settings, &map, &guests);
+                assert_eq!(start.devices.len(), players);
+                // Each device has the seat with its own player's name.
+                for (device, name) in ["Player 1"].iter().chain(&guests).enumerate() {
+                    let [seat] = start.devices[device][..] else {
+                        panic!("one seat for each device");
+                    };
+                    assert_eq!(start.info.players[seat.index()].name, *name);
+                }
+                let colors = start.info.players.iter().map(|it| it.color as usize);
+                let colors: std::collections::BTreeSet<_> = colors.collect();
+                assert_eq!(colors.len(), players);
+                Session::start(start).unwrap();
+            }
+            game.choose(Choice::Players);
+        }
+        assert_eq!(playing(&game.settings, &map), 2, "it goes round");
     }
 }

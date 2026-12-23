@@ -394,3 +394,32 @@ fn ships_need_water_and_aircraft_need_nothing() {
     let wrong = check(editor.map(), &data);
     assert!(wrong.iter().any(|it| it.what == What::NoWater));
 }
+
+#[test]
+fn a_seat_that_goes_leaves_its_buildings_to_nobody() {
+    let data = data();
+    let mut editor = Editor::new(empty(24, 24), false);
+    let three = Edit::Seats(3);
+    assert_eq!(editor.apply(&three, &data), Ok(Vec::new()));
+    let (tile, start) = (Tile::new(12, 12), Suggested::Standard);
+    let place = Edit::Start {
+        tile,
+        seat: 2,
+        start,
+    };
+    editor.apply(&place, &data).unwrap();
+    let removed = editor.apply(&Edit::Seats(2), &data).unwrap();
+    assert_eq!(removed.len(), 1 + start.units().len());
+    assert!(editor.map().units().is_empty());
+    let left: Vec<_> = editor.map().buildings().values().collect();
+    assert_eq!(left.len(), start.buildings().len());
+    assert!(left.iter().all(|it| it.seat.is_none()));
+    assert!(editor.undo());
+    assert_eq!((editor.map().seats(), editor.map().units().len()), (3, 3));
+    for wrong in [1, 9] {
+        assert_eq!(
+            editor.apply(&Edit::Seats(wrong), &data),
+            Err(Refusal::Seats)
+        );
+    }
+}

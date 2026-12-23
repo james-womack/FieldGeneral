@@ -2,7 +2,7 @@
 use maps::{
     MapId, Problem, check, crossroads,
     edit::{Edit, Editor},
-    random::{Amount, Choices, generate},
+    random::{Amount, COUNTS, Choices, generate},
     read, start, write,
 };
 use rules::{
@@ -18,9 +18,14 @@ fn choices(seed: u32) -> Choices {
     let sizes = [12, 16, 20, 24, 32, 48, 64, 96];
     let pick =
         |salt: u32, count: usize| (seed.wrapping_mul(2_654_435_761) >> salt) as usize % count;
+    // Eight need some room.
+    let seats = COUNTS[seed as usize % 4];
+    let small = usize::from(seats / 2 - 1);
+    let sizes = &sizes[small..];
     Choices {
-        width: sizes[pick(3, 8)],
-        height: sizes[pick(9, 8)],
+        seats,
+        width: sizes[pick(3, sizes.len())],
+        height: sizes[pick(9, sizes.len())],
         forest: Amount::ALL[pick(15, 4)],
         hills: Amount::ALL[pick(20, 4)],
         water: Amount::ALL[pick(24, 4)],
@@ -46,6 +51,7 @@ fn random_maps_can_be_played_and_are_fair() {
         for (tile, land) in start.board.tiles() {
             assert_eq!(start.board.terrain(turned(tile)), Some(land));
         }
+        assert_eq!(start.seats.len(), usize::from(choices.seats));
         assert_eq!(turned(start.seats[0].hq), start.seats[1].hq);
         for side in &start.seats {
             let kinds: Vec<Building> = side.buildings.iter().map(|(kind, _)| *kind).collect();
@@ -55,6 +61,27 @@ fn random_maps_can_be_played_and_are_fair() {
         let many = |amount: Terrain| start.board.tiles().filter(|it| it.1 == amount).count();
         assert_eq!(many(Terrain::Forest) > 0, choices.forest != Amount::None);
         assert_eq!(many(Terrain::Water) > 0, choices.water != Amount::None);
+    }
+}
+
+#[test]
+fn a_map_can_be_played_with_fewer_players() {
+    let data = data();
+    for seed in 0..40 {
+        let map = generate(&crossroads(), &choices(seed), &data).unwrap();
+        for playing in [vec![0, 1], vec![1, 0], (0..map.seats()).rev().collect()] {
+            let match_map = map.with_players(&playing);
+            let match_start = start(&match_map, &data).unwrap();
+            let whole = start(&map, &data).unwrap();
+            assert_eq!(match_start.board, whole.board);
+            for (side, &seat) in match_start.seats.iter().zip(&playing) {
+                let before = &whole.seats[usize::from(seat)];
+                assert_eq!((side.hq, &side.units), (before.hq, &before.units));
+            }
+            // Only the HQs of the others are gone. Whatever else they had belongs to nobody.
+            let gone = usize::from(map.seats()) - playing.len();
+            assert_eq!(match_map.buildings().len() + gone, map.buildings().len());
+        }
     }
 }
 

@@ -80,6 +80,8 @@ words! {
     out_of_ap capture_half occupied
     move_preview move_targets old_information attack_preview destroys blast_point
     blast_area blast_hit blast_own blast_more blast_nobody press_again cannot_attack
+    menu_your_color menu_players menu_players_of menu_player menu_seats menu_seats_drawn menu_seats_in_order menu_people_of menu_people menu_too_many
+    color_orange color_yellow color_pink color_black edit_seats edit_seats_most
     deed_land about_land deed_dive about_dive deed_surface about_surface deed_sonar about_sonar land_preview select_preview
     state_submerged state_parked state_aboard state_beached limit_parked block_land block_dive note_sonar_found
     wrong_no_water wrong_cut_off warn_no_land menu_water
@@ -93,11 +95,11 @@ words! {
     note_eliminated note_timer
     over_agreed over_surrender over_won over_hq over_units over_nobody over_limit over_stalemate quit key_note
     menu_continue menu_shared menu_network menu_saves menu_back menu_map
-    menu_west menu_east menu_color menu_your_color menu_their_color menu_timer
+    menu_timer
     menu_pace menu_base menu_bonus menu_seconds menu_limit menu_ticks
     menu_off menu_names menu_start menu_save menu_save_bad menu_network_note
-    menu_name menu_host menu_address menu_join menu_host_note menu_guest_here menu_guest_checks
-    menu_guest_away menu_side menu_side_west menu_side_east menu_joining menu_joined
+    menu_name menu_host menu_address menu_join menu_host_note menu_guest_checks
+    menu_joining menu_joined
     menu_paused menu_open menu_saved menu_leave_host menu_leave_guest menu_leave
     menu_not_saved menu_not_opened menu_speed menu_text_size menu refusal_version
     refusal_name refusal_full refusal_started failed_address failed_answer failed_port failed_map
@@ -121,7 +123,7 @@ words! {
     edit_size_value edit_units edit_units_value edit_maker edit_give edit_remove
     edit_west edit_north edit_east edit_south edit_wheel_form edit_wheel_size
     edit_wheel seat wrong_no_hq wrong_extra_hq wrong_hq_seat wrong_building_ground
-    wrong_well_ground wrong_well_seat wrong_shut wrong_supply warn_one_exit oil_well wrong_unit_ground wrong_unit_building wrong_seats wrong_unknown
+    wrong_well_ground wrong_well_seat wrong_shut wrong_supply warn_one_exit oil_well wrong_unit_ground wrong_unit_building wrong_unknown
     warn_threatened warn_uneven wrong_at menu_editor menu_new_map menu_map_name
     menu_wide menu_high menu_tiles menu_create menu_own_maps menu_built_in
     menu_no_maps menu_map_line menu_map_version menu_map_bad menu_map_errors menu_recovered

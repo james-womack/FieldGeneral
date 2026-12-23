@@ -96,7 +96,14 @@ pub fn steer(
                     focus.wanted = false;
                 }
             }
-            other => kept.push(other),
+            other => {
+                // The ring goes along with the mouse.
+                let there = all.iter().find(|(does, _)| menus && *does == other);
+                if let Some(&(does, place)) = there {
+                    (focus.at, focus.place) = (Some(does), place);
+                }
+                kept.push(other);
+            }
         }
     }
     pressed.0 = kept;

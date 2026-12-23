@@ -14,7 +14,7 @@ use rules::{
 };
 
 use crate::{
-    Building, Ground, HQ, Map, OIL_WELL, SIDES, Unit,
+    Building, Ground, HQ, Map, OIL_WELL, SEATS, SIDES, Unit,
     check::{land_fits, site_fits, unit_fits},
     text_is_fine,
 };
@@ -63,6 +63,8 @@ pub enum Edit {
         east: i16,
         south: i16,
     },
+    /// How many can play. A seat that goes leaves its buildings to nobody.
+    Seats(u8),
     Rename(String),
     /// Takes land, size, buildings and units of another map, such as a random one.
     Replace(Map),
@@ -82,6 +84,8 @@ pub enum Refusal {
     Taken,
     /// The map has fewer seats.
     Seat,
+    /// Two to eight can play.
+    Seats,
     /// The map would be too small or too large.
     Size,
     Name,
@@ -367,6 +371,27 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
             east,
             south,
         } => resize(map, [*west, *north, *east, *south]),
+        Edit::Seats(seats) => {
+            if !SEATS.contains(seats) {
+                return Err(Refusal::Seats);
+            }
+            let left: Vec<u8> = (0..*seats).collect();
+            let gone = |tile: &Tile, kind: &String, seat: u8| Removed {
+                kind: kind.clone(),
+                seat: Some(seat),
+                tile: *tile,
+            };
+            let buildings = map.buildings.iter().filter(|(_, it)| it.kind == HQ);
+            let buildings = buildings.filter_map(|(tile, it)| Some((tile, &it.kind, it.seat?)));
+            let units = map.units.iter().map(|(tile, it)| (tile, &it.kind, it.seat));
+            let removed = buildings.chain(units).filter(|(.., seat)| seat >= seats);
+            let removed = removed
+                .map(|(tile, kind, seat)| gone(tile, kind, seat))
+                .collect();
+            *map = map.with_players(&left);
+            map.seats = *seats;
+            Ok(removed)
+        }
         Edit::Rename(name) => {
             if !text_is_fine(name) {
                 return Err(Refusal::Name);

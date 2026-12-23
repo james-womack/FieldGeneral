@@ -198,11 +198,15 @@ impl Craft<'_> {
         let words = &self.0.words.words;
         Self::row(parts, |parts| {
             let all = (0..seats).map(Some).chain(neutral.then_some(None));
+            // More than four fit only as numbers.
+            let many = seats > 4;
             for seat in all {
-                self.choice(parts, tap(seat), now == seat, 40., |parts, color| {
+                let basis = if many && seat.is_some() { 21. } else { 40. };
+                self.choice(parts, tap(seat), now == seat, basis, |parts, color| {
                     let side = seat.map(|seat| colors()[usize::from(seat)]);
                     self.0.emblem(parts, side, 13.);
                     let name = match seat {
+                        Some(seat) if many => (seat + 1).to_string(),
                         Some(seat) => fill(&words.seat, &[&(seat + 1)]),
                         None => words.neutral.clone(),
                     };
@@ -594,6 +598,27 @@ pub fn right(
                     pen.stencil(parts, &text.edit_map, 15., WARM);
                     let value = fill(&text.edit_size_value, &[&size.0, &size.1]);
                     pair(parts, &text.edit_size_now, &value);
+                    let node = Node {
+                        width: percent(100.),
+                        align_items: AlignItems::Center,
+                        column_gap: px(4),
+                        ..default()
+                    };
+                    parts
+                        .spawn((node, Pickable::IGNORE))
+                        .with_children(|parts| {
+                            let label = Node {
+                                width: percent(34.),
+                                ..default()
+                            };
+                            let name = fill(&text.edit_seats, &[&seats.len()]);
+                            parts
+                                .spawn((label, Pickable::IGNORE))
+                                .with_children(|parts| pen.write(parts, &name, 13., SOFT));
+                            for (sign, more) in [("−", -1), ("+", 1)] {
+                                craft.word(parts, Tap::Seats(more), false, 20., sign);
+                            }
+                        });
                     let sides = [
                         &text.edit_west,
                         &text.edit_north,

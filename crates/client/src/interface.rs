@@ -124,7 +124,7 @@ pub struct Art {
     stencil: Handle<Font>,
     /// Slanted warning stripes, one repeat.
     stripes: Handle<Image>,
-    emblems: [Handle<Image>; 4],
+    emblems: [Handle<Image>; 8],
     pub pad: bool,
 }
 
@@ -414,16 +414,53 @@ pub fn menu(
     );
 }
 
+/// How the panels were scrolled.
+#[derive(Default)]
+pub struct Scrolled {
+    page: Option<Page>,
+    focus: Option<Action>,
+    /// By their place from left to right.
+    panels: BTreeMap<i32, (Option<Entity>, f32)>,
+}
+
 /// Keeps the focused button in sight, and lets the wheel scroll.
 pub fn scroll(
     focus: Res<Focus>,
     wheel: Res<AccumulatedMouseScroll>,
     window: Single<&Window, With<PrimaryWindow>>,
+    menu: Res<Menu>,
     buttons: Query<(&Does, &UiGlobalTransform)>,
-    pages: Query<(&mut ScrollPosition, &ComputedNode, &UiGlobalTransform), With<Scroll>>,
+    pages: Query<
+        (
+            Entity,
+            &mut ScrollPosition,
+            &ComputedNode,
+            &UiGlobalTransform,
+        ),
+        With<Scroll>,
+    >,
+    mut last: Local<Scrolled>,
 ) {
     let pointer = window.physical_cursor_position();
-    for (mut position, page, place) in pages {
+    let moved = last.focus != focus.at;
+    last.focus = focus.at;
+    if last.page != menu.page {
+        *last = Scrolled {
+            page: menu.page,
+            focus: focus.at,
+            ..default()
+        };
+    }
+    for (entity, mut position, page, place) in pages {
+        if page.size.y <= 0. {
+            continue;
+        }
+        // A panel is built again after every change, and goes on where the one before it was.
+        let (seen, before) = last.panels.entry(place.translation.x as i32).or_default();
+        let new = *seen != Some(entity);
+        if new {
+            (*seen, position.y) = (Some(entity), *before);
+        }
         // Several may be on the screen, such as in the editor.
         let holds = |at: Vec2| {
             let away = (at - place.translation).abs();
@@ -441,7 +478,7 @@ pub fn scroll(
         let edge_top = place.translation.y - height / 2.;
         let at = buttons.iter().find(|(does, _)| Some(does.0) == focus.at);
         let at = at.filter(|(_, at)| beside(at.translation));
-        if let Some((_, at)) = at.filter(|_| focus.is_changed() && wheel.delta.y == 0.) {
+        if let Some((_, at)) = at.filter(|_| (moved || new) && wheel.delta.y == 0.) {
             let edge = 60. / scale;
             let over = (at.translation.y - edge_top - (height - edge)).max(0.)
                 + (at.translation.y - edge_top - edge).min(0.);
@@ -459,6 +496,7 @@ pub fn scroll(
         if (position.y - wanted).abs() > 0.5 {
             position.y = wanted;
         }
+        *before = position.y;
     }
 }
 
@@ -475,7 +513,7 @@ fn percent_of(value: f32) -> Val {
 
 const BACK: Color = Color::srgb(0.05, 0.058, 0.043);
 
-/// Four shapes that differ without their color.
+/// Eight shapes that differ without their color.
 fn emblem(side: Side) -> Image {
     const SIZE: usize = 48;
     let mut bytes = Vec::with_capacity(SIZE * SIZE * 4);
@@ -494,6 +532,17 @@ fn emblem(side: Side) -> Image {
                 Side::Red => x.abs() + y.abs() - 0.92,
                 Side::Green => x.hypot(y) - 0.8,
                 Side::Purple => (x.abs() * 1.7 - (y + 0.85)).max(y - 0.72) * 0.7,
+                Side::Orange => x.abs().max(y.abs()) - 0.72,
+                // A cross.
+                Side::Yellow => {
+                    let (x, y) = (x.abs(), y.abs());
+                    (x.max(y) - 0.86).max(x.min(y) - 0.3)
+                }
+                Side::Pink => {
+                    (x.abs().max(x.abs() * 0.5 + y.abs() * 0.87) - 0.78).max(-(x.hypot(y) - 0.34))
+                }
+                // A crescent.
+                Side::Black => (x.hypot(y) - 0.86).max(-((x - 0.42).hypot(y + 0.12) - 0.66)),
             };
             let alpha = (0.5 - away * SIZE as f32 / 4.).clamp(0., 1.);
             bytes.extend([255, 255, 255, (alpha * 255.) as u8]);
@@ -911,6 +960,13 @@ impl Pen<'_> {
                 color,
                 choice,
             } => self.setting(parts, label, value, *color, false, *choice),
+            Line::Person {
+                label,
+                name,
+                editing,
+                color,
+                choices,
+            } => self.person(parts, label, name, *editing, *color, *choices),
             Line::Slider {
                 label,
                 percent,
@@ -1066,6 +1122,61 @@ impl Pen<'_> {
                         self.bold(parts, value, 15., WHITE);
                     });
             });
+    }
+
+    /// A player's name, and beside it their color, which another press changes.
+    fn person(
+        &self,
+        parts: &mut Parts,
+        label: &str,
+        name: &str,
+        editing: bool,
+        color: Side,
+        [rename, repaint]: [Choice; 2],
+    ) {
+        let row = Node {
+            width: px(WIDE),
+            max_width: percent_of(100.),
+            column_gap: px(5),
+            ..default()
+        };
+        let part = |grows: f32, editing: bool, choice: Choice| {
+            let node = Node {
+                flex_grow: grows,
+                min_height: px(36),
+                padding: UiRect::axes(px(12), px(6)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(ROUND)),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: px(12),
+                ..default()
+            };
+            (
+                node,
+                Button,
+                ActivateOnPress,
+                Hovered::default(),
+                Does(Action::Choose(choice)),
+                BackgroundColor(BUTTON),
+                BorderColor::all(if editing { WARM } else { EDGE }),
+            )
+        };
+        let name = match editing {
+            true => format!("{name}_"),
+            false => name.to_owned(),
+        };
+        parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+            parts
+                .spawn(part(1., editing, rename))
+                .with_children(|parts| {
+                    self.write(parts, label, 15., SOFT);
+                    self.bold(parts, &name, 15., WHITE);
+                });
+            parts
+                .spawn(part(0., false, repaint))
+                .with_children(|parts| self.emblem(parts, Some(color), 20.));
+        });
     }
 
     fn slider(&self, parts: &mut Parts, label: &str, percent: u32, choice: Choice) {

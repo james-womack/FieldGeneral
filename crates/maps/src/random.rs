@@ -1,6 +1,6 @@
 //! Random maps (10.26, 10.27, 13.33): a list of whole-number steps, so the same choices and seed
-//! give the same map on every computer. The second half is the first one turned by half, so both
-//! sides have the same.
+//! give the same map on every computer. One part of the map is made and then turned by half, or
+//! also mirrored for four and eight, so every side has the same.
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
@@ -16,7 +16,9 @@ use rules::{
 use crate::{Building, Ground, HQ, Map, OIL_WELL, Problem, SIDES, Unit, check};
 
 /// Goes up with every change to the steps, since old seeds then give other maps.
-pub const GENERATOR: u32 = 3;
+pub const GENERATOR: u32 = 4;
+/// Numbers of seats that can all have the same.
+pub const COUNTS: [u8; 4] = [2, 4, 6, 8];
 /// Tries until the choices count as impossible.
 const TRIES: u64 = 200;
 /// Between the points of the noise, in tiles.
@@ -49,6 +51,8 @@ impl Amount {
 pub struct Choices {
     pub width: u8,
     pub height: u8,
+    /// One of [`COUNTS`].
+    pub seats: u8,
     pub forest: Amount,
     /// Hills and mountains.
     pub hills: Amount,
@@ -63,7 +67,8 @@ pub struct Choices {
 /// Fills a map with new land and, if wanted, buildings and units. Its ID, name and makers stay.
 /// `None` if these choices allow no map without errors.
 pub fn generate(map: &Map, choices: &Choices, data: &Data) -> Option<Map> {
-    if !SIDES.contains(&choices.width) || !SIDES.contains(&choices.height) {
+    let sides = [choices.width, choices.height];
+    if !COUNTS.contains(&choices.seats) || !sides.iter().all(|side| SIDES.contains(side)) {
         return None;
     }
     // Land alone always lacks HQs, which is no fault of the choices.
@@ -114,14 +119,36 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
     let mut random = Random(u64::from(choices.seed) << 16 ^ attempt);
     let (width, height) = (usize::from(choices.width), usize::from(choices.height));
     let count = width * height;
-    // The first half in rows. Its turned copy is the rest.
-    let half = count.div_ceil(2);
-    let mut land = vec![Terrain::Plains; half];
+    // How a tile repeats: as it is, turned by half, and mirrored for four and eight. In this order
+    // the first two seats lie opposite each other.
+    let copies = if choices.seats.is_multiple_of(4) {
+        4
+    } else {
+        2
+    };
+    let repeat = |tile: Tile, copy: usize| {
+        let (right, low) = (choices.width - 1 - tile.x, choices.height - 1 - tile.y);
+        match copy {
+            0 => tile,
+            1 => Tile::new(right, low),
+            2 => Tile::new(right, tile.y),
+            _ => Tile::new(tile.x, low),
+        }
+    };
+    let all_of = |tile: Tile| (0..copies).map(move |copy| repeat(tile, copy));
+    let turned = |tile: Tile| repeat(tile, 1);
+    let index = |tile: Tile| usize::from(tile.y) * width + usize::from(tile.x);
+    let at = |place: usize| Tile::new((place % width) as u8, (place / width) as u8);
+    // Each tile stands for its copies, the first one in rows for all of them.
+    let place = |tile: Tile| all_of(tile).map(index).min().expect("at least itself");
+    let part: Vec<usize> = (0..count).filter(|&it| place(at(it)) == it).collect();
+    let half = part.len();
+    let mut land = vec![Terrain::Plains; count];
 
     // The highest places first, then woods where the ground is free.
     let ranked = |random: &mut Random| {
         let noise = noise(random, width, height);
-        let mut order: Vec<usize> = (0..half).collect();
+        let mut order = part.clone();
         order.sort_by_key(|&place| (core::cmp::Reverse(noise[place]), place));
         order
     };
@@ -162,25 +189,52 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
     lay(&mut random, Terrain::Swamp, half * 3 / 100);
     lay(&mut random, Terrain::Urban, half * 3 / 100);
 
-    // An HQ near the west or north edge, whichever is farther from the other side.
+    // The HQs of this part, near the edges and as far from the others as it goes.
     let along = width >= height;
-    let short = width.min(height);
-    let deep = 1 + random.below(2);
-    let aside = short / 4 + random.below(short / 2 - short / 4);
-    let hq = match along {
-        true => Tile::new(deep as u8, aside as u8),
-        false => Tile::new(aside as u8, deep as u8),
+    let (long, short) = (width.max(height), width.min(height));
+    let near_edge = |random: &mut Random, aside: usize, on_long: bool| {
+        let deep = (1 + random.below(2)) as u8;
+        match along != on_long {
+            true => Tile::new(deep, aside as u8),
+            false => Tile::new(aside as u8, deep),
+        }
     };
-    let turned = |tile: Tile| Tile::new(choices.width - 1 - tile.x, choices.height - 1 - tile.y);
-    let place = |tile: Tile| {
-        let place = usize::from(tile.y) * width + usize::from(tile.x);
-        place.min(count - 1 - place)
+    let hqs: Vec<Tile> = match choices.seats {
+        2 => {
+            let aside = short / 4 + random.below(short / 2 - short / 4);
+            vec![near_edge(&mut random, aside, false)]
+        }
+        // One in each corner.
+        4 => {
+            let aside = 1 + random.below(3);
+            vec![near_edge(&mut random, aside, false)]
+        }
+        // Three along each short edge.
+        6 => (0..3)
+            .map(|it| near_edge(&mut random, (it * 2 + 1) * short / 6, false))
+            .collect(),
+        _ => vec![
+            near_edge(&mut random, short / 4, false),
+            near_edge(&mut random, long / 4, true),
+        ],
+    };
+    let seats: Vec<Tile> = hqs.iter().flat_map(|&hq| all_of(hq)).collect();
+    let nearest = |tile: Tile| {
+        let far = seats.iter().map(|hq| hq.distance(tile)).min();
+        far.expect("there are seats")
+    };
+    // Whether a tile is nearer to this HQ than to any other.
+    let belongs = |tile: Tile, hq: Tile| {
+        let others = seats.iter().filter(|&&other| other != hq);
+        others
+            .into_iter()
+            .all(|other| other.distance(tile) > hq.distance(tile))
     };
     if choices.buildings {
         for x in 0..choices.width {
             for y in 0..choices.height {
                 let tile = Tile::new(x, y);
-                let near = tile.distance(hq);
+                let near = nearest(tile);
                 let blocked = matches!(
                     land[place(tile)],
                     Terrain::Mountain | Terrain::Swamp | Terrain::Water
@@ -193,11 +247,13 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
     }
     let ground = |land: &[Terrain], tile: Tile| land[place(tile)];
     // A road between the starts, around mountains where that is not too far.
-    for tile in road(hq, turned(hq), choices, |tile| ground(&land, tile)) {
-        // Without bridges a road ends at the water and goes on behind it.
-        let wet = ground(&land, tile) == Terrain::Water;
-        if tile != hq && tile != turned(hq) && !wet {
-            land[place(tile)] = Terrain::Road;
+    for &hq in &hqs {
+        for tile in road(hq, turned(hq), choices, |tile| ground(&land, tile)) {
+            // Without bridges a road ends at the water and goes on behind it.
+            let wet = ground(&land, tile) == Terrain::Water;
+            if !seats.contains(&tile) && !wet {
+                land[place(tile)] = Terrain::Road;
+            }
         }
     }
 
@@ -207,32 +263,40 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
         let sides = rules::board::Direction::ALL.into_iter();
         sides.filter_map(move |side| tile.step(side)).filter(inside)
     };
-    for at in 0..half {
+    for &at in &part {
         let tile = Tile::new((at % width) as u8, (at / width) as u8);
         let coast = sides(tile).any(|it| ground(&land, it) == Terrain::Water);
         let open = !matches!(land[at], Terrain::Water | Terrain::Mountain | Terrain::Road);
-        if coast && open && tile.distance(hq) > 1 && random.below(2) == 0 {
+        if coast && open && nearest(tile) > 1 && random.below(2) == 0 {
             land[at] = Terrain::Beach;
         }
     }
 
-    let all: Vec<Tile> = (0..count)
-        .map(|place| Tile::new((place % width) as u8, (place / width) as u8))
-        .collect();
+    let all: Vec<Tile> = (0..count).map(at).collect();
     let mut buildings = BTreeMap::new();
     let mut units = BTreeMap::new();
+    // The seat of the first copy of each HQ. Its other copies have the next numbers.
+    let first = |start: usize| (start * copies) as u8;
     if choices.buildings {
-        let mut add = |kind: &str, seats: [Option<u8>; 2], tile: Tile| {
-            for (seat, tile) in seats.into_iter().zip([tile, turned(tile)]) {
+        let mut add = |kind: &str, first: Option<u8>, tile: Tile| {
+            for (copy, tile) in all_of(tile).enumerate() {
+                let seat = first.map(|first| first + copy as u8);
                 let kind = kind.into();
                 buildings.insert(tile, Building { kind, seat });
             }
         };
-        let own = [Some(0), Some(1)];
-        add(HQ, own, hq);
-        let mut taken = BTreeSet::from([hq]);
+        for (start, &hq) in hqs.iter().enumerate() {
+            add(HQ, Some(first(start)), hq);
+        }
+        let mut taken: BTreeSet<Tile> = seats.iter().copied().collect();
+        // Copies on one tile or side by side would close a way.
+        let apart = |tile: Tile| all_of(tile).skip(1).all(|copy| copy.distance(tile) >= 2);
         // Picks a free place on this side, at least so far from the HQ and with open sides.
-        let mut pick = |random: &mut Random, land: &[Terrain], least: u32, most: u32, any: bool| {
+        let mut pick = |random: &mut Random,
+                        land: &[Terrain],
+                        hq: Tile,
+                        (least, most): (u32, u32),
+                        any: bool| {
             let mut free = all.clone();
             free.retain(|&tile| {
                 let near = tile.distance(hq);
@@ -240,67 +304,73 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
                 let wet = matches!(land, Terrain::Water | Terrain::Beach);
                 let fits = land == Terrain::Plains || any && land != Terrain::Road && !wet;
                 fits && (least..=most).contains(&near)
-                    && near < tile.distance(turned(hq))
+                    && belongs(tile, hq)
                     // Two tiles apart, so nothing closes a way.
-                    && taken.iter().all(|other: &Tile| {
-                        other.distance(tile) >= 2 && turned(*other).distance(tile) >= 2
-                    })
-                    && turned(tile).distance(tile) >= 2
+                    && taken.iter().all(|other: &Tile| other.distance(tile) >= 2)
+                    && apart(tile)
             });
             let tile = (!free.is_empty()).then(|| free[random.below(free.len())])?;
-            taken.insert(tile);
+            taken.extend(all_of(tile));
             Some(tile)
         };
-        let reach = hq.distance(turned(hq));
-        let nobody = [None; 2];
         let site = ["city", "refinery"][random.below(2)];
-        let sites = [
-            ("barracks", own, 2, 3),
-            ("factory", own, 2, 4),
-            (OIL_WELL, nobody, 3, 6),
-            (OIL_WELL, nobody, reach / 3, reach),
-            (site, nobody, reach / 3, reach),
-        ];
-        for (kind, seats, least, most) in sites {
-            let tile = pick(&mut random, &land, least, most, false);
-            let tile = tile.or_else(|| pick(&mut random, &land, least, most, true));
-            if let Some(tile) = tile {
-                add(kind, seats, tile);
+        for (start, &hq) in hqs.iter().enumerate() {
+            let others = seats.iter().filter(|&&other| other != hq);
+            let reach = others.map(|other| other.distance(hq)).min();
+            let reach = reach.expect("two seats or more");
+            let own = Some(first(start));
+            let sites = [
+                ("barracks", own, 2, 3),
+                ("factory", own, 2, 4),
+                (OIL_WELL, None, 3, 6),
+                (OIL_WELL, None, reach / 3, reach),
+                (site, None, reach / 3, reach),
+            ];
+            for (kind, seat, least, most) in sites {
+                let far = (least, most);
+                let tile = pick(&mut random, &land, hq, far, false);
+                let tile = tile.or_else(|| pick(&mut random, &land, hq, far, true));
+                let Some(tile) = tile else {
+                    continue;
+                };
+                add(kind, seat, tile);
                 // Room to stand and to come out.
-                for x in 0..choices.width {
-                    for y in 0..choices.height {
-                        let near = Tile::new(x, y).distance(tile);
-                        let land = &mut land[place(Tile::new(x, y))];
-                        let blocked = matches!(land, Terrain::Mountain | Terrain::Swamp);
-                        let blocked = blocked || *land == Terrain::Water;
-                        if near == 0 || near == 1 && blocked {
-                            *land = Terrain::Plains;
-                        }
+                for &other in &all {
+                    let near = other.distance(tile);
+                    let land = &mut land[place(other)];
+                    let blocked =
+                        matches!(land, Terrain::Mountain | Terrain::Swamp | Terrain::Water);
+                    if near == 0 || near == 1 && blocked {
+                        *land = Terrain::Plains;
                     }
                 }
             }
-        }
-        // Larger maps have more to fight for.
-        for extra in 0..count / 700 {
-            let kind = [OIL_WELL, "city", "refinery"][extra % 3];
-            if let Some(tile) = pick(&mut random, &land, 5, reach, false) {
-                add(kind, nobody, tile);
+            // Larger maps have more to fight for.
+            for extra in 0..count * 2 / 700 / seats.len() {
+                let kind = [OIL_WELL, "city", "refinery"][extra % 3];
+                if let Some(tile) = pick(&mut random, &land, hq, (5, reach), false) {
+                    add(kind, None, tile);
+                }
             }
         }
         // A Naval Yard on the nearest coast, where there is enough water to matter.
         if matches!(choices.water, Amount::Some | Amount::Much) {
-            let mut near: Vec<Tile> = all.clone();
-            near.retain(|&tile| {
-                let close = tile.distance(hq) < tile.distance(turned(hq));
-                let free = !matches!(ground(&land, tile), Terrain::Water | Terrain::Mountain);
-                let room = |other: &Tile| other.distance(tile) >= 2;
-                let coast = sides(tile).any(|it| ground(&land, it) == Terrain::Water);
-                close && free && coast && buildings.keys().all(room)
-            });
-            near.sort_by_key(|&tile| (tile.distance(hq), tile.y, tile.x));
-            if let Some(&tile) = near.first() {
+            for (start, &hq) in hqs.iter().enumerate() {
+                let mut near: Vec<Tile> = all.clone();
+                near.retain(|&tile| {
+                    let free = !matches!(ground(&land, tile), Terrain::Water | Terrain::Mountain);
+                    let room = |other: &Tile| other.distance(tile) >= 2;
+                    let coast = sides(tile).any(|it| ground(&land, it) == Terrain::Water);
+                    let open = apart(tile) && buildings.keys().all(room);
+                    belongs(tile, hq) && free && coast && open
+                });
+                near.sort_by_key(|&tile| (tile.distance(hq), tile.y, tile.x));
+                let Some(&tile) = near.first() else {
+                    continue;
+                };
                 land[place(tile)] = Terrain::Plains;
-                for (seat, tile) in own.into_iter().zip([tile, turned(tile)]) {
+                for (copy, tile) in all_of(tile).enumerate() {
+                    let seat = Some(first(start) + copy as u8);
                     let kind = "naval_yard".into();
                     buildings.insert(tile, Building { kind, seat });
                 }
@@ -308,17 +378,8 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
         }
     }
     if choices.units {
-        let mut free: Vec<Tile> = all
-            .iter()
-            .copied()
-            .filter(|tile| !buildings.contains_key(tile))
-            .filter(|&tile| {
-                let near = tile.distance(hq);
-                (1..=4).contains(&near) && near < tile.distance(turned(hq))
-            })
-            .filter(|&tile| !matches!(ground(&land, tile), Terrain::Mountain | Terrain::Water))
-            .collect();
-        // One more of each on every six hundred tiles, as long as an HQ alone can supply them.
+        // One more of each on every three hundred tiles of a seat, as long as an HQ alone can
+        // supply them.
         let army = |more: usize| [("engineer", 1), ("tank", 2 + more), ("infantry", 2 + more)];
         let supplied = |more: &usize| {
             let needs = army(*more).into_iter().map(|(kind, many)| {
@@ -327,36 +388,37 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
             });
             needs.sum::<u32>() <= data.match_values.base_supply
         };
-        let more = (0..=count / 600).rev().find(supplied).unwrap_or(0);
-        for (kind, many) in army(more) {
-            for _ in 0..many.min(free.len()) {
-                let tile = free.swap_remove(random.below(free.len()));
-                let kind = || kind.into();
-                units.insert(
-                    tile,
-                    Unit {
-                        kind: kind(),
-                        seat: 0,
-                    },
-                );
-                units.insert(
-                    turned(tile),
-                    Unit {
-                        kind: kind(),
-                        seat: 1,
-                    },
-                );
+        let most = count / 300 / seats.len();
+        let more = (0..=most).rev().find(supplied).unwrap_or(0);
+        for (start, &hq) in hqs.iter().enumerate() {
+            let mut free: Vec<Tile> = all.clone();
+            free.retain(|&tile| {
+                let land = ground(&land, tile);
+                (1..=4).contains(&tile.distance(hq))
+                    && belongs(tile, hq)
+                    && !buildings.contains_key(&tile)
+                    && !matches!(land, Terrain::Mountain | Terrain::Water)
+            });
+            for (kind, many) in army(more) {
+                for _ in 0..many.min(free.len()) {
+                    let tile = free.swap_remove(random.below(free.len()));
+                    for (copy, tile) in all_of(tile).enumerate() {
+                        let seat = first(start) + copy as u8;
+                        let kind = kind.into();
+                        units.insert(tile, Unit { kind, seat });
+                    }
+                }
             }
         }
     }
     Map {
         width: choices.width,
         ground: (0..count)
-            .map(|place| Ground::Land(land[place.min(count - 1 - place)]))
+            .map(|it| Ground::Land(land[place(at(it))]))
             .collect(),
         buildings,
         units,
-        seats: 2,
+        seats: choices.seats,
         ..map.clone()
     }
 }

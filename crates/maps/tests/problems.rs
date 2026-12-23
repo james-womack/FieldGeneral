@@ -179,11 +179,8 @@ fn an_army_needs_enough_supply() {
 }
 
 #[test]
-fn whatever_a_match_cannot_hold_yet_is_marked() {
-    assert_eq!(
-        after(&[("seats: 2", "seats: 3")]),
-        [whole(What::NoHq(2)), whole(What::SeatsNotReady(3)),]
-    );
+fn every_seat_needs_an_hq() {
+    assert_eq!(after(&[("seats: 2", "seats: 3")]), [whole(What::NoHq(2))]);
 }
 
 #[test]
@@ -235,6 +232,10 @@ fn every_map_of_the_game_is_fair() {
         }
         assert_eq!(found, [], "{}", map.name());
 
+        // The random generator made these, whose own tests compare every part.
+        if map.seats() > 2 {
+            continue;
+        }
         // Turned by half or mirrored, each side has the same land and army as the other.
         let start = start(&map, &data).unwrap();
         let (right, bottom) = (map.width() - 1, map.height() - 1);

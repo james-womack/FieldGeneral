@@ -60,7 +60,7 @@ pub fn twin_map(random: &mut Random, (hidden, woods): (u8, u8), seats: &[Army<'_
             ));
         }
     }
-    file(random, &rows, &buildings, &units)
+    file(random, 2, &rows, &buildings, &units)
 }
 
 /// Hills let everyone on land through.
@@ -71,11 +71,17 @@ fn solid(rows: &mut [Vec<u8>], x: usize, y: usize) {
 }
 
 /// Any map without errors from 12 to 18 tiles wide and high, with buildings, neutral sites, Oil
-/// Wells and up to five units a seat.
+/// Wells and up to five units a seat, for two to eight players.
 pub fn random_map(random: &mut Random, data: &Data) -> Map {
     // Rarely an enemy stands in the only way out of a producer.
     loop {
         let map = any_map(random, data);
+        // Some seats of a map can stay empty.
+        let mut playing: Vec<u8> = (0..map.seats()).collect();
+        while playing.len() > 2 && random.percent(20) {
+            playing.swap_remove(random.below(playing.len()));
+        }
+        let map = map.with_players(&playing);
         if start(&map, data).is_ok() {
             return map;
         }
@@ -124,7 +130,13 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
             "(kind: \"{kind}\", seat: {seat}, x: {x}, y: {y}),"
         ));
     };
-    for seat in 1..=2 {
+    // Often two, sometimes up to eight.
+    let seats = match random.below(10) {
+        0..6 => 2,
+        6..9 => 3 + random.below(2),
+        _ => 5 + random.below(4),
+    };
+    for seat in 1..=seats {
         let seat = format!("Some({seat})");
         site(random, &mut rows, "hq", &seat);
         for _ in 0..random.below(4) {
@@ -137,7 +149,7 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
         site(random, &mut rows, any, "None");
         site(random, &mut rows, OIL_WELL, "None");
     }
-    for seat in 1..=2 {
+    for seat in 1..=seats {
         for _ in 0..random.below(6) {
             let (x, y) = place(random);
             let unit = &data.units[random.below(data.units.len())];
@@ -153,10 +165,10 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
             ));
         }
     }
-    file(random, &rows, &buildings, &units)
+    file(random, seats, &rows, &buildings, &units)
 }
 
-fn file(random: &mut Random, rows: &[Vec<u8>], buildings: &str, units: &str) -> Map {
+fn file(random: &mut Random, seats: usize, rows: &[Vec<u8>], buildings: &str, units: &str) -> Map {
     let (width, height) = (rows[0].len(), rows.len());
     let rows: String = rows
         .iter()
@@ -165,7 +177,7 @@ fn file(random: &mut Random, rows: &[Vec<u8>], buildings: &str, units: &str) -> 
     let id = random.draw();
     let text = format!(
         "(format: 1, id: \"{id:016x}\", version: 1, name: \"Random\", maker: \"Tools\", \
-         earlier: [], seats: 2, width: {width}, height: {height}, terrain: [{rows}], \
+         earlier: [], seats: {seats}, width: {width}, height: {height}, terrain: [{rows}], \
          buildings: [{buildings}], units: [{units}], triggers: [])"
     );
     read(&text).unwrap_or_else(|error| panic!("{error}\n{text}"))

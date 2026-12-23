@@ -27,8 +27,8 @@ use rules::{board::Tile, data::Terrain};
 pub const SIDES: RangeInclusive<u8> = 12..=96;
 /// One for each HQ (10.16).
 pub const SEATS: RangeInclusive<u8> = 2..=8;
-/// Seats that a match can fill so far.
-pub const READY_SEATS: u8 = 2;
+/// Seats of a new map.
+const NEW_SEATS: u8 = 2;
 /// Characters in the name of a map or its maker.
 pub const NAME_LENGTH: usize = 32;
 /// Earlier makers that a file remembers, the newest ones.
@@ -105,7 +105,7 @@ impl Map {
             name: name.into(),
             maker: maker.into(),
             earlier: Vec::new(),
-            seats: READY_SEATS,
+            seats: NEW_SEATS,
             width,
             ground: vec![Ground::Land(Terrain::Plains); usize::from(width) * usize::from(height)],
             buildings: BTreeMap::new(),
@@ -131,6 +131,25 @@ impl Map {
             copy.earlier.drain(..extra);
         }
         Some(copy)
+    }
+
+    /// The map for a match in which only these seats play, in this order (10.16). The HQs and
+    /// units of the others go, and their buildings turn neutral.
+    pub fn with_players(&self, playing: &[u8]) -> Self {
+        let new = |seat: u8| playing.iter().position(|&it| it == seat);
+        let new = |seat: u8| new(seat).map(|place| place as u8);
+        let mut map = self.clone();
+        map.seats = playing.len() as u8;
+        map.buildings
+            .retain(|_, it| it.kind != HQ || it.seat.is_some_and(|seat| playing.contains(&seat)));
+        for building in map.buildings.values_mut() {
+            building.seat = building.seat.and_then(new);
+        }
+        map.units.retain(|_, unit| playing.contains(&unit.seat));
+        for unit in map.units.values_mut() {
+            unit.seat = new(unit.seat).expect("only players' units are left");
+        }
+        map
     }
 
     pub fn id(&self) -> &MapId {
@@ -215,6 +234,8 @@ pub fn built_in() -> Vec<Map> {
         include_str!("../data/high_pass.ron"),
         include_str!("../data/island_chain.ron"),
         include_str!("../data/two_ridges.ron"),
+        include_str!("../data/four_corners.ron"),
+        include_str!("../data/free_for_all.ron"),
     ];
     let others = others.map(|text| read(text).expect("the built-in maps are correct"));
     [crossroads()].into_iter().chain(others).collect()

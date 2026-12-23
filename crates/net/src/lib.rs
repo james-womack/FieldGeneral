@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use view::message::{FromDevice, ToDevice};
 
 /// Both computers need the same version. Raise it with every change to a message.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// The usual port. The host may pick another.
 pub const PORT: u16 = 47_620;
 /// Characters in a player's name.
@@ -60,6 +60,8 @@ pub enum ToGuest {
         number: u32,
         file: String,
     },
+    /// The names of everyone in the lobby, the host first.
+    People(Vec<String>),
 }
 
 /// What a guest sends after its greeting.

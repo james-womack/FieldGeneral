@@ -36,10 +36,23 @@ pub enum Color {
     Red,
     Green,
     Purple,
+    Orange,
+    Yellow,
+    Pink,
+    Black,
 }
 
 impl Color {
-    pub const ALL: [Self; 4] = [Self::Blue, Self::Red, Self::Green, Self::Purple];
+    pub const ALL: [Self; 8] = [
+        Self::Blue,
+        Self::Red,
+        Self::Green,
+        Self::Purple,
+        Self::Orange,
+        Self::Yellow,
+        Self::Pink,
+        Self::Black,
+    ];
 }
 
 /// Seconds for the first member of a group and for each further one (9.18).

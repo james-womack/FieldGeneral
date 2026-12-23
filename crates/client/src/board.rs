@@ -49,6 +49,10 @@ pub fn shade(side: Side) -> Color {
         Side::Red => Color::srgb_u8(0xe0, 0x2a, 0x32),
         Side::Green => Color::srgb_u8(0x10, 0xb3, 0x6d),
         Side::Purple => Color::srgb_u8(0x98, 0x44, 0xec),
+        Side::Orange => Color::srgb_u8(0xf5, 0x7c, 0x12),
+        Side::Yellow => Color::srgb_u8(0xf2, 0xcf, 0x1d),
+        Side::Pink => Color::srgb_u8(0xf4, 0x6f, 0xb5),
+        Side::Black => Color::srgb_u8(0x26, 0x2a, 0x33),
     }
 }
 

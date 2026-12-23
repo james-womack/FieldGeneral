@@ -35,11 +35,11 @@ Keep the Abrams' flat colors, roughness around 0.54 and low metallic values on p
 
 Reserve one material named exactly `Team` for parts that switch allegiance. Place a broad patch on each side and a visible area on top. Echo it on a smaller forward-facing piece. Keep insignia, windows and lights on independent materials. Give each patch a thin light edge on its own material, so green stays clear of olive armor and black clear of graphite recesses. Check the design in all eight [player colors](../docs/rules/interface.md#players-and-teams) and in grayscale. The game shows each player's emblem on the unit base, so do not model emblems into the unit.
 
-These four shades are set. Orange, yellow, pink and black still need shades, checked against the paint above. The existing examples show only these four, without the edge.
+All eight shades are set. The last four were picked at stage 3 and checked in the interface, not yet on every model. The existing examples show only the first four, without the edge.
 
-| Blue | Red | Green | Purple |
-| --- | --- | --- | --- |
-| `#2185F5` | `#E02A32` | `#10B36D` | `#9844EC` |
+| Blue | Red | Green | Purple | Orange | Yellow | Pink | Black |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `#2185F5` | `#E02A32` | `#10B36D` | `#9844EC` | `#F57C12` | `#F2CF1D` | `#F46FB5` | `#262A33` |
 
 Set both the Principled BSDF base color and the solid viewport display color. In the Abrams file, choose a View Layer at the top right to preview each team. Export a single paint variant to avoid overlapping geometry. The example uses Blue as its source. Bevy swaps the handle on marked primitives for each unit independently.
 

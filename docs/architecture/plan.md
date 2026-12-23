@@ -105,7 +105,7 @@ The owner starts play testing with this version, so it must be usable without he
 | Two seats | Maps for 2 players until teams and more seats are built |
 | No supply, exits, elevation, water or bridges yet. All land can be crossed on foot, so every HQ can be reached | Their [errors](../rules/maps.md#validation) come with their stage |
 | Symmetry, stamps, versions and export | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
-| Random maps | A first [generator](storage.md#random-maps) came here at the owner's request: two seats, turned by half, with switches for buildings and units. The result opens in the editor like any map, and there it is one step that can be undone. Water, bridges, sites and more seats come with their stages, the rest stays in [6c](#stage-6c--full-editor-and-random-maps) |
+| Random maps | A first [generator](storage.md#random-maps) came here at the owner's request: two, four, six or eight seats, turned by half or mirrored so all have the same, with switches for buildings and units. The result opens in the editor like any map, and there it is one step that can be undone. Water, bridges, sites and more seats come with their stages, the rest stays in [6c](#stage-6c--full-editor-and-random-maps) |
 
 ### Economy and buildings
 
@@ -129,6 +129,15 @@ Requested with the economy. The whole [roster](../rules/roster.md) moves here fr
 4. **Maps** The [sea map and the air map](../rules/maps.md#maps-of-the-game), and Oil Wells and neutral sites on the maps made before.
 
 Elevation, bridges and overwatch stay in [stage 4](#stage-4--terrain-sight-and-fog), teams in [5b](#stage-5b--air-sea-and-transport). Every step extends the random matches and the hidden twins, above all for cargo, aircraft aboard, stealth, submerged submarines and both scans.
+
+### Up to eight players
+
+Requested for the play test. The map's [seats](../rules/maps.md#seats) are the most that can play, and fewer may.
+
+- **Shared device** The lobby sets how many play, each with a name and a color of their own. The device passes between them.
+- **Network** The host's lobby takes one computer for each further seat. Guests see who is there. If one drops out, everybody waits until they are back, as with two. Several people at one of the computers are not possible yet.
+- **Editor** Seats go from two to eight. A seat that is taken away leaves its buildings to nobody.
+- **Not here** Teams come with [5b](#stage-5b--air-sea-and-transport), so everyone plays for themselves.
 
 ### Effects for economy and units
 

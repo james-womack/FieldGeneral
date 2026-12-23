@@ -80,16 +80,19 @@ pub struct Settings {
     pub volumes: [u32; 7],
     /// Whether opponents on one device hear everything (12.56).
     pub headphones: bool,
-    /// West and east on a shared device. West is also this player's name on a network.
-    pub names: [String; 2],
-    pub colors: [Color; 2],
+    /// One for each player on a shared device. The first is also this player's name on a network.
+    pub names: Vec<String>,
+    /// Every color once, those of the players first.
+    pub colors: Vec<Color>,
+    /// How many play on a shared device, as far as the map has seats.
+    pub players: usize,
+    /// Whether the match draws who gets which seat (10.16).
+    pub draw_seats: bool,
     pub pace: Pace,
     pub custom: Timer,
     pub tick_limit: Option<u32>,
     /// What every player starts with.
     pub money: u32,
-    /// Whether the host of a network match plays in the west.
-    pub host_west: bool,
     pub address: String,
     /// Proves to the host at `address` that this is the same player as before.
     pub key: Option<(String, [u8; 16])>,
@@ -108,13 +111,16 @@ impl Default for Settings {
             shake: true,
             volumes: [80, 55, 50, 80, 85, 75, 65],
             headphones: false,
-            names: ["Player 1".into(), "Player 2".into()],
-            colors: [Color::Blue, Color::Red],
+            names: (1..=Color::ALL.len())
+                .map(|it| format!("Player {it}"))
+                .collect(),
+            colors: Color::ALL.into(),
+            players: 2,
+            draw_seats: false,
             pace: Pace::Standard,
             custom: Timer::STANDARD,
             tick_limit: None,
             money: 800,
-            host_west: true,
             address: String::new(),
             key: None,
         }
@@ -130,10 +136,35 @@ impl Settings {
         let mut found: Self = ron::from_str(&text).unwrap_or_default();
         found.text_size = found.text_size.clamp(80, 200);
         found.volumes = found.volumes.map(|volume| volume.min(100));
-        if found.colors[0] == found.colors[1] {
-            found.colors = Self::default().colors;
+        let usual = Self::default();
+        let mut colors = found.colors.clone();
+        colors.sort_by_key(|&color| color as usize);
+        if colors != usual.colors {
+            found.colors = usual.colors;
         }
+        if found.names.len() != usual.names.len() {
+            found.names = usual.names;
+        }
+        found.players = found.players.clamp(2, found.names.len());
         found
+    }
+
+    /// Whoever had this color gets the other one.
+    pub fn give(&mut self, player: usize, color: Color) {
+        let had = self.colors.iter().position(|&it| it == color);
+        self.colors
+            .swap(player, had.expect("every color is there once"));
+    }
+
+    /// The next color that none of the first players has. If all have one, two of them swap.
+    pub fn next_color(&mut self, player: usize, players: usize) {
+        let now = self.colors[player] as usize;
+        let after = (1..Color::ALL.len()).map(|step| Color::ALL[(now + step) % Color::ALL.len()]);
+        let mut free = after
+            .clone()
+            .filter(|it| !self.colors[..players].contains(it));
+        let next = free.next().or_else(|| after.clone().next());
+        self.give(player, next.expect("there are other colors"));
     }
 
     pub fn volume(&self, channel: Channel) -> u32 {
@@ -179,6 +210,19 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn players_never_share_a_color() {
+        let mut settings = Settings::default();
+        settings.next_color(0, 2);
+        assert_eq!(settings.colors[..2], [Color::Green, Color::Red]);
+        for _ in 0..20 {
+            settings.next_color(3, 8);
+            let mut all = settings.colors.clone();
+            all.sort_by_key(|&color| color as usize);
+            assert_eq!(all, Color::ALL);
+        }
+    }
 
     #[test]
     fn settings_come_back_and_damaged_ones_do_no_harm() {
