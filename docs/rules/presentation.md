@@ -67,7 +67,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 - Fire at a tile that looks empty always sounds like an [empty hit](combat.md#blasts), whatever was there.
 - No engine, footstep or water sound comes from an unseen unit.
 - A shot from a shooter in sight sounds like its kind of weapon. Impacts sound alike for all weapons with the same visible effect.
-- **Added at stage 2** The player's own units answer with a short, campy line when chosen, when they get an order and after a kill, and the general comments on alerts. Each kind of unit has at least 10 lines for each of being chosen, moving and attacking, some shared with its crew type, and all of them come before one repeats. At most one voice speaks at a time. A line never tells more than the screen.
+- **Added at stage 2** The player's own units answer with a short, campy [line](../../asset-src/audio/VOICE_LINES.md) over a light walkie-talkie, clear at first hearing, when chosen, when they get an order and after a kill, and the general comments on alerts. Each kind of unit has at least 10 lines for each of being chosen, moving and attacking, some shared with its crew type, and all of them come before one repeats. At most one voice speaks at a time. A line never tells more than the screen.
 
 **12.55 Default** A few distinct alert sounds: your turn, new sighting or contact, capture started on your building, your loss, a vote or signal, an error, and time running low at 10 seconds. Each has a visible form (**12.2**) and follows the same timing as its [alert](interface.md#match-screen).
 

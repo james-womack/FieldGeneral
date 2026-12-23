@@ -7,7 +7,7 @@ Scripts make every file in `assets/audio`. Nothing is recorded, and nothing is t
 | `music` | Marches for the menu and matches, pieces for the result | `music.py` |
 | `alert`, `menu` | Alerts and menu sounds; two short ones come from `music.py` | `effects.py` |
 | `effect`, `move`, `environment` | Weapons, impacts, wreckage, engines, steps, wind and water | `effects.py` |
-| `voice` | Lines of units and the general | `voices.py` |
+| `voice` | [Lines of units and the general](VOICE_LINES.md), each with its words and a link | `voices.py` |
 
 ## Make the files again
 
@@ -20,7 +20,7 @@ Scripts make every file in `assets/audio`. Nothing is recorded, and nothing is t
 ## Rules for new audio
 
 - **Music** must be composed for the game or be free of copyright in the United States and the European Union: composer and lyricist dead for more than 70 years and first published before 1930. Arrange it anew with a countermelody, a bridge or a changed rhythm of our own. Write down its title, composer and year here. Use no song of a party or regime, such as those of the Nazi party.
-- **Voice lines** are short, silly and clean. They quote no film, show or other game, and give no information that the screen does not show.
+- **Voice lines** sound like people over a light walkie-talkie and are understood at first hearing. See the [plan](../../docs/architecture/plan.md#voices). They are short, silly and clean. They quote no film, show or other game, and give no information that the screen does not show.
 - **Each unit** has at least 10 lines each for being chosen, moving and attacking, counting those of its crew type. Each weapon sound has at least two recordings.
 - Steady sounds repeat without a seam. Peaks stay below full level.
 

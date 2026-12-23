@@ -1,12 +1,12 @@
-"""Voice lines, spoken by Piper on this computer and dressed up as soldiers. Run with Piper's Python."""
+"""Voice lines, spoken by Piper on this computer and dressed up as soldiers. Run with Piper's Python.
+
+`voices.py list` only writes VOICE_LINES.md again, which any Python can do."""
 import pathlib
 import sys
 import tempfile
 import wave
 
-from piper import PiperVoice, SynthesisConfig
-
-from common import TOOLS, encode
+from common import ROOT, TOOLS, encode
 
 TIDY = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse'
 RADIO = 'highpass=f=380,lowpass=f=3300,acrusher=bits=9:mix=0.25:samples=2,acompressor=threshold=-20dB:ratio=6:makeup=5dB'
@@ -101,7 +101,33 @@ CREWS = {
 }
 FAMILY = {unit: family for family, units in CREWS.items() for unit in units.split()}
 
+def write_list():
+    """Every line with a link to its file."""
+    whose = {'foot': 'Soldiers on foot', 'armor': 'Vehicles', 'air': 'Aircraft', 'sea': 'Ships', 'general': 'The general'}
+    when = {'select': 'chosen', 'move': 'moving', 'attack': 'attacking', 'kill': 'after a kill', 'capture': 'capturing',
+            'turn': 'your turn', 'loss': 'a loss', 'warning': 'your HQ in danger', 'win': 'victory', 'defeat': 'defeat'}
+    text = ['# Voice lines', '',
+            f'[Audio](README.md) · [Plan](../../docs/architecture/plan.md#voices) · {sum(map(len, LINES.values()))} lines', '',
+            'Written by `python scripts/voices.py list` from the lines in [voices.py](scripts/voices.py). Change them there, not here.', '']
+    for name, lines in LINES.items():
+        who, what = name.split('-', 1)
+        if who == 'unit':
+            title = f'{what.replace("_", " ").capitalize()} — chosen, besides the lines of its crew ({whose[FAMILY[what]].lower()})'
+        else:
+            title = f'{whose[who]} — {when[what]}'
+        text += [f'## {title}', '', '| File | Line |', '| --- | --- |']
+        for index, line in enumerate(lines, 1):
+            text.append(f'| [{name}-{index}](../../assets/audio/voice/{name}-{index}.ogg) | {line} |')
+        text.append('')
+    (ROOT / 'asset-src/audio/VOICE_LINES.md').write_text('\n'.join(text[:-1]) + '\n')
+
+
 if __name__ == '__main__':
+    write_list()
+    if sys.argv[1:] == ['list']:
+        sys.exit()
+    from piper import PiperVoice, SynthesisConfig
+
     voices = {}
     for name, lines in LINES.items():
         if sys.argv[1:] and not any(word in name for word in sys.argv[1:]):

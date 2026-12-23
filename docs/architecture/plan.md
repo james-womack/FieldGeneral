@@ -76,7 +76,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 | Two people finish a match from either side on mouse and keyboard and on a gamepad | **Waits for two people.** A scripted match with real mouse and keyboard input reached HQ capture, with one side only ending turns. A virtual gamepad went through the menus, moves, undo, pause and End |
 | Closing the program at any moment never takes back a permanent action | Passes. 1,000 random matches stopped and loaded again, a test that kills the program while it saves, and the game itself killed and continued |
 | The next player never sees the last player's private information | Passes in the hidden twin tests with HQ capture and saves, and in pictures of the handoff, pause and timeout. Two people should still try it |
-| Sound comes only from what the player sees, and a shared device without headphones plays only music, menus and **Ready** | Passes in tests and in recordings of two scripted matches. **How it sounds waits for a person** |
+| Sound comes only from what the player sees, and a shared device without headphones plays only music, menus and **Ready** | Passes in tests and in recordings of two scripted matches. **How it sounds waits for a person.** The voices are too robotic and are [remade in stage 3](#voices) |
 | Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests | **Waits for two computers.** Joining, playing, a dropped connection, joining again and leaving work between two windows on one computer. The twin tests pass |
 
 **Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish). Highlights, routes and rings on the board lie flat and must follow the land once units stand on hills. Single trees from `trees.glb` can later stand around the board.
@@ -94,6 +94,7 @@ The owner starts play testing with this version, so it must be usable without he
 3. **Editor screen** Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too.
 4. **Playing own maps** Choose a map with a picture in the shared and network lobbies. Test play returns to the editor with map and undo steps unchanged.
 5. **Windows** Build, test and run everything so far.
+6. **[Voices](#voices)** Make them less robotic. This depends on no other part.
 
 | Decided by earlier stages | Effect here |
 | --- | --- |
@@ -102,6 +103,17 @@ The owner starts play testing with this version, so it must be usable without he
 | No supply, exits, water or bridges yet | Their [errors](../rules/maps.md#validation) come with their stage |
 | Symmetry, stamps, versions, export and random maps | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
 
+### Voices
+
+Requested after stage 2: the first voices sound robotic. The [list of voice lines](../../asset-src/audio/VOICE_LINES.md) has the words of each line and a link to its file.
+
+- **Speech** Try more natural voices or livelier delivery, with varied pace, pitch and emphasis. Compare a few of the same lines and let the owner pick before making all of them. Use only voices whose license allows a released game, and ask before a paid or outside service.
+- **Walkie-talkie** A light filter over every voice, the general and foot soldiers included: a narrower sound, a little grit and a short click or hiss at the ends. Do not go overboard. Where filter and clarity conflict, clarity wins.
+- **Clarity** Every word is understood at first hearing, also over music and effects. Check each file with speech recognition on this computer against its words, and remake or reword what it gets wrong. The owner decides by ear.
+- **List** Made again with the files, so words and links always match.
+
+### Before and after
+
 **To ask first** Whether land with cover, such as Forest, Hill, Mountain, Swamp and Urban, moves here from stage 4. The models exist, and without it play tests happen on open ground only. It needs movement costs, cover and concealment, plus board highlights that follow the land. Elevation, water, bridges and overwatch would stay in stage 4.
 
 **Accept**
@@ -109,6 +121,7 @@ The owner starts play testing with this version, so it must be usable without he
 - Every relevant [error](../rules/maps.md#validation) has a test map. Hostile files are refused.
 - A crash loses at most the time since the last backup, and never the saved map.
 - Random matches, replays, saves and hidden twins also run on random valid maps.
+- Every [voice line](../../asset-src/audio/VOICE_LINES.md) has its words and a working link, passes the speech recognition check or is listed as an exception, and the owner accepts the [voices](#voices).
 - The editor follows the [one look](client.md#one-look) and works at 200% text.
 - The game and all tests so far build and run on Windows, postponed from [stage 0](#stage-0--setup).
 - The owner builds a map, plays it with another person and lists what bothers them. The [testing register](../GAMEPLAY_CALLBACKS.md) says what to watch.
