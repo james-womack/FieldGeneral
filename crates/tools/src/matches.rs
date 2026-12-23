@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use filter::Viewer;
 use rules::{
-    actor::Kind,
-    board::{Board, Tile},
+    actor::{Kind, Placed},
+    board::{Board, Layer, Spot, Tile},
     command::{ActorId, Command, GroupOrder, Handle, Order, PlayerId, Reason},
-    data::{BUILT_IN, Building, Data, READY_UNITS, Terrain},
+    data::{BUILT_IN, Building, Data, MovementClass, Terrain, UnitId},
 };
-use sim::{Event, EventKind, Fingerprint, MatchCommand, Seat, Setup, State};
+use sim::{Event, EventKind, Fingerprint, MatchCommand, Players, Seat, Setup, State};
 use view::preview::{self, AttackPreview, MovePreview, visible_tiles};
 
 use crate::{
@@ -78,9 +78,10 @@ pub struct Record {
 }
 
 /// Buildings that need no water.
-const LAND_SITES: [Building; 5] = [
+const LAND_SITES: [Building; 6] = [
     Building::Barracks,
     Building::Factory,
+    Building::Airfield,
     Building::City,
     Building::Refinery,
     Building::Radar,
@@ -117,8 +118,7 @@ pub fn random_setup(random: &mut Random) -> Setup {
             return tile;
         }
     };
-    let kinds = READY_UNITS.map(|id| data.unit_id(id).expect("in the data files"));
-    let seats = (0..2 + random.below(3))
+    let mut seats: Vec<Seat> = (0..2 + random.below(3))
         .map(|_| {
             let index = |tile: Tile| usize::from(tile.y) * usize::from(width) + usize::from(tile.x);
             let hq = place(random);
@@ -133,11 +133,15 @@ pub fn random_setup(random: &mut Random) -> Setup {
             let mut left = data.match_values.base_supply;
             for _ in 0..1 + random.below(5) {
                 let tile = place(random);
-                // Tanks cannot stand on mountains.
-                if terrain[index(tile)] == Terrain::Mountain {
-                    terrain[index(tile)] = Terrain::Hill;
-                }
-                let kind = kinds[random.below(kinds.len())];
+                let kind = UnitId(random.below(data.units.len()));
+                let ground = &mut terrain[index(tile)];
+                *ground = match (data.unit_values(kind).class, *ground) {
+                    (MovementClass::Sea, _) => Terrain::Water,
+                    (MovementClass::Air, land) => land,
+                    // Vehicles cannot stand on mountains.
+                    (_, Terrain::Mountain | Terrain::Water) => Terrain::Hill,
+                    (_, land) => land,
+                };
                 // The first supply must carry them all.
                 let supply = data.unit_values(kind).supply;
                 if supply <= left {
@@ -164,6 +168,15 @@ pub fn random_setup(random: &mut Random) -> Setup {
         wells.insert(tile);
     }
     let board = Board::new(width, terrain).expect("whole rows");
+    let coast = |tile: &Tile| board.is_coast(*tile);
+    for site in seats
+        .iter_mut()
+        .flat_map(|seat: &mut Seat| &mut seat.buildings)
+    {
+        if coast(&site.1) {
+            site.0 = Building::NavalYard;
+        }
+    }
     Setup {
         board: board.with_wells(wells),
         seats,
@@ -294,7 +307,18 @@ fn economic(event: &Event) -> Option<&'static str> {
         EventKind::OrdersLost { .. } => "orders lost",
         EventKind::Deployed { .. } => "deployed",
         EventKind::Upgraded { .. } => "upgrades",
+        EventKind::Scanned { heard, .. } if *heard != Players::default() => "sonar contacts",
         EventKind::Scanned { .. } => "scans",
+        EventKind::Moved(moved) => match (moved.from.layer, moved.stop.layer) {
+            (Layer::Air, Layer::Ground) => "landings",
+            (Layer::Air, Layer::Aboard) => "carrier landings",
+            (Layer::Aboard, Layer::Air) => "launches",
+            (Layer::Surface, Layer::Submerged) => "dives",
+            (Layer::Surface, Layer::Ground) => "beachings",
+            (Layer::Submerged, Layer::Submerged) => "submerged moves",
+            (Layer::Air, Layer::Air) => "flights",
+            _ => return None,
+        },
         EventKind::DrawOffered { .. } => "draw offers",
         EventKind::Surrendered { .. } => "surrenders",
         _ => return None,
@@ -328,7 +352,7 @@ enum Expected {
     Move(ActorId, MovePreview, bool),
     Attack(AttackPreview),
     /// Every hit in sight with its damage and the health it leaves.
-    Blast(PlayerId, Vec<(Tile, bool, u32, u32)>),
+    Blast(PlayerId, Vec<(Spot, bool, u32, u32)>),
 }
 
 fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
@@ -396,16 +420,16 @@ fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
                 let mut own = view.own.iter();
                 let mut others = view.others.iter();
                 let own = own.find(|it| it.actor == handle);
-                let own = own.map(|it| (it.tile, it.kind.is_unit()));
+                let own = own.map(|it| (it.placed().spot, it.kind.is_unit()));
                 own.or_else(|| {
                     let other = others.find(|it| it.actor == handle)?;
-                    Some((other.tile, other.kind.is_unit()))
+                    Some((other.placed().spot, other.kind.is_unit()))
                 })
                 .expect("it is in sight")
             };
             let hits = hits.map(|hit| {
-                let (tile, is_unit) = place(hit.target);
-                (tile, is_unit, hit.damage, hit.after)
+                let (spot, is_unit) = place(hit.target);
+                (spot, is_unit, hit.damage, hit.after)
             });
             let mut hits: Vec<_> = hits.collect();
             hits.sort_unstable();
@@ -421,7 +445,7 @@ fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), Stri
         (EventKind::Moved(moved), Expected::Move(id, expected, changed))
             if moved.contact.is_none() =>
         {
-            let steps: Vec<Tile> = moved.steps.iter().map(|step| step.tile).collect();
+            let steps: Vec<Tile> = moved.steps.iter().map(|step| step.spot.tile).collect();
             let member = table.state.members().find(|(member, _)| member == id);
             let Kind::Unit(unit) = moved.kind else {
                 return false;
@@ -521,8 +545,33 @@ fn check(table: &Table) -> Result<(), String> {
             if !(1..=full).contains(&actor.health) || !named {
                 return fail("a unit has impossible health");
             }
-            if !taken.insert(actor.tile) {
-                return fail("two units share a tile");
+            if actor.layer == Layer::Aboard {
+                let deck = state.actors().iter().find(|(_, ship)| {
+                    ship.owner == actor.owner
+                        && ship.spot() == Spot::new(actor.tile, Layer::Surface)
+                });
+                let ship = deck.and_then(|(_, ship)| ship.kind.unit());
+                let room = ship.map_or(0, |ship| state.data().unit_values(ship).hangar());
+                let aboard = state.actors().values();
+                let aboard = aboard.filter(|it| it.spot() == actor.spot()).count();
+                if aboard > room as usize {
+                    return fail("an aircraft is aboard nothing");
+                }
+            } else if !taken.insert(actor.spot()) {
+                return fail("two units share a spot");
+            }
+            let class = state.data().unit_values(unit).class;
+            let land = state.board().terrain(actor.tile);
+            let fits = match actor.layer {
+                Layer::Air | Layer::Aboard => class == MovementClass::Air,
+                Layer::Surface | Layer::Submerged => {
+                    class == MovementClass::Sea && land == Some(Terrain::Water)
+                }
+                Layer::Ground if class == MovementClass::Sea => land == Some(Terrain::Beach),
+                Layer::Ground => land != Some(Terrain::Water),
+            };
+            if !fits {
+                return fail("a unit is where it cannot be");
             }
         }
         match (actor.owner, actor.due) {
@@ -545,8 +594,10 @@ fn check(table: &Table) -> Result<(), String> {
         {
             let occupied = building.owner.is_some()
                 && state.actors().values().any(|actor| {
+                    let unit = actor.kind.unit();
+                    let class = unit.map(|unit| state.data().unit_values(unit).class);
                     actor.tile == building.tile
-                        && actor.kind.is_unit()
+                        && class.is_some_and(|class| class.is_land())
                         && actor.owner != building.owner
                 });
             if state.open_group().is_some() && occupied == building.works() {
@@ -595,7 +646,14 @@ fn check(table: &Table) -> Result<(), String> {
         for (tile, terrain) in state.known_board(player).tiles() {
             // Trees in sight may hide someone, so there a view shows more than the player finds.
             let hides = state.data().terrain(terrain).conceals;
-            let finds = state.sees(player, tile);
+            // Any foot unit or ship there would be found.
+            let kind = Kind::Unit(UnitId(0));
+            let layer = match terrain {
+                Terrain::Water => Layer::Surface,
+                _ => Layer::Ground,
+            };
+            let spot = Spot::new(tile, layer);
+            let finds = state.sees(player, Placed { kind, spot });
             if seen.contains(&tile) != finds && !(hides && !finds) {
                 return fail("a view shows the wrong tiles as seen");
             }
@@ -604,7 +662,7 @@ fn check(table: &Table) -> Result<(), String> {
             let own = state
                 .actor(*id)
                 .is_some_and(|actor| actor.owner == Some(player));
-            if own || known.visible != state.sees(player, known.tile) {
+            if own || known.visible != state.sees(player, known.placed()) {
                 return fail("a player knows something wrong");
             }
         }

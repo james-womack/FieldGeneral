@@ -69,7 +69,10 @@ fn contact_in_trees_reveals_the_blocker_and_locks_the_move() {
     let EventKind::Moved(moved) = &events[0].kind else {
         panic!("a move comes first")
     };
-    assert_eq!((moved.contact, moved.stop), (Some(unit(6, 1)), tile(5, 0)));
+    assert_eq!(
+        (moved.contact, moved.stop),
+        (Some(unit(6, 1)), rules::board::Spot::ground(tile(5, 0)))
+    );
     let list = game.state.undo_list();
     assert_eq!(list[0].2, Some(Reason::Locked(Lock::Sighting)));
     assert_eq!(knows(&game, A, unit(6, 1)), Some(true));

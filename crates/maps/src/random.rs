@@ -16,7 +16,7 @@ use rules::{
 use crate::{Building, Ground, HQ, Map, OIL_WELL, Problem, SIDES, Unit, check};
 
 /// Goes up with every change to the steps, since old seeds then give other maps.
-pub const GENERATOR: u32 = 2;
+pub const GENERATOR: u32 = 3;
 /// Tries until the choices count as impossible.
 const TRIES: u64 = 200;
 /// Between the points of the noise, in tiles.
@@ -52,6 +52,8 @@ pub struct Choices {
     pub forest: Amount,
     /// Hills and mountains.
     pub hills: Amount,
+    /// Lakes and seas with beaches. With enough of it both sides get a Naval Yard.
+    pub water: Amount,
     /// HQs with a Barracks and a Factory, neutral sites and Oil Wells. Only land without this.
     pub buildings: bool,
     pub units: bool,
@@ -131,6 +133,13 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
             Terrain::Hill
         };
     }
+    // Water where the ground is lowest, so it never cuts into mountains more than it must.
+    let wet = half * choices.water.percent() / 100;
+    let water = ranked(&mut random).into_iter();
+    let water = water.filter(|&place| land[place] == Terrain::Plains);
+    for place in water.take(wet).collect::<Vec<_>>() {
+        land[place] = Terrain::Water;
+    }
     let mut lay = |random: &mut Random, terrain: Terrain, tiles: usize| {
         let order = ranked(random).into_iter();
         let mut left = tiles;
@@ -172,7 +181,10 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
             for y in 0..choices.height {
                 let tile = Tile::new(x, y);
                 let near = tile.distance(hq);
-                let blocked = matches!(land[place(tile)], Terrain::Mountain | Terrain::Swamp);
+                let blocked = matches!(
+                    land[place(tile)],
+                    Terrain::Mountain | Terrain::Swamp | Terrain::Water
+                );
                 if near <= 1 || near <= 3 && blocked {
                     land[place(tile)] = Terrain::Plains;
                 }
@@ -182,8 +194,25 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
     let ground = |land: &[Terrain], tile: Tile| land[place(tile)];
     // A road between the starts, around mountains where that is not too far.
     for tile in road(hq, turned(hq), choices, |tile| ground(&land, tile)) {
-        if tile != hq && tile != turned(hq) {
+        // Without bridges a road ends at the water and goes on behind it.
+        let wet = ground(&land, tile) == Terrain::Water;
+        if tile != hq && tile != turned(hq) && !wet {
             land[place(tile)] = Terrain::Road;
+        }
+    }
+
+    // Half of the coast is beach, where landers land.
+    let sides = |tile: Tile| {
+        let inside = move |it: &Tile| it.x < choices.width && it.y < choices.height;
+        let sides = rules::board::Direction::ALL.into_iter();
+        sides.filter_map(move |side| tile.step(side)).filter(inside)
+    };
+    for at in 0..half {
+        let tile = Tile::new((at % width) as u8, (at / width) as u8);
+        let coast = sides(tile).any(|it| ground(&land, it) == Terrain::Water);
+        let open = !matches!(land[at], Terrain::Water | Terrain::Mountain | Terrain::Road);
+        if coast && open && tile.distance(hq) > 1 && random.below(2) == 0 {
+            land[at] = Terrain::Beach;
         }
     }
 
@@ -208,7 +237,8 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
             free.retain(|&tile| {
                 let near = tile.distance(hq);
                 let land = ground(land, tile);
-                let fits = land == Terrain::Plains || any && land != Terrain::Road;
+                let wet = matches!(land, Terrain::Water | Terrain::Beach);
+                let fits = land == Terrain::Plains || any && land != Terrain::Road && !wet;
                 fits && (least..=most).contains(&near)
                     && near < tile.distance(turned(hq))
                     // Two tiles apart, so nothing closes a way.
@@ -242,6 +272,7 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
                         let near = Tile::new(x, y).distance(tile);
                         let land = &mut land[place(Tile::new(x, y))];
                         let blocked = matches!(land, Terrain::Mountain | Terrain::Swamp);
+                        let blocked = blocked || *land == Terrain::Water;
                         if near == 0 || near == 1 && blocked {
                             *land = Terrain::Plains;
                         }
@@ -256,6 +287,25 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
                 add(kind, nobody, tile);
             }
         }
+        // A Naval Yard on the nearest coast, where there is enough water to matter.
+        if matches!(choices.water, Amount::Some | Amount::Much) {
+            let mut near: Vec<Tile> = all.clone();
+            near.retain(|&tile| {
+                let close = tile.distance(hq) < tile.distance(turned(hq));
+                let free = !matches!(ground(&land, tile), Terrain::Water | Terrain::Mountain);
+                let room = |other: &Tile| other.distance(tile) >= 2;
+                let coast = sides(tile).any(|it| ground(&land, it) == Terrain::Water);
+                close && free && coast && buildings.keys().all(room)
+            });
+            near.sort_by_key(|&tile| (tile.distance(hq), tile.y, tile.x));
+            if let Some(&tile) = near.first() {
+                land[place(tile)] = Terrain::Plains;
+                for (seat, tile) in own.into_iter().zip([tile, turned(tile)]) {
+                    let kind = "naval_yard".into();
+                    buildings.insert(tile, Building { kind, seat });
+                }
+            }
+        }
     }
     if choices.units {
         let mut free: Vec<Tile> = all
@@ -266,7 +316,7 @@ fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
                 let near = tile.distance(hq);
                 (1..=4).contains(&near) && near < tile.distance(turned(hq))
             })
-            .filter(|&tile| ground(&land, tile) != Terrain::Mountain)
+            .filter(|&tile| !matches!(ground(&land, tile), Terrain::Mountain | Terrain::Water))
             .collect();
         // One more of each on every six hundred tiles, as long as an HQ alone can supply them.
         let army = |more: usize| [("engineer", 1), ("tank", 2 + more), ("infantry", 2 + more)];
@@ -328,6 +378,7 @@ fn road(from: Tile, to: Tile, choices: &Choices, land: impl Fn(Tile) -> Terrain)
             }
             let cost = cost
                 + match land(next) {
+                    Terrain::Water => 12,
                     Terrain::Mountain => 9,
                     Terrain::Hill | Terrain::Swamp => 4,
                     Terrain::Forest => 3,

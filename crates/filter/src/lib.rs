@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::Kind,
-    board::Tile,
+    board::Spot,
     command::{ActionNumber, ActorId, Command, Handle, Job, PlayerId},
     data::Building,
 };
@@ -94,13 +94,14 @@ impl Viewer {
         Handle(place as u32)
     }
 
-    fn seen(&mut self, actor: ActorId, owner: Option<PlayerId>, kind: Kind, tile: Tile) -> Seen {
+    fn seen(&mut self, actor: ActorId, owner: Option<PlayerId>, kind: Kind, spot: Spot) -> Seen {
         let actor = self.name(actor);
         Seen {
             actor,
             owner,
             kind,
-            tile,
+            tile: spot.tile,
+            layer: spot.layer,
         }
     }
 
@@ -278,7 +279,7 @@ impl Viewer {
                 }
                 ShownEvent::Built {
                     actor: self.name(*actor),
-                    building: self.seen(*building, Some(me), *kind, *tile),
+                    building: self.seen(*building, Some(me), *kind, Spot::ground(*tile)),
                 }
             }
             EventKind::Cleared { player, tile, seen } => {
@@ -334,7 +335,7 @@ impl Viewer {
                 }
             }
             EventKind::Unloaded(unloaded) if unloaded.player == me => {
-                let (kind, tile) = (unloaded.kind, unloaded.tile);
+                let (kind, tile) = (unloaded.kind, Spot::ground(unloaded.tile));
                 let passenger = self.seen(unloaded.passenger, Some(me), kind, tile);
                 if unloaded.contact.is_none() {
                     self.forecast.insert(Entry {
@@ -438,7 +439,7 @@ impl Viewer {
                 number,
                 unit,
                 kind,
-                tile,
+                spot,
             } => {
                 if *player != me {
                     return None;
@@ -450,7 +451,7 @@ impl Viewer {
                 ShownEvent::Deployed {
                     producer,
                     number: *number,
-                    unit: self.seen(*unit, Some(me), *kind, *tile),
+                    unit: self.seen(*unit, Some(me), *kind, *spot),
                 }
             }
             EventKind::Upgraded {
@@ -469,11 +470,16 @@ impl Viewer {
             }
             EventKind::Scanned {
                 player,
+                action,
                 actor,
                 found,
+                heard,
                 ..
             } => {
                 if *player != me {
+                    if heard.has(me) {
+                        self.held.insert(*action, event.clone());
+                    }
                     return None;
                 }
                 ShownEvent::Scanned {
@@ -594,16 +600,24 @@ impl Viewer {
                 }
                 EventKind::Bombarded(fired) => self.blast(&fired)?,
                 EventKind::Repaired(repaired) if repaired.seen.has(me) => self.repaired(&repaired),
+                EventKind::Scanned {
+                    player,
+                    actor,
+                    from,
+                    ..
+                } => ShownEvent::SeenScan {
+                    scanner: self.seen(actor, Some(player), from.kind, from.spot),
+                },
                 EventKind::Boarded(it) if it.from_seen.has(me) => {
                     let owner = Some(it.player);
-                    let passenger = self.seen(it.passenger, owner, it.kind, it.from);
+                    let passenger = self.seen(it.passenger, owner, it.kind, Spot::ground(it.from));
                     let craft = it.craft_seen.has(me);
                     let craft = craft.then(|| self.seen(it.craft, owner, it.craft_kind, it.at));
                     ShownEvent::SeenBoarding { passenger, craft }
                 }
                 EventKind::Unloaded(it) if it.contact.is_none() && it.seen.has(me) => {
                     let owner = Some(it.player);
-                    let passenger = self.seen(it.passenger, owner, it.kind, it.tile);
+                    let passenger = self.seen(it.passenger, owner, it.kind, Spot::ground(it.tile));
                     let craft = it.craft_seen.has(me);
                     let craft = craft.then(|| self.seen(it.craft, owner, it.craft_kind, it.at));
                     ShownEvent::SeenUnloading { passenger, craft }
@@ -685,7 +699,7 @@ impl Viewer {
             .steps
             .iter()
             .map(|step| ShownStep {
-                tile: step.tile,
+                spot: step.spot,
                 sighted: step.sighted.iter().map(|&enemy| self.name(enemy)).collect(),
             })
             .collect();
@@ -701,15 +715,15 @@ impl Viewer {
     /// The parts of an opponent's move this player saw when it happened.
     fn seen_move(&mut self, moved: &Moved) -> Option<ShownEvent> {
         let start = (moved.from, moved.from_seen);
-        let steps = moved.steps.iter().map(|step| (step.tile, step.seen));
+        let steps = moved.steps.iter().map(|step| (step.spot, step.seen));
         let mut places: Vec<_> = [start].into_iter().chain(steps).collect();
         if places.last().is_some_and(|last| last.0 != moved.stop) {
             places.push((moved.stop, moved.stop_seen));
         }
-        let parts: Vec<Vec<Tile>> = places
+        let parts: Vec<Vec<Spot>> = places
             .split(|(_, seen)| !seen.has(self.player))
             .filter(|part| !part.is_empty())
-            .map(|part| part.iter().map(|(tile, _)| *tile).collect())
+            .map(|part| part.iter().map(|(spot, _)| *spot).collect())
             .collect();
         if parts.is_empty() {
             return None;
@@ -795,14 +809,15 @@ impl Viewer {
                     self.forecast.insert(entry);
                 }
                 ShownEvent::Spotted {
-                    seen: self.seen(actor, known.owner, known.kind, known.tile),
+                    seen: self.seen(actor, known.owner, known.kind, known.placed().spot),
                     health: health(known.kind, known.health),
                     entry,
                 }
             }
             SightChange::Lost { marker } => ShownEvent::LostSight {
                 actor: handle,
-                marker: marker.map(|known| self.seen(actor, known.owner, known.kind, known.tile)),
+                marker: marker
+                    .map(|known| self.seen(actor, known.owner, known.kind, known.placed().spot)),
             },
             SightChange::Cleared => ShownEvent::MarkerCleared { actor: handle },
         }
@@ -828,6 +843,7 @@ impl Viewer {
                 actor: name(id),
                 kind: actor.kind,
                 tile: actor.tile,
+                layer: actor.layer,
                 health: health(actor.kind, actor.health),
                 rest: actor.rest,
                 suspended: !actor.works(),
@@ -863,6 +879,7 @@ impl Viewer {
                 owner: known.owner,
                 kind: known.kind,
                 tile: known.tile,
+                layer: known.layer,
                 health: health(known.kind, known.health)
                     .filter(|_| known.visible || known.kind.is_building()),
                 claims: known.claims,
@@ -900,7 +917,8 @@ impl Viewer {
                         blocked,
                     })
                     .collect(),
-                scanned: state.scans().into_iter().collect(),
+                scanned: state.scans(false).into_iter().collect(),
+                pinged: state.scans(true).into_iter().collect(),
             }),
             next_command: state.next_command(me),
             eliminated: state

@@ -1,15 +1,10 @@
 //! What a craft carries and where units get on and off (docs/rules/transport.md).
 
 use crate::{
-    board::{Board, Tile},
+    actor::Placed,
+    board::{Board, Layer, Tile},
     data::{Ability, Data, MovementClass, Terrain, UnitId},
 };
-
-/// Whether a unit can carry others at all.
-pub fn is_craft(data: &Data, unit: UnitId) -> bool {
-    let mut abilities = data.unit_values(unit).abilities.iter();
-    abilities.any(|ability| matches!(ability, Ability::Carry { .. }))
-}
 
 /// Whether a craft with these units aboard has room for one more.
 pub fn has_room(data: &Data, craft: UnitId, aboard: &[UnitId], passenger: UnitId) -> bool {
@@ -40,10 +35,16 @@ pub fn has_room(data: &Data, craft: UnitId, aboard: &[UnitId], passenger: UnitId
     }
 }
 
-/// Whether a unit on `land` and a craft at `craft_at` are next to each other in the right way. A
-/// vessel afloat works only with a Beach.
-pub fn reaches(data: &Data, board: &Board, craft: UnitId, craft_at: Tile, land: Tile) -> bool {
-    let afloat = data.unit_values(craft).class == MovementClass::Sea
-        && board.terrain(craft_at) != Some(Terrain::Beach);
-    craft_at.distance(land) == 1 && (!afloat || board.terrain(land) == Some(Terrain::Beach))
+/// Whether a unit on `land` and a craft are next to each other in the right way. A vessel afloat
+/// works only with a Beach, and a copter only in the air.
+pub fn reaches(data: &Data, board: &Board, craft: Placed, land: Tile) -> bool {
+    let Some(unit) = craft.kind.unit() else {
+        return false;
+    };
+    let fits = match (data.unit_values(unit).class, craft.spot.layer) {
+        (MovementClass::Air, layer) => layer == Layer::Air,
+        (MovementClass::Sea, Layer::Surface) => board.terrain(land) == Some(Terrain::Beach),
+        (_, layer) => layer == Layer::Ground,
+    };
+    fits && craft.spot.tile.distance(land) == 1
 }

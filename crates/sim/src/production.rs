@@ -7,15 +7,16 @@ use alloc::{
 
 use rules::{
     actor::Kind,
-    board::{Direction, Tile},
+    board::{Direction, Layer, Spot, Tile},
+    combat::{blast_tiles, sonar_tiles},
     command::{ActorId, Lock, OrderNumber, PlayerId, Reason},
-    data::{Building, Data, READY_UNITS, Tier, UnitId},
-    economy::{SLOTS, build_ticks, capacity, exits, makes, offers, stands_on},
+    data::{Ability, Building, MovementClass, Tier, UnitId},
+    economy::{SLOTS, build_ticks, capacity, exits, layer_on, makes, offers},
 };
 
 use crate::{
-    event::{Event, EventKind, Undelivered},
-    state::{Action, Actor, Effect, Fresh, Member, Progress, Slot, State},
+    event::{Event, EventKind, Players, Undelivered},
+    state::{Action, Actor, Effect, Fresh, Member, Progress, Scan, Slot, State},
     turn::priority,
 };
 
@@ -143,6 +144,15 @@ impl State {
         self.now.actors[&id].kind == Kind::Building(Building::Radar)
     }
 
+    fn has_sonar(&self, id: ActorId) -> bool {
+        self.unit(id).is_some_and(|unit| unit.can(Ability::Sonar))
+    }
+
+    /// Whether this actor scans at all.
+    pub(crate) fn can_scan(&self, id: ActorId) -> bool {
+        self.is_radar(id) || self.has_sonar(id)
+    }
+
     /// The opening check of a building: orders, upgrade, cancellation and Radar scans.
     pub(crate) fn can_manage(&self, player: PlayerId, id: ActorId) -> bool {
         if self.is_radar(id) {
@@ -178,7 +188,8 @@ impl State {
             let class = self.setup.data.unit_values(unit).class;
             let to = tile.step(direction);
             let board = self.known_board(player);
-            if !to.is_some_and(|to| stands_on(&self.setup.data, board, class, to)) {
+            let fits = to.and_then(|to| layer_on(&self.setup.data, board, class, to));
+            if class == MovementClass::Air || fits.is_none() {
                 return Err(Reason::NoExit);
             }
         }
@@ -330,7 +341,7 @@ impl State {
         };
         self.group_mut().members.insert(id, after);
         self.actor_mut(id).advanced = true;
-        let seen = self.others_shown(player, self.now.actors[&id].tile);
+        let seen = self.others_shown(player, self.now.actors[&id].placed());
         let upgraded = EventKind::Upgraded {
             player,
             building: id,
@@ -345,7 +356,8 @@ impl State {
         Ok(())
     }
 
-    /// Shows every enemy around a Radar until the group ends, hidden ones too (7.19).
+    /// Shows every enemy around a Radar until the group ends, hidden ones too (7.19), or every
+    /// submerged submarine around a vessel with sonar, whose owner then notices.
     pub(crate) fn order_scan(
         &mut self,
         player: PlayerId,
@@ -353,21 +365,30 @@ impl State {
         events: &mut Vec<Event>,
     ) -> Result<(), Reason> {
         let before = self.ready(player, id)?;
-        if !self.is_radar(id) {
+        if !self.can_scan(id) {
             return Err(Reason::CannotScan);
         }
-        if before.ap < 2 {
+        let (sonar, values) = (self.has_sonar(id), &self.setup.data.match_values);
+        let cost = if sonar { values.sonar_ap } else { 2 };
+        if before.ap < cost {
             return Err(Reason::NotEnoughAp);
         }
         let knew = self.known(player).clone();
-        let middle = self.now.actors[&id].tile;
-        let radius = self.setup.data.match_values.radar_radius;
-        let tiles = self.now.board.tiles().map(|(tile, _)| tile);
-        let tiles: BTreeSet<Tile> = tiles
-            .filter(|tile| tile.distance(middle) <= radius)
-            .collect();
+        let from = self.now.actors[&id].placed();
+        let (data, board, middle) = (&self.setup.data, &self.now.board, from.spot.tile);
+        let tiles: BTreeSet<Tile> = match sonar {
+            true => sonar_tiles(data, board, middle).collect(),
+            false => blast_tiles(board, values.radar_radius, middle).collect(),
+        };
+        let mut heard = Players::default();
+        for actor in self.now.actors.values().filter(|_| sonar) {
+            let reached = actor.layer == Layer::Submerged && tiles.contains(&actor.tile);
+            if let Some(owner) = actor.owner.filter(|&owner| reached && owner != player) {
+                heard.add(owner);
+            }
+        }
         let after = Member {
-            ap: before.ap - 2,
+            ap: before.ap - cost,
             ..before
         };
         self.group_mut().members.insert(id, after);
@@ -378,7 +399,12 @@ impl State {
             before,
             held: false,
             lock: Some(Lock::Scan),
-            effect: Effect::Scanned(tiles),
+            effect: Effect::Scanned(Scan {
+                tiles,
+                sonar,
+                from,
+                heard,
+            }),
         };
         self.group_mut().actions.push(action.clone());
         self.look(player);
@@ -390,11 +416,16 @@ impl State {
             player,
             action: number,
             actor: id,
+            from,
             found,
+            heard,
         };
         self.push(events, scanned);
         self.tell(player, &knew, events);
-        self.release(&[action], events);
+        // A vessel may have come here first.
+        let mut locked = self.lock_needed();
+        locked.push(action);
+        self.release(&locked, events);
         Ok(())
     }
 
@@ -428,15 +459,15 @@ impl State {
         let placed = allocate(&self.contenders());
         if !placed.is_empty() {
             let before: Vec<_> = self.players().map(|id| self.known(id).clone()).collect();
-            for (producer, tile) in placed {
-                self.deploy(producer, tile);
+            for (producer, spot) in placed {
+                self.deploy(producer, spot);
             }
             self.everyone_looks(before, events);
         }
         self.check_result(events);
     }
 
-    fn deploy(&mut self, producer: ActorId, tile: Tile) {
+    fn deploy(&mut self, producer: ActorId, spot: Spot) {
         let site = self.actor_mut(producer);
         let (owner, at) = (site.owner.expect("it has an owner"), site.tile);
         let slot = site.slots.remove(0);
@@ -445,19 +476,19 @@ impl State {
         let kind = Kind::Unit(slot.unit);
         let number = slot.number;
         let unit = ActorId::Trained { at, number };
-        let actor = Actor::new(&self.setup.data, self.now.tick, Some(owner), kind, tile);
+        let actor = Actor::new(&self.setup.data, self.now.tick, Some(owner), kind, spot);
         self.now.actors.insert(unit, actor);
         self.now.players[owner.index()].fresh.push(Fresh {
             unit,
             producer,
             order: number,
             kind,
-            tile,
+            spot,
         });
     }
 
     /// Finished orders that could come out now, by priority, each with its free exits.
-    fn contenders(&self) -> Vec<(ActorId, Vec<Tile>)> {
+    fn contenders(&self) -> Vec<(ActorId, Vec<Spot>)> {
         let mut found = Vec::new();
         for (&id, actor) in &self.now.actors {
             let Some(slot) = actor.slots.first() else {
@@ -488,12 +519,12 @@ impl State {
         producer: Tile,
         unit: UnitId,
         preferred: Option<Direction>,
-    ) -> Vec<Tile> {
+    ) -> Vec<Spot> {
         let data = &self.setup.data;
         let class = data.unit_values(unit).class;
         exits(data, &self.now.board, class, producer, preferred)
-            .filter(|&tile| {
-                let here = self.now.actors.values().filter(|it| it.tile == tile);
+            .filter(|&spot| {
+                let here = self.now.actors.values().filter(|it| it.spot() == spot);
                 let mut here = here.peekable();
                 here.all(|it| it.kind.is_building() && it.owner == Some(owner))
             })
@@ -564,8 +595,8 @@ impl State {
 
 /// Gives each order at most one tile and each tile at most one order (7.38). As many as possible
 /// come out. Among equal numbers the earliest orders win, and then get their best exits.
-fn allocate(orders: &[(ActorId, Vec<Tile>)]) -> Vec<(ActorId, Tile)> {
-    let mut chosen: Vec<&(ActorId, Vec<Tile>)> = Vec::new();
+fn allocate(orders: &[(ActorId, Vec<Spot>)]) -> Vec<(ActorId, Spot)> {
+    let mut chosen: Vec<&(ActorId, Vec<Spot>)> = Vec::new();
     for order in orders {
         chosen.push(order);
         if !all_fit(&chosen, &BTreeSet::new()) {
@@ -591,12 +622,12 @@ fn allocate(orders: &[(ActorId, Vec<Tile>)]) -> Vec<(ActorId, Tile)> {
 }
 
 /// Whether every one of these orders can have its own tile.
-fn all_fit(orders: &[&(ActorId, Vec<Tile>)], taken: &BTreeSet<Tile>) -> bool {
+fn all_fit(orders: &[&(ActorId, Vec<Spot>)], taken: &BTreeSet<Spot>) -> bool {
     fn give(
         order: usize,
-        orders: &[&(ActorId, Vec<Tile>)],
-        tried: &mut BTreeSet<Tile>,
-        given: &mut BTreeMap<Tile, usize>,
+        orders: &[&(ActorId, Vec<Spot>)],
+        tried: &mut BTreeSet<Spot>,
+        given: &mut BTreeMap<Spot, usize>,
     ) -> bool {
         for &tile in &orders[order].1 {
             if !tried.insert(tile) {
@@ -614,26 +645,21 @@ fn all_fit(orders: &[&(ActorId, Vec<Tile>)], taken: &BTreeSet<Tile>) -> bool {
     (0..orders.len()).all(|order| give(order, orders, &mut taken.clone(), &mut given))
 }
 
-/// Whether a match can hold this unit so far.
-pub(crate) fn is_ready(data: &Data, unit: UnitId) -> bool {
-    let values = data.units.get(unit.0);
-    values.is_some_and(|values| READY_UNITS.contains(&values.id.as_str()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn order(x: u8, free: &[u8]) -> (ActorId, Vec<Tile>) {
-        let free = free.iter().map(|&y| Tile::new(0, y)).collect();
+    fn order(x: u8, free: &[u8]) -> (ActorId, Vec<Spot>) {
+        let free = free.iter().map(|&y| Spot::ground(Tile::new(0, y)));
+        let free = free.collect();
         (ActorId::StartBuilding(Tile::new(x, 0)), free)
     }
 
-    fn rows(orders: &[(ActorId, Vec<Tile>)]) -> Vec<(u8, u8)> {
+    fn rows(orders: &[(ActorId, Vec<Spot>)]) -> Vec<(u8, u8)> {
         let placed = allocate(orders).into_iter();
         placed
-            .map(|(id, tile)| match id {
-                ActorId::StartBuilding(at) => (at.x, tile.y),
+            .map(|(id, spot)| match id {
+                ActorId::StartBuilding(at) => (at.x, spot.tile.y),
                 _ => unreachable!("made above"),
             })
             .collect()

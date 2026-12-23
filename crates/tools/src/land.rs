@@ -4,22 +4,27 @@
 use std::collections::BTreeSet;
 
 use maps::{Map, OIL_WELL, Start, read, start, write};
-use rules::{
-    data::{Data, MovementClass, READY_UNITS, Terrain},
-    numbers::Quarters,
-};
+use rules::data::{Data, MovementClass};
 use sim::{Seat, Setup};
 
 use crate::random::Random;
 
 /// Symbols of all land, with open ground more often.
-const GROUND: &str = "......===::bffffsshhh^^uu";
+const GROUND: &str = "......===::bffffsshhh^^uu~~~";
 
 /// The HQ of a seat and its units by kind and place.
 pub type Army<'a> = ((u8, u8), Vec<(&'a str, u8, u8)>);
 
 /// Buildings that any seat or nobody can have.
-const SITES: [&str; 5] = ["barracks", "factory", "city", "refinery", "radar"];
+const SITES: [&str; 7] = [
+    "barracks",
+    "factory",
+    "airfield",
+    "naval_yard",
+    "city",
+    "refinery",
+    "radar",
+];
 
 /// Land that neither hides anyone nor stands in the way.
 const OPEN: &str = "....==::bbssshhhuuu";
@@ -90,11 +95,12 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
     let mut site = |random: &mut Random, rows: &mut Vec<Vec<u8>>, kind: &str, seat: &str| {
         let (x, y) = place(random);
         let land = match kind {
-            OIL_WELL => b".:h=",
+            OIL_WELL => b".:h~",
             _ => b".=.=",
         };
         rows[y][x] = land[random.below(4)];
         // Every producer needs a way out. Hills let everyone through.
+        let yard = kind == "naval_yard";
         for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
             let near = (x.checked_add_signed(dx), y.checked_add_signed(dy));
             if let (Some(x), Some(y)) = near
@@ -102,7 +108,7 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
                 && y < height
                 && matches!(rows[y][x], b'^' | b's')
             {
-                rows[y][x] = b'h';
+                rows[y][x] = if yard { b'~' } else { b'h' };
             }
         }
         buildings.push_str(&format!(
@@ -125,10 +131,14 @@ fn any_map(random: &mut Random, data: &Data) -> Map {
     for seat in 1..=2 {
         for _ in 0..random.below(6) {
             let (x, y) = place(random);
-            let kind = READY_UNITS[random.below(READY_UNITS.len())];
-            if rows[y][x] == b'^' && !climbs(data, kind) {
-                rows[y][x] = b'h';
-            }
+            let unit = &data.units[random.below(data.units.len())];
+            let (kind, ground) = (&unit.id, &mut rows[y][x]);
+            *ground = match (unit.class, *ground) {
+                (MovementClass::Sea, _) => b'~',
+                (MovementClass::Wheeled | MovementClass::Tracked, b'^' | b'~') => b'h',
+                (MovementClass::Foot, b'~') => b'b',
+                (_, ground) => ground,
+            };
             units.push_str(&format!(
                 "(kind: \"{kind}\", seat: {seat}, x: {x}, y: {y}),"
             ));
@@ -150,15 +160,6 @@ fn file(random: &mut Random, rows: &[Vec<u8>], buildings: &str, units: &str) -> 
          buildings: [{buildings}], units: [{units}], triggers: [])"
     );
     read(&text).unwrap_or_else(|error| panic!("{error}\n{text}"))
-}
-
-fn climbs(data: &Data, kind: &str) -> bool {
-    let unit = data.unit(kind).expect("ready units exist");
-    let cost: Option<Quarters> = match unit.class {
-        MovementClass::Foot => data.terrain(Terrain::Mountain).foot,
-        _ => data.terrain(Terrain::Mountain).tracked,
-    };
-    cost.is_some()
 }
 
 /// What a match takes from a random map, saved and loaded once.

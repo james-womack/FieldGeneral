@@ -10,87 +10,87 @@ use alloc::{
 use core::mem;
 
 use rules::{
-    actor::Kind,
-    board::{Board, Tile},
-    combat::{detects, line, sees_tile},
+    actor::Placed,
+    board::{Board, Layer, Spot, Tile},
+    combat::{detects, line, radar_shows, sees_tile, sight},
     command::{ActorId, Job, PlayerId},
     data::Terrain,
 };
 
 use crate::{
     event::{Event, EventKind, Hit, Players, SightChange, WakeCause},
-    state::{Action, Actor, Effect, Known, State},
+    state::{Action, Actor, Effect, Known, Scan, State},
 };
 
 impl State {
-    pub(crate) fn sight(&self, kind: Kind) -> u32 {
-        match kind {
-            Kind::Unit(unit) => self.setup.data.unit_values(unit).sight,
-            Kind::Building(_) => self.setup.data.match_values.building_sight,
-        }
+    /// Whether this actor alone sees someone. A suspended building sees nothing.
+    pub(crate) fn detects(&self, actor: &Actor, target: Placed) -> bool {
+        actor.works() && self.detects_from(actor.placed(), target)
     }
 
-    /// Whether this actor alone sees who is on a tile. A suspended building sees nothing.
-    pub(crate) fn detects(&self, actor: &Actor, tile: Tile) -> bool {
-        actor.works() && self.detects_from(actor.kind, actor.tile, tile)
+    /// The same for an eye anywhere.
+    pub(crate) fn detects_from(&self, eye: Placed, target: Placed) -> bool {
+        detects(&self.setup.data, &self.now.board, eye, target)
     }
 
-    /// The same for an actor of this kind on any tile.
-    pub(crate) fn detects_from(&self, kind: Kind, from: Tile, tile: Tile) -> bool {
-        let (data, board) = (&self.setup.data, &self.now.board);
-        detects(data, board, self.sight(kind), from, tile)
-    }
-
-    /// Whether a player sees who is on a tile now, as far as they were shown. Trees show their
-    /// ground from farther away, but that never clears a marker.
-    pub fn sees(&self, player: PlayerId, tile: Tile) -> bool {
-        let fresh = &self.now.players[player.index()].fresh;
-        self.scanned(player, tile)
+    /// Whether a player sees someone who is or would be there now, as far as they were shown. Trees
+    /// show their ground from farther away, but that never clears a marker.
+    pub fn sees(&self, player: PlayerId, target: Placed) -> bool {
+        self.scanned(player, target.spot)
             || self.now.actors.iter().any(|(&id, actor)| {
-                actor.owner == Some(player)
-                    && self.detects(actor, tile)
-                    && !fresh.iter().any(|fresh| fresh.unit == id)
+                actor.owner == Some(player) && self.detects(actor, target) && !self.is_fresh(id)
             })
     }
 
     /// The same with deployed units the player does not know about yet.
-    fn really_sees(&self, player: PlayerId, tile: Tile) -> bool {
+    fn really_sees(&self, player: PlayerId, target: Placed) -> bool {
         let mut actors = self.now.actors.values();
-        self.scanned(player, tile)
-            || actors.any(|actor| actor.owner == Some(player) && self.detects(actor, tile))
+        self.scanned(player, target.spot)
+            || actors.any(|actor| actor.owner == Some(player) && self.detects(actor, target))
     }
 
-    /// Whether a Radar scan of the open group shows a tile to a player.
-    fn scanned(&self, player: PlayerId, tile: Tile) -> bool {
-        let group = self
-            .now
-            .open
-            .as_ref()
-            .filter(|group| group.player == player);
-        let mut actions = group.into_iter().flat_map(|group| &group.actions);
-        actions
-            .any(|action| matches!(&action.effect, Effect::Scanned(tiles) if tiles.contains(&tile)))
-    }
-
-    /// Every tile the player in control sees only because of a scan.
-    pub fn scans(&self) -> BTreeSet<Tile> {
-        let actions = self.now.open.iter().flat_map(|group| &group.actions);
-        let scans = actions.filter_map(|action| match &action.effect {
-            Effect::Scanned(tiles) => Some(tiles),
+    /// Scans of the open group, if it is this player's.
+    fn scans_of(&self, player: PlayerId) -> impl Iterator<Item = &Scan> {
+        let group = self.now.open.iter();
+        let group = group.filter(move |group| group.player == player);
+        let actions = group.flat_map(|group| &group.actions);
+        actions.filter_map(|action| match &action.effect {
+            Effect::Scanned(scan) => Some(scan),
             _ => None,
-        });
-        scans.flatten().copied().collect()
+        })
+    }
+
+    /// Whether a scan of the open group shows a player who is there.
+    fn scanned(&self, player: PlayerId, spot: Spot) -> bool {
+        self.scans_of(player).any(|scan| scan.shows(spot))
+    }
+
+    /// Every tile that Radar scans, or sonar scans, show the player in control.
+    pub fn scans(&self, sonar: bool) -> BTreeSet<Tile> {
+        let player = self.now.open.as_ref().map(|group| group.player);
+        let scans = player.into_iter().flat_map(|player| self.scans_of(player));
+        let scans = scans.filter(|scan| scan.sonar == sonar);
+        scans.flat_map(|scan| &scan.tiles).copied().collect()
     }
 
     /// Whether a player sees the ground of a tile as far as they know the land.
     pub(crate) fn knows_ground(&self, player: PlayerId, tile: Tile) -> bool {
-        let (data, board) = (&self.setup.data, self.known_board(player));
-        self.scanned(player, tile)
+        self.sees_ground_on(self.known_board(player), player, tile)
+    }
+
+    /// Whether a player sees the ground of a tile.
+    fn sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
+        self.sees_ground_on(&self.now.board, player, tile)
+    }
+
+    fn sees_ground_on(&self, board: &Board, player: PlayerId, tile: Tile) -> bool {
+        let data = &self.setup.data;
+        self.scanned(player, Spot::ground(tile))
             || self.now.actors.iter().any(|(&id, actor)| {
                 actor.owner == Some(player)
                     && actor.works()
                     && !self.is_fresh(id)
-                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
+                    && sees_tile(data, board, actor.placed(), tile)
             })
     }
 
@@ -98,23 +98,11 @@ impl State {
     pub(crate) fn really_sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
         let (data, board) = (&self.setup.data, &self.now.board);
         let mut actors = self.now.actors.values();
-        self.scanned(player, tile)
+        self.scanned(player, Spot::ground(tile))
             || actors.any(|actor| {
                 actor.owner == Some(player)
                     && actor.works()
-                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
-            })
-    }
-
-    /// Whether a player sees the ground of a tile.
-    fn sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
-        let (data, board) = (&self.setup.data, &self.now.board);
-        self.sees(player, tile)
-            || self.now.actors.iter().any(|(&id, actor)| {
-                actor.owner == Some(player)
-                    && actor.works()
-                    && !self.is_fresh(id)
-                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
+                    && sees_tile(data, board, actor.placed(), tile)
             })
     }
 
@@ -129,24 +117,28 @@ impl State {
             actor.owner == Some(player) && actor.works() && !self.is_fresh(**id)
         });
         actors.any(|(_, actor)| {
-            let (sight, from) = (self.sight(actor.kind), actor.tile);
-            let sees = |board, tile| sees_tile(data, board, sight, from, tile);
+            let eye = actor.placed();
+            let Some(sight) = sight(data, eye) else {
+                return false;
+            };
+            let from = eye.spot.tile;
+            let sees = |board, tile| sees_tile(data, board, eye, tile);
             let behind = from.distance(cleared) + 1..=sight;
             !behind.is_empty()
                 && board.tiles().any(|(tile, _)| {
                     behind.contains(&from.distance(tile))
-                        && line(data, &rock, from, tile).blocked
+                        && line(data, &rock, eye.spot, Spot::ground(tile)).blocked
                         && sees(board, tile)
                         && !sees(known, tile)
                 })
         })
     }
 
-    /// Everyone but `player` who is shown a tile now.
-    pub(crate) fn others_shown(&self, player: PlayerId, tile: Tile) -> Players {
+    /// Everyone but `player` who is shown someone there now.
+    pub(crate) fn others_shown(&self, player: PlayerId, target: Placed) -> Players {
         let mut seen = Players::default();
         for other in self.players() {
-            if other != player && self.sees(other, tile) {
+            if other != player && self.sees(other, target) {
                 seen.add(other);
             }
         }
@@ -169,7 +161,7 @@ impl State {
             number: fresh.order,
             unit: fresh.unit,
             kind: fresh.kind,
-            tile: fresh.tile,
+            spot: fresh.spot,
         };
         self.push(events, deployed);
         self.look(player);
@@ -183,45 +175,48 @@ impl State {
         if fresh.is_empty() {
             return false;
         }
-        let only_fresh = |seen: Players, tile| seen.has(player) && !self.sees(player, tile);
+        let only_fresh = |seen: Players, kind, spot| {
+            seen.has(player) && !self.sees(player, Placed { kind, spot })
+        };
         match &action.effect {
             Effect::Moved(moved) => {
-                only_fresh(moved.from_seen, moved.from)
-                    || only_fresh(moved.stop_seen, moved.stop)
+                only_fresh(moved.from_seen, moved.kind, moved.from)
+                    || only_fresh(moved.stop_seen, moved.kind, moved.stop)
                     || moved
                         .steps
                         .iter()
-                        .any(|step| only_fresh(step.seen, step.tile))
+                        .any(|step| only_fresh(step.seen, moved.kind, step.spot))
             }
             Effect::Attacked(shot) if shot.target_owner == player => {
                 fresh.iter().any(|fresh| fresh.unit == shot.target)
             }
             Effect::Attacked(shot) => {
-                only_fresh(shot.shooter_seen, shot.from) || only_fresh(shot.target_seen, shot.at)
+                only_fresh(shot.shooter_seen, shot.shooter_kind, shot.from)
+                    || only_fresh(shot.target_seen, shot.target_kind, shot.at)
             }
             Effect::Bombarded(fired) => {
                 let news = |hit: &Hit| match hit.owner == player {
                     true => fresh.iter().any(|fresh| fresh.unit == hit.target),
-                    false => only_fresh(hit.seen, hit.at),
+                    false => only_fresh(hit.seen, hit.kind, hit.at),
                 };
-                only_fresh(fired.shooter_seen, fired.from)
+                only_fresh(fired.shooter_seen, fired.shooter_kind, fired.from)
                     || fired.at_seen.has(player) && !self.sees_ground(player, fired.at)
                     || fired.hits.iter().any(news)
             }
-            Effect::Repaired(repaired) => only_fresh(repaired.seen, repaired.at),
-            Effect::Boarded(boarded) => only_fresh(boarded.from_seen, boarded.from),
-            Effect::Unloaded(unloaded) => {
-                unloaded.contact.is_none() && only_fresh(unloaded.seen, unloaded.tile)
+            Effect::Repaired(it) => only_fresh(it.seen, it.target_kind, it.at),
+            Effect::Boarded(it) => only_fresh(it.from_seen, it.kind, Spot::ground(it.from)),
+            Effect::Unloaded(it) => {
+                it.contact.is_none() && only_fresh(it.seen, it.kind, Spot::ground(it.tile))
             }
             Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => false,
         }
     }
 
-    /// Everyone but `player` who sees a tile now.
-    pub(crate) fn others_seeing(&self, player: PlayerId, tile: Tile) -> Players {
+    /// Everyone but `player` who sees someone there now.
+    pub(crate) fn others_seeing(&self, player: PlayerId, target: Placed) -> Players {
         let mut seen = Players::default();
         for other in self.players() {
-            if other != player && self.really_sees(other, tile) {
+            if other != player && self.really_sees(other, target) {
                 seen.add(other);
             }
         }
@@ -230,14 +225,15 @@ impl State {
 
     /// An actor as opponents may know it, before actions that can still be undone.
     fn committed(&self, id: ActorId, actor: &Actor) -> Known {
-        let mut known = Known::of(actor, actor.tile, true);
+        let mut known = Known::of(actor, true);
         let actions = self.now.open.iter().flat_map(|group| &group.actions);
         let open = actions.filter(|action| action.lock.is_none()).rev();
         // From the last to the first, so what stood before all of them remains.
         for action in open {
             match &action.effect {
                 Effect::Moved(moved) if action.actor == id => {
-                    (known.tile, known.claims) = (moved.from, action.held);
+                    (known.tile, known.layer) = (moved.from.tile, moved.from.layer);
+                    known.claims = action.held;
                 }
                 Effect::Repaired(repaired) if repaired.target == id => {
                     known.health -= repaired.amount;
@@ -259,12 +255,12 @@ impl State {
         for (&id, actor) in &self.now.actors {
             if actor.owner != Some(player) {
                 let seen = self.committed(id, actor);
-                if self.sees(player, seen.tile) {
+                if self.sees(player, seen.placed()) {
                     known.insert(id, seen);
                 }
             }
         }
-        known.retain(|_, seen| seen.visible || !self.sees(player, seen.tile));
+        known.retain(|_, seen| seen.visible || !self.sees(player, seen.placed()));
         let cleared: Vec<Tile> = self
             .now
             .cleared
@@ -360,14 +356,16 @@ impl State {
     fn learn(&mut self, viewer: PlayerId, action: &Action) {
         let actor = self.now.actors.get(&action.actor);
         let health = actor.map(|actor| actor.health);
+        let owner = actor.and_then(|actor| actor.owner);
         let claims = actor.is_some_and(|actor| actor.claims);
         let working = actor.is_some_and(|actor| actor.job.is_some_and(Job::shows));
         let known = &mut self.now.players[viewer.index()].known;
-        let mut place = |id, owner, kind, tile, health| {
+        let mut place = |id, owner, kind, spot: Spot, health| {
             let seen = Known {
                 owner: Some(owner),
                 kind,
-                tile,
+                tile: spot.tile,
+                layer: spot.layer,
                 health,
                 claims: claims && id == action.actor,
                 advanced: false,
@@ -438,11 +436,19 @@ impl State {
                 if unloaded.contact.is_none() && unloaded.seen.has(viewer) {
                     let (owner, kind) = (unloaded.player, unloaded.kind);
                     let health = unloaded.health;
-                    place(unloaded.passenger, owner, kind, unloaded.tile, health);
+                    let spot = Spot::ground(unloaded.tile);
+                    place(unloaded.passenger, owner, kind, spot, health);
+                }
+            }
+            // A submarine that sonar finds hears where it came from.
+            Effect::Scanned(scan) => {
+                if let (true, Some(owner)) = (scan.heard.has(viewer), owner) {
+                    let Placed { kind, spot } = scan.from;
+                    place(action.actor, owner, kind, spot, health.unwrap_or(1));
                 }
             }
             // What changed is still there for everyone who sees it.
-            Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) | Effect::Scanned(_) => {}
+            Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) => {}
         }
     }
 
@@ -464,10 +470,12 @@ impl State {
                         .then_some(WakeCause::Damaged)
                 }
                 Effect::Moved(moved) => {
-                    let steps = moved.steps.iter().map(|step| step.tile);
-                    let mut before = self.detects(actor, moved.from);
-                    let enters = steps.chain([moved.stop]).any(|tile| {
-                        let now = self.detects(actor, tile);
+                    let steps = moved.steps.iter().map(|step| step.spot);
+                    let kind = moved.kind;
+                    let sees = |spot| self.detects(actor, Placed { kind, spot });
+                    let mut before = sees(moved.from);
+                    let enters = steps.chain([moved.stop]).any(|spot| {
+                        let now = sees(spot);
                         let new = now && !before;
                         before = now;
                         new
@@ -475,9 +483,12 @@ impl State {
                     (enters && !actor.detected.contains(&moved.actor))
                         .then_some(WakeCause::Detected(moved.actor))
                 }
-                Effect::Unloaded(unloaded) if unloaded.contact.is_none() => self
-                    .detects(actor, unloaded.tile)
-                    .then_some(WakeCause::Detected(unloaded.passenger)),
+                Effect::Unloaded(unloaded) if unloaded.contact.is_none() => {
+                    let kind = unloaded.kind;
+                    let spot = Spot::ground(unloaded.tile);
+                    self.detects(actor, Placed { kind, spot })
+                        .then_some(WakeCause::Detected(unloaded.passenger))
+                }
                 _ => None,
             };
             if actor.rest
@@ -495,5 +506,15 @@ impl State {
             };
             self.push(events, woke);
         }
+    }
+}
+
+impl Scan {
+    pub(crate) fn shows(&self, spot: Spot) -> bool {
+        let reached = match self.sonar {
+            true => spot.layer == Layer::Submerged,
+            false => radar_shows(spot.layer),
+        };
+        reached && self.tiles.contains(&spot.tile)
     }
 }

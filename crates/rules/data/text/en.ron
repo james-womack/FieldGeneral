@@ -67,5 +67,6 @@
         "hill": "Hill",
         "mountain": "Mountain",
         "urban": "Urban",
+        "water": "Water",
     },
 )

@@ -193,11 +193,11 @@ fn a_resting_unit_still_gets_the_turn_that_finishes_its_capture() {
 #[test]
 fn a_suspended_hq_sees_nothing() {
     let mut game = Game::ordered(ROW, &[FOOT, FAR]);
-    assert!(game.state.sees(B, tile(6, 0)));
+    assert!(sees(&game, B, 6));
     game.slide(FOOT, 7);
-    assert!(game.state.sees(B, tile(6, 0)), "not before the group ends");
+    assert!(sees(&game, B, 6), "not before the group ends");
     game.end();
-    assert!(!game.state.sees(B, tile(7, 0)));
+    assert!(!sees(&game, B, 7));
     let known = game.state.known(B)[&FOOT];
     assert_eq!((known.tile, known.visible), (tile(7, 0), false));
 }
@@ -256,4 +256,11 @@ fn with_three_players_a_captured_hq_removes_only_its_owner() {
     assert_eq!(game.state.known(B)[&BASE].owner, None);
     let third = game.state.known(PlayerId(2))[&BASE];
     assert_eq!(third.owner, Some(B), "nobody showed the third player");
+}
+
+fn sees(game: &Game, player: rules::command::PlayerId, x: u8) -> bool {
+    let kind = game.state.setup().data.unit_id("infantry").unwrap();
+    let spot = rules::board::Spot::ground(tile(x, 0));
+    let kind = rules::actor::Kind::Unit(kind);
+    game.state.sees(player, rules::actor::Placed { kind, spot })
 }

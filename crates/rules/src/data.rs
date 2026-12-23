@@ -26,6 +26,13 @@ pub enum MovementClass {
     Sea,
 }
 
+impl MovementClass {
+    /// Whether units of this class go on land. Only they occupy buildings or ride in a craft.
+    pub fn is_land(self) -> bool {
+        matches!(self, Self::Foot | Self::Wheeled | Self::Tracked)
+    }
+}
+
 /// The columns of the damage table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Armor {
@@ -172,10 +179,11 @@ pub enum Terrain {
     Hill,
     Mountain,
     Urban,
+    Water,
 }
 
 impl Terrain {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Plains,
         Self::Road,
         Self::Forest,
@@ -185,27 +193,9 @@ impl Terrain {
         Self::Hill,
         Self::Mountain,
         Self::Urban,
+        Self::Water,
     ];
 }
-
-/// Units a match can hold so far. The map editor offers the same ones.
-pub const READY_UNITS: [&str; 15] = [
-    "infantry",
-    "engineer",
-    "machine_gunner",
-    "rocket_man",
-    "sniper",
-    "mortar",
-    "humvee",
-    "armored_personnel_carrier",
-    "tank",
-    "battle_tank",
-    "artillery",
-    "howitzer",
-    "anti_air_machine_gunner",
-    "l2l_rockets",
-    "long_range_l2l_rockets",
-];
 
 /// Position in [`Data::units`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -273,8 +263,27 @@ pub struct DamageType {
 }
 
 impl Unit {
+    pub fn can(&self, ability: Ability) -> bool {
+        self.abilities.contains(&ability)
+    }
+
     pub fn can_capture(&self) -> bool {
-        self.abilities.contains(&Ability::Capture)
+        self.can(Ability::Capture)
+    }
+
+    pub fn is_craft(&self) -> bool {
+        let mut abilities = self.abilities.iter();
+        abilities.any(|ability| matches!(ability, Ability::Carry { .. }))
+    }
+
+    /// How many aircraft it holds.
+    pub fn hangar(&self) -> u32 {
+        let mut abilities = self.abilities.iter();
+        let held = abilities.find_map(|ability| match *ability {
+            Ability::HoldAircraft(count) => Some(count),
+            _ => None,
+        });
+        held.unwrap_or(0)
     }
 }
 
@@ -350,6 +359,20 @@ pub struct MatchValues {
     pub repair: (u32, u32),
     /// Ticks without a playable group after which the next one ignores Rest.
     pub rest_limit: u32,
+    /// Movement points for a step in the air, on the surface and submerged.
+    pub fly_cost: Quarters,
+    pub sail_cost: Quarters,
+    pub submerged_cost: Quarters,
+    /// For a lander from beach to beach. Between water and beach it pays `sail_cost`.
+    pub beach_cost: Quarters,
+    /// Levels above the lowest ground at which aircraft fly.
+    pub flight_level: u32,
+    pub sonar_radius: u32,
+    pub sonar_ap: u32,
+    pub dive_ap: u32,
+    pub surface_ap: u32,
+    /// AP for a missile of a submarine on the surface, and the least that a submerged one needs.
+    pub missile_ap: (u32, u32),
 }
 
 /// Every balance value, checked and linked.
@@ -516,6 +539,16 @@ struct RawMatch<'a> {
     largest_supply: Raw<'a>,
     repair: Raw<'a>,
     rest_limit: Raw<'a>,
+    fly_cost: Raw<'a>,
+    sail_cost: Raw<'a>,
+    submerged_cost: Raw<'a>,
+    beach_cost: Raw<'a>,
+    flight_level: Raw<'a>,
+    sonar_radius: Raw<'a>,
+    sonar_ap: Raw<'a>,
+    dive_ap: Raw<'a>,
+    surface_ap: Raw<'a>,
+    missile_ap: Raw<'a>,
 }
 
 #[derive(Deserialize)]
@@ -981,5 +1014,15 @@ fn load_match(reader: &Reader<'_>) -> Result<MatchValues> {
         largest_supply: whole("largest_supply", raw.largest_supply)?,
         repair: reader.value("repair", raw.repair)?,
         rest_limit: whole("rest_limit", raw.rest_limit)?,
+        fly_cost: reader.quarters("fly_cost", raw.fly_cost)?,
+        sail_cost: reader.quarters("sail_cost", raw.sail_cost)?,
+        submerged_cost: reader.quarters("submerged_cost", raw.submerged_cost)?,
+        beach_cost: reader.quarters("beach_cost", raw.beach_cost)?,
+        flight_level: whole("flight_level", raw.flight_level)?,
+        sonar_radius: whole("sonar_radius", raw.sonar_radius)?,
+        sonar_ap: whole("sonar_ap", raw.sonar_ap)?,
+        dive_ap: whole("dive_ap", raw.dive_ap)?,
+        surface_ap: whole("surface_ap", raw.surface_ap)?,
+        missile_ap: reader.value("missile_ap", raw.missile_ap)?,
     })
 }

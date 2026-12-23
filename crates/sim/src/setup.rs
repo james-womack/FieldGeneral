@@ -9,16 +9,15 @@ use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::Kind,
-    board::{Board, Tile},
+    board::{Board, Layer, Spot, Tile},
     command::{ActorId, PlayerId},
-    data::{Building, Data, UnitId},
-    economy::{capacity, full_health, ground_fits, stands_on, well_fits},
+    data::{Building, Data, MovementClass, UnitId},
+    economy::{capacity, full_health, ground_fits, layer_on, start_layer, well_fits},
 };
 
 use crate::{
     event::{Event, EventKind},
     fingerprint::Fingerprint,
-    production::is_ready,
     state::{Actor, Known, Ledger, Now, Passenger, Player, State},
 };
 
@@ -57,8 +56,8 @@ pub enum StartError {
     ExtraHq(Tile),
     /// Not on open land.
     WellPlace(Tile),
-    /// Not one of [`READY_UNITS`].
-    UnitNotReady(UnitId),
+    /// Not in the data files.
+    UnknownUnit(UnitId),
     /// Outside the board, on another unit or on a building of someone else.
     UnitPlace(Tile),
     /// The units need more supply than the player starts with.
@@ -72,14 +71,19 @@ impl State {
     pub fn start(setup: Setup) -> Result<(Self, Vec<Event>), StartError> {
         check(&setup)?;
         let mut actors = BTreeMap::new();
+        let mut layers = Vec::new();
         let mut place = |id, owner: Option<PlayerId>, kind, tile| {
-            let actor = Actor::new(&setup.data, 0, owner, kind, tile);
+            let actor = Actor::new(&setup.data, 0, owner, kind, Spot::ground(tile));
             actors.insert(id, actor);
         };
         for (index, seat) in setup.seats.iter().enumerate() {
             let owner = Some(PlayerId(index as u8));
             for &(unit, tile) in &seat.units {
                 place(ActorId::StartUnit(tile), owner, Kind::Unit(unit), tile);
+                let mut sites = seat.buildings.iter();
+                let site = sites.find(|(_, at)| *at == tile).map(|(site, _)| *site);
+                let layer = start_layer(&setup.data, &setup.board, unit, tile, site);
+                layers.push((ActorId::StartUnit(tile), layer.expect("checked before")));
             }
             let hq = (Building::Hq, seat.hq);
             for (building, tile) in seat.buildings.iter().copied().chain([hq]) {
@@ -90,6 +94,9 @@ impl State {
         for &(building, tile) in &setup.neutral {
             let kind = Kind::Building(building);
             place(ActorId::StartBuilding(tile), None, kind, tile);
+        }
+        for (id, layer) in layers {
+            actors.entry(id).and_modify(|actor| actor.layer = layer);
         }
         let player = Player {
             eliminated: false,
@@ -143,7 +150,7 @@ impl State {
         let own = own.into_iter().map(|(&id, _)| id).collect();
         let known = others
             .into_iter()
-            .map(|(&id, actor)| (id, Known::of(actor, actor.tile, false)))
+            .map(|(&id, actor)| (id, Known::of(actor, false)))
             .collect();
         self.now.players[player.index()].known = known;
         self.look(player);
@@ -197,12 +204,13 @@ fn check(setup: &Setup) -> Result<(), StartError> {
     for (index, seat) in setup.seats.iter().enumerate() {
         let mut supply = 0;
         for &(unit, tile) in &seat.units {
-            if !is_ready(data, unit) {
-                return Err(StartError::UnitNotReady(unit));
+            if data.units.get(unit.0).is_none() {
+                return Err(StartError::UnknownUnit(unit));
             }
             let values = data.unit_values(unit);
-            if !stands_on(data, board, values.class, tile)
-                || sites.get(&tile).is_some_and(|&owner| owner != Some(index))
+            let over = values.class == MovementClass::Air;
+            if layer_on(data, board, values.class, tile).is_none()
+                || !over && sites.get(&tile).is_some_and(|&owner| owner != Some(index))
                 || !taken.insert(tile)
             {
                 return Err(StartError::UnitPlace(tile));
@@ -224,12 +232,13 @@ impl Actor {
         tick: u32,
         owner: Option<PlayerId>,
         kind: Kind,
-        tile: Tile,
+        spot: Spot,
     ) -> Self {
         Self {
             owner,
             kind,
-            tile,
+            tile: spot.tile,
+            layer: spot.layer,
             // HQs cannot be damaged, so their health never matters.
             health: full_health(data, kind).unwrap_or(0),
             due: owner.map(|_| tick + first_delay(data, kind)),
@@ -263,6 +272,7 @@ impl Passenger {
             owner: Some(self.owner),
             kind: Kind::Unit(self.unit),
             tile,
+            layer: Layer::Ground,
             health: self.health,
             due: Some(due),
             suspended: None,

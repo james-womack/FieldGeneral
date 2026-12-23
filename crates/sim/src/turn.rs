@@ -7,7 +7,7 @@ use alloc::{
 use core::{cmp::Reverse, mem};
 
 use rules::{
-    actor::{Opening, Outcome},
+    actor::{Opening, Outcome, Placed},
     command::{ActorId, GroupNumber, Lock, PlayerId},
     numbers::{Quarters, delay},
 };
@@ -178,11 +178,11 @@ impl State {
     }
 
     /// Enemy units a player sees.
-    pub(crate) fn visible_units(&self, player: PlayerId) -> BTreeMap<ActorId, rules::board::Tile> {
+    pub(crate) fn visible_units(&self, player: PlayerId) -> BTreeMap<ActorId, Placed> {
         let known = self.known(player).iter();
         known
             .filter(|(_, seen)| seen.visible && seen.kind.is_unit())
-            .map(|(&id, seen)| (id, seen.tile))
+            .map(|(&id, seen)| (id, seen.placed()))
             .collect()
     }
 
@@ -259,7 +259,7 @@ impl State {
         let others = self.now.actors.iter();
         others
             .filter(|(_, other)| other.owner != actor.owner && other.kind.is_unit())
-            .filter(|(_, other)| self.detects(actor, other.tile))
+            .filter(|(_, other)| self.detects(actor, other.placed()))
             .map(|(&other, _)| other)
             .collect()
     }

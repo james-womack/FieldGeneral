@@ -2,21 +2,20 @@
 //! share these on their own knowledge of the match.
 
 use crate::{
-    actor::Kind,
-    board::{Board, Direction, Tile},
-    data::{Ability, Building, Data, MovementClass, READY_UNITS, Terrain, Tier, Unit, UnitId},
+    actor::{Kind, Placed},
+    board::{Board, Direction, Layer, Spot, Tile},
+    data::{Ability, Building, Data, MovementClass, Terrain, Tier, Unit, UnitId},
 };
 
 /// One active and one waiting order for each producer.
 pub const SLOTS: usize = 2;
 
-/// Units a building makes, whether they need the advanced tier or not. Only those a match can hold.
+/// Units a building makes, whether they need the advanced tier or not.
 pub fn makes(data: &Data, building: Building) -> impl Iterator<Item = (UnitId, &Unit)> {
     let producer = building.producer();
     let units = data.units.iter().enumerate();
     units
         .filter(move |(_, unit)| producer.is_some_and(|it| unit.producers.contains(&it)))
-        .filter(|(_, unit)| READY_UNITS.contains(&unit.id.as_str()))
         .map(|(index, unit)| (UnitId(index), unit))
 }
 
@@ -57,30 +56,39 @@ pub fn repair_amount(data: &Data, ap: u32) -> u32 {
     }
 }
 
-/// Whether something can ever repair such a target, apart from range and health.
-pub fn repairs(data: &Data, provider: Kind, target: Kind) -> bool {
-    let class = match target {
-        Kind::Unit(unit) => Some(data.unit_values(unit).class),
-        Kind::Building(_) => None,
-    };
+/// Whether something can repair a target where both are, apart from its health.
+pub fn repairs(data: &Data, provider: Placed, target: Placed) -> bool {
+    let class = target.kind.unit().map(|it| data.unit_values(it).class);
+    let foot = class == Some(MovementClass::Foot);
     let vehicle = matches!(class, Some(MovementClass::Wheeled | MovementClass::Tracked));
-    match provider {
-        Kind::Building(Building::Barracks) => class == Some(MovementClass::Foot),
+    let layer = target.spot.layer;
+    let away = provider.spot.tile.distance(target.spot.tile);
+    let kinds = match provider.kind {
+        Kind::Building(Building::Barracks) => foot,
         Kind::Building(Building::Factory) => vehicle,
-        Kind::Building(Building::NavalYard) => class == Some(MovementClass::Sea),
+        Kind::Building(Building::NavalYard) => {
+            class == Some(MovementClass::Sea) && layer == Layer::Surface
+        }
+        // Only on its own runway.
+        Kind::Building(Building::Airfield) => {
+            class == Some(MovementClass::Air) && layer == Layer::Ground && away == 0
+        }
         Kind::Building(_) => false,
         Kind::Unit(unit) => {
-            let abilities = &data.unit_values(unit).abilities;
-            let has = |ability| abilities.contains(&ability);
-            match target {
-                Kind::Building(building) => building != Building::Hq && has(Ability::Construct),
+            let unit = data.unit_values(unit);
+            match target.kind {
+                Kind::Building(building) => {
+                    building != Building::Hq && unit.can(Ability::Construct)
+                }
                 Kind::Unit(_) => {
-                    vehicle && has(Ability::RepairVehicles)
-                        || class == Some(MovementClass::Foot) && has(Ability::RepairFoot)
+                    vehicle && unit.can(Ability::RepairVehicles)
+                        || foot && unit.can(Ability::RepairFoot)
+                        || unit.hangar() > 0 && layer == Layer::Aboard && away == 0
                 }
             }
         }
-    }
+    };
+    kinds && away <= 1
 }
 
 /// Full health of anything that can be damaged. `None` for HQs.
@@ -93,16 +101,23 @@ pub fn full_health(data: &Data, kind: Kind) -> Option<u32> {
 }
 
 /// Whether the land carries this building (7.13). Other buildings there are up to the caller.
-pub fn ground_fits(board: &Board, _building: Building, tile: Tile) -> bool {
+pub fn ground_fits(board: &Board, building: Building, tile: Tile) -> bool {
     let land = board.terrain(tile);
-    matches!(land, Some(Terrain::Plains | Terrain::Road)) && !board.has_well(tile)
+    matches!(land, Some(Terrain::Plains | Terrain::Road))
+        && !board.has_well(tile)
+        && (building != Building::NavalYard || board.is_coast(tile))
 }
 
 /// Whether an Oil Well can lie on this land (10.7).
 pub fn well_fits(terrain: Terrain) -> bool {
     matches!(
         terrain,
-        Terrain::Plains | Terrain::Road | Terrain::Desert | Terrain::Beach | Terrain::Hill
+        Terrain::Plains
+            | Terrain::Road
+            | Terrain::Desert
+            | Terrain::Beach
+            | Terrain::Hill
+            | Terrain::Water
     )
 }
 
@@ -111,35 +126,63 @@ pub fn can_clear(terrain: Terrain) -> bool {
     matches!(terrain, Terrain::Forest | Terrain::Swamp)
 }
 
-/// Whether a unit of this class can stand on a tile at all.
-pub fn stands_on(data: &Data, board: &Board, class: MovementClass, tile: Tile) -> bool {
-    let Some(values) = board.terrain(tile).map(|terrain| data.terrain(terrain)) else {
-        return false;
-    };
-    match class {
-        MovementClass::Foot => values.foot,
-        MovementClass::Wheeled => values.wheeled,
-        MovementClass::Tracked => values.tracked,
-        MovementClass::Air | MovementClass::Sea => None,
-    }
-    .is_some()
+/// Whether a unit where it is can hold an Oil Well: ground units on land and vessels on water.
+pub fn holds_wells(data: &Data, unit: Placed) -> bool {
+    let class = unit.kind.unit().map(|it| data.unit_values(it).class);
+    class.is_some_and(|class| match unit.spot.layer {
+        Layer::Ground => class.is_land(),
+        Layer::Surface => true,
+        _ => false,
+    })
 }
 
-/// Neighbors of a producer where the land lets a unit of this class deploy, the preferred one
-/// first and then north, east, south and west (7.34, 7.37).
+/// The layer in which a unit of this class starts, comes out or gets off on a tile. `None` where it
+/// cannot be. Aircraft on their own Airfield park instead.
+pub fn layer_on(data: &Data, board: &Board, class: MovementClass, tile: Tile) -> Option<Layer> {
+    let land = board.terrain(tile)?;
+    let values = data.terrain(land);
+    match class {
+        MovementClass::Foot => values.foot.map(|_| Layer::Ground),
+        MovementClass::Wheeled => values.wheeled.map(|_| Layer::Ground),
+        MovementClass::Tracked => values.tracked.map(|_| Layer::Ground),
+        MovementClass::Air => Some(Layer::Air),
+        MovementClass::Sea => (land == Terrain::Water).then_some(Layer::Surface),
+    }
+}
+
+/// The same for a unit that a map places. Aircraft on an own Airfield start parked.
+pub fn start_layer(
+    data: &Data,
+    board: &Board,
+    unit: UnitId,
+    tile: Tile,
+    own_building: Option<Building>,
+) -> Option<Layer> {
+    match data.unit_values(unit).class {
+        MovementClass::Air if own_building == Some(Building::Airfield) => Some(Layer::Ground),
+        class => layer_on(data, board, class, tile),
+    }
+}
+
+/// Where a unit of this class can come out of a producer, best first. Beside it, on the preferred
+/// side and then north, east, south and west (7.34, 7.37). Aircraft park on it or fly above (7.35).
 pub fn exits<'a>(
     data: &'a Data,
     board: &'a Board,
     class: MovementClass,
     producer: Tile,
     preferred: Option<Direction>,
-) -> impl Iterator<Item = Tile> + 'a {
+) -> impl Iterator<Item = Spot> + 'a {
+    let flies = class == MovementClass::Air;
+    let above = [Layer::Ground, Layer::Air].map(|layer| Spot::new(producer, layer));
     let others = Direction::ALL
         .into_iter()
         .filter(move |&direction| Some(direction) != preferred);
-    preferred
+    let beside = preferred
         .into_iter()
         .chain(others)
+        .filter(move |_| !flies)
         .filter_map(move |direction| producer.step(direction))
-        .filter(move |&tile| stands_on(data, board, class, tile))
+        .filter_map(move |tile| Some(Spot::new(tile, layer_on(data, board, class, tile)?)));
+    above.into_iter().filter(move |_| flies).chain(beside)
 }

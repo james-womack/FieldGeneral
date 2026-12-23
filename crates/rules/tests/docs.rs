@@ -407,6 +407,39 @@ fn building_prices_and_effects() {
     assert_eq!(values.repair, (20, 10));
     states(&self::doc("rules/lines.md"), "a provisional 5-tile diamond");
     assert_eq!(values.radar_radius, 5);
+    let naval = self::doc("rules/naval.md");
+    states(
+        &naval,
+        "Only the Destroyer, Submarine and Missile Submarine have sonar",
+    );
+    states(&naval, "Deliberate scan costs 2 AP");
+    states(&naval, "**Provisional** radius 4");
+    assert_eq!((values.sonar_ap, values.sonar_radius), (2, 4));
+    states(&naval, "Dive for 2 AP or surface for 1 AP");
+    assert_eq!((values.dive_ap, values.surface_ap), (2, 1));
+    states(&naval, "| Surfaced | 2 | Longer |");
+    states(
+        &naval,
+        "| Submerged | All remaining, minimum 3 | Slightly shorter |",
+    );
+    assert_eq!(values.missile_ap, (2, 3));
+    let points = Quarters::from_quarters;
+    assert_eq!(
+        (values.sail_cost, values.submerged_cost),
+        (points(4), points(8))
+    );
+    states(&self::doc("rules/transport.md"), "| Beach ↔ beach | 2 |");
+    assert_eq!(values.beach_cost, points(8));
+    states(
+        &self::doc("rules/aircraft.md"),
+        "One movement point per orthogonal step",
+    );
+    assert_eq!(values.fly_cost, points(4));
+    states(
+        &self::doc("rules/lines.md"),
+        "All airborne units stay at +5",
+    );
+    assert_eq!(values.flight_level, 5);
     states(&doc, "start at 200 HP");
     assert_eq!(data.match_values.building_health, 200);
     states(&doc, "takes 20 ticks instead of 10");
@@ -506,7 +539,13 @@ fn terrain_costs_and_cover() {
             listed += 1;
         }
     }
-    assert_eq!(listed, Terrain::ALL.len());
+    // Water is for vessels only.
+    let water = loaded.data.terrain(Terrain::Water);
+    assert_eq!(
+        (water.foot, water.wheeled, water.tracked),
+        (None, None, None)
+    );
+    assert_eq!(listed + 1, Terrain::ALL.len());
 }
 
 fn cover(text: &str) -> Cover {

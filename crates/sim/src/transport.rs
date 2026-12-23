@@ -5,11 +5,11 @@
 use alloc::vec::Vec;
 
 use rules::{
-    actor::Kind,
-    board::{Direction, Tile},
+    actor::{Kind, Placed},
+    board::{Direction, Layer, Spot, Tile},
     command::{ActorId, Lock, PlayerId, Reason},
     data::UnitId,
-    economy::stands_on,
+    economy::layer_on,
     numbers::delay,
     route::Occupant,
     transport::{has_room, reaches},
@@ -17,7 +17,7 @@ use rules::{
 
 use crate::{
     event::{Boarded, Event, EventKind, Unloaded},
-    state::{Action, Effect, Known, Member, Passenger, State},
+    state::{Action, Actor, Effect, Known, Member, Passenger, State},
 };
 
 impl State {
@@ -66,7 +66,8 @@ impl State {
         let kinds: Vec<UnitId> = self.aboard(craft).iter().map(|it| it.unit).collect();
         let (data, board) = (&self.setup.data, self.known_board(player));
         if passenger == craft
-            || !reaches(data, board, into, ride.tile, rider.tile)
+            || rider.layer != Layer::Ground
+            || !reaches(data, board, ride.placed(), rider.tile)
             || !self.aboard(passenger).is_empty()
             || self.has_ordered(passenger)
         {
@@ -91,12 +92,11 @@ impl State {
         let mut aboard = self.aboard(craft).iter();
         let rider = aboard.find(|it| it.id == passenger);
         let rider = rider.ok_or(Reason::CannotUnload)?;
-        let into = self.unit_kind(craft).ok_or(Reason::CannotUnload)?;
         let (data, board) = (&self.setup.data, self.known_board(player));
         let class = data.unit_values(rider.unit).class;
-        let fits = reaches(data, board, into, self.now.actors[&craft].tile, tile)
-            && stands_on(data, board, class, tile)
-            && self.apparent(player, passenger, tile) == Occupant::None;
+        let fits = reaches(data, board, self.now.actors[&craft].placed(), tile)
+            && layer_on(data, board, class, tile).is_some()
+            && self.apparent(player, passenger, Spot::ground(tile)) == Occupant::None;
         fits.then_some(()).ok_or(Reason::CannotUnload)
     }
 
@@ -133,9 +133,10 @@ impl State {
         self.check_board(player, passenger, craft)?;
         let knew = self.known(player).clone();
         let unit = self.unit_kind(passenger).expect("checked above");
-        let (from, at) = (self.at(passenger), self.at(craft));
-        let from_seen = self.others_seeing(player, from);
-        let craft_seen = self.others_seeing(player, at);
+        let (rider, ride) = (self.placed(passenger), self.placed(craft));
+        let (from, at) = (rider.spot.tile, ride.spot);
+        let from_seen = self.others_seeing(player, rider);
+        let craft_seen = self.others_seeing(player, ride);
         // A member's turn ends here, and its own AP left count.
         let left = match self.group().members.get(&passenger) {
             Some(member) => {
@@ -195,8 +196,8 @@ impl State {
         Ok(())
     }
 
-    fn at(&self, id: ActorId) -> Tile {
-        self.now.actors[&id].tile
+    fn placed(&self, id: ActorId) -> Placed {
+        self.now.actors[&id].placed()
     }
 
     pub(crate) fn order_unload(
@@ -210,20 +211,23 @@ impl State {
         let before = self.ready(player, id)?;
         self.check_unload(player, id, passenger, tile)?;
         let knew = self.known(player).clone();
-        let at = self.at(id);
-        let craft_seen = self.others_seeing(player, at);
-        let seen = self.others_seeing(player, tile);
+        let ride = self.placed(id);
+        let craft_seen = self.others_seeing(player, ride);
         let mut aboard = self.aboard(id).iter();
         let place = aboard.position(|it| it.id == passenger);
         let place = place.expect("checked above");
         let rider = self.aboard(id)[place];
         let left = rider.left.max(1);
+        let landed = Placed {
+            kind: Kind::Unit(rider.unit),
+            spot: Spot::ground(tile),
+        };
+        let seen = self.others_seeing(player, landed);
         // Someone hidden there stops it, and it stays aboard.
-        let contact = self.enemy_unit_at(player, tile);
+        let contact = self.enemy_unit_at(player, landed.spot);
         if let Some(blocker) = contact {
-            let actor = &self.now.actors[&blocker];
-            let revealed = Known::of(actor, actor.tile, true);
-            self.group_mut().enemies.insert(blocker, revealed.tile);
+            let revealed = Known::of(&self.now.actors[&blocker], true);
+            self.group_mut().enemies.insert(blocker, revealed.placed());
             let known = &mut self.now.players[player.index()].known;
             known.insert(blocker, revealed);
         } else {
@@ -252,10 +256,10 @@ impl State {
             action: self.next_action(),
             craft: id,
             craft_kind: self.now.actors[&id].kind,
-            at,
+            at: ride.spot,
             craft_seen,
             passenger,
-            kind: Kind::Unit(rider.unit),
+            kind: landed.kind,
             health: rider.health,
             tile,
             seen,
@@ -277,16 +281,34 @@ impl State {
         Ok(())
     }
 
-    /// Everyone aboard goes down with a craft. Only the owner is told.
-    pub(crate) fn lose_cargo(&mut self, craft: ActorId, events: &mut Vec<Event>) {
-        let Some(lost) = self.now.cargo.remove(&craft) else {
+    /// Everyone aboard goes down with a craft or a Carrier. Only the owner is told.
+    pub(crate) fn lose_cargo(
+        &mut self,
+        craft: ActorId,
+        was: &Actor,
+        player: PlayerId,
+        events: &mut Vec<Event>,
+    ) {
+        let lost = self.now.cargo.remove(&craft).unwrap_or_default();
+        let mut units: Vec<_> = lost.iter().map(|it| (it.id, Kind::Unit(it.unit))).collect();
+        let holds = |unit| self.setup.data.unit_values(unit).hangar() > 0;
+        if was.kind.unit().is_some_and(holds) {
+            let aboard: Vec<ActorId> = self.hangar(was.tile).collect();
+            for id in aboard {
+                let actor = self.now.actors.remove(&id).expect("just found");
+                if let Some(group) = &mut self.now.open {
+                    group.members.remove(&id);
+                }
+                units.push((id, actor.kind));
+            }
+        }
+        if units.is_empty() {
             return;
-        };
-        let units = lost.iter().map(|it| (it.id, Kind::Unit(it.unit)));
+        }
         let lost = EventKind::CargoLost {
-            player: lost[0].owner,
+            player,
             craft,
-            units: units.collect(),
+            units,
         };
         self.push(events, lost);
     }

@@ -4,21 +4,21 @@
 use alloc::{collections::BTreeSet, vec::Vec};
 
 use rules::{
-    actor::{Kind, Opening},
-    board::Tile,
-    combat::{AttackLimit, Body, aim, sees_tile, shot, splash},
+    actor::{Kind, Opening, Placed},
+    board::{Layer, Spot, Tile},
+    combat::{AttackLimit, aim, sees_tile, shot, splash},
     command::{GroupOrder, Handle},
-    data::{Building, Data},
+    data::Data,
     economy::{capacity, full_health},
     numbers::{Quarters, delay},
-    route::{Occupant, Route, RouteError, Walker},
+    route::{Occupant, Route, RouteError},
 };
 
 use crate::{
-    Other, Own, View,
+    Activation, Other, Own, View,
     orders::{
-        attacks, boards, body, bombards, can_scan, can_upgrade, claims, jobs, moves, orderable,
-        repairable, unit, unloads,
+        attacks, boards, bombards, can_scan, can_upgrade, claims, depth, is_protected, jobs,
+        landings, moves, occupant, orderable, repairable, unit, unloads, walker,
     },
 };
 
@@ -91,9 +91,8 @@ pub fn visible_tiles(data: &Data, view: &View) -> BTreeSet<Tile> {
     let scanned = view.turn.iter().flat_map(|turn| &turn.scanned);
     let mut found: BTreeSet<Tile> = scanned.copied().collect();
     for own in view.own.iter().filter(|own| !own.suspended) {
-        let sight = unit(data, own.kind).map_or(data.match_values.building_sight, |it| it.sight);
         let tiles = view.board.tiles().map(|(tile, _)| tile);
-        found.extend(tiles.filter(|&tile| sees_tile(data, &view.board, sight, own.tile, tile)));
+        found.extend(tiles.filter(|&tile| sees_tile(data, &view.board, own.placed(), tile)));
     }
     found
 }
@@ -126,51 +125,45 @@ pub fn delay_after(data: &Data, kind: Kind, saved: u32) -> u32 {
 pub fn route(data: &Data, view: &View, own: &Own, through: &[Tile]) -> Option<MovePreview> {
     let values = unit(data, own.kind)?;
     let member = own.activation?;
-    let is_unit = |kind: Kind| kind.is_unit();
-    let mut walker = Walker {
-        data,
-        board: &view.board,
-        class: values.class,
-        allowance: values.movement,
-        used: member.used,
-    };
+    let mut walker = walker(data, view, own)?;
     let (&end, waypoints) = through.split_last()?;
     let mut steps = Vec::new();
-    let mut at = own.tile;
+    let mut at = own.placed().spot;
     for (&tile, last) in waypoints
         .iter()
         .map(|tile| (tile, false))
         .chain([(&end, true)])
     {
-        let occupant = |place| {
-            let mut mine = view.own.iter();
-            let mut others = view.others.iter();
-            let enemy = |other: &Other| other.in_sight && is_unit(other.kind);
-            if others.any(|other| enemy(other) && other.tile == place) {
-                Occupant::Enemy
-            } else if last
-                && mine.any(|it| it.actor != own.actor && is_unit(it.kind) && it.tile == place)
-            {
-                Occupant::Friend
-            } else {
-                Occupant::None
-            }
+        // Friends are in nobody's way before the last tile, and nobody is in an aircraft's.
+        let known = |spot: Spot| match occupant(view, own.actor, spot) {
+            Occupant::Friend if !last => Occupant::None,
+            Occupant::Enemy if !last && spot.layer == Layer::Air => Occupant::None,
+            known => known,
         };
-        if tile == at {
+        if tile == at.tile {
             continue;
         }
-        let Route { steps: more, used } = walker.routes(at, occupant).remove(&tile)?;
+        let Route { steps: more, used } = walker.routes(at, known).remove(&tile)?;
+        for &step in &more {
+            // The last step may have cost more than there is left, which changes no layer.
+            let (next, _) = walker.enter(Quarters::default(), at, step).ok()?;
+            at = next;
+        }
         steps.extend(more);
         walker.used = used;
-        at = tile;
     }
-    if steps.is_empty() || at == own.tile {
+    if steps.is_empty() || at.tile == own.tile {
         return None;
     }
     let ap_left = member.ap.checked_sub(1)?;
     let seen = visible_tiles(data, view);
     let there = Own {
-        tile: at,
+        tile: at.tile,
+        layer: at.layer,
+        activation: Some(Activation {
+            ap: ap_left,
+            ..member
+        }),
         ..own.clone()
     };
     let in_range = match ap_left {
@@ -206,10 +199,9 @@ pub fn targets(data: &Data, view: &View, own: &Own) -> Vec<Handle> {
     let weapons = weapons.iter().map(|&weapon| data.weapon(weapon));
     for weapon in weapons.filter(|weapon| weapon.blast.is_some()) {
         for other in view.others.iter().filter(|other| other.in_sight) {
-            let hurts = body(data, other).is_some_and(|body| {
-                splash(data, &view.board, weapon, body, other.tile, other.tile) > 0
-            });
-            if hurts && aim(data, &view.board, weapon, own.tile, other.tile).is_ok() {
+            let hurts = !is_protected(other)
+                && splash(data, &view.board, weapon, other.tile, other.placed()) > 0;
+            if hurts && aim(data, &view.board, weapon, own.placed(), other.tile).is_ok() {
                 found.push(other.actor);
             }
         }
@@ -226,7 +218,9 @@ pub fn attack(
     own: &Own,
     target: &Other,
 ) -> Result<Vec<AttackPreview>, NoAttack> {
-    let hit = body(data, target).ok_or(NoAttack::Indestructible)?;
+    if is_protected(target) {
+        return Err(NoAttack::Indestructible);
+    }
     let full = full_health(data, target.kind).ok_or(NoAttack::Indestructible)?;
     let before = target.health.filter(|_| target.in_sight);
     let before = before.ok_or(NoAttack::NotInSight)?;
@@ -238,9 +232,8 @@ pub fn attack(
             data,
             &view.board,
             data.weapon(id),
-            hit,
-            own.tile,
-            target.tile,
+            own.placed(),
+            target.placed(),
         ) {
             Ok(damage) => found.push(AttackPreview {
                 weapon,
@@ -278,11 +271,12 @@ pub fn blast(data: &Data, view: &View, own: &Own, weapon: usize, at: Tile) -> Ve
     let Some((weapon, radius)) = weapon.and_then(|it| Some((it, it.blast?))) else {
         return Vec::new();
     };
-    let hit = |target, own, kind, tile: Tile, body, before: u32| {
-        if tile.distance(at) > radius {
+    let hit = |target, own, placed: Placed, before: u32| {
+        if placed.spot.tile.distance(at) > radius {
             return None;
         }
-        let damage = splash(data, &view.board, weapon, body, at, tile);
+        let kind = placed.kind;
+        let damage = splash(data, &view.board, weapon, at, placed);
         (damage > 0).then_some(BlastHit {
             target,
             own,
@@ -292,18 +286,16 @@ pub fn blast(data: &Data, view: &View, own: &Own, weapon: usize, at: Tile) -> Ve
             full: full_health(data, kind)?,
         })
     };
-    let mine = view.own.iter().filter_map(|it| {
-        let body = match it.kind {
-            Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
-            Kind::Building(Building::Hq) => return None,
-            Kind::Building(_) => Body::Building,
-        };
-        hit(it.actor, true, it.kind, it.tile, body, it.health?)
-    });
+    let mine = view
+        .own
+        .iter()
+        .filter_map(|it| hit(it.actor, true, it.placed(), it.health?));
     let others = view.others.iter().filter(|other| other.in_sight);
     let others = others.filter_map(|it| {
-        let body = body(data, it)?;
-        hit(it.actor, false, it.kind, it.tile, body, it.health?)
+        if is_protected(it) {
+            return None;
+        }
+        hit(it.actor, false, it.placed(), it.health?)
     });
     others.chain(mine).collect()
 }
@@ -315,9 +307,11 @@ pub fn has_use(data: &Data, view: &View, own: &Own) -> bool {
         || !attacks(data, view, own).is_empty()
         || !bombards(data, view, own).is_empty()
         || !orderable(data, view, own).is_empty()
-        || claims(view, own)
+        || claims(data, view, own)
         || can_upgrade(data, view, own)
-        || can_scan(own)
+        || can_scan(data, own)
+        || depth(data, view, own).is_some()
+        || !landings(data, view, own).is_empty()
         || repairable(data, view, own).next().is_some()
         || !boards(data, view, own).is_empty()
         || !unloads(data, view, own).is_empty()
@@ -338,24 +332,13 @@ pub fn unused(data: &Data, view: &View) -> usize {
 
 /// Why a route is refused, for drawing the reason at the pointed tile.
 pub fn blocked(data: &Data, view: &View, own: &Own, tile: Tile) -> Option<RouteError> {
-    let values = unit(data, own.kind)?;
-    let is_unit = |kind: Kind| kind.is_unit();
-    if view
-        .own
-        .iter()
-        .any(|it| is_unit(it.kind) && it.tile == tile)
-    {
-        return Some(RouteError::StopTaken);
-    }
-    let walker = Walker {
-        data,
-        board: &view.board,
-        class: values.class,
-        allowance: values.movement,
-        used: Quarters::default(),
-    };
-    match walker.enter(Quarters::default(), tile) {
+    let mut walker = walker(data, view, own)?;
+    walker.used = Quarters::default();
+    match walker.enter(Quarters::default(), own.placed().spot, tile) {
         Err(error) => Some(error),
+        Ok((spot, _)) if occupant(view, own.actor, spot) == Occupant::Friend => {
+            Some(RouteError::StopTaken)
+        }
         Ok(_) => Some(RouteError::TooFar),
     }
 }

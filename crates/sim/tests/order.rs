@@ -355,7 +355,7 @@ fn opponents_get_a_forecast_only_for_an_activation_they_see() {
 }
 
 #[test]
-fn starts_that_need_later_stages_are_refused() {
+fn starts_in_impossible_places_are_refused() {
     let refuse = |change: &dyn Fn(&mut Setup)| {
         let mut start = setup(APART);
         change(&mut start);
@@ -364,7 +364,7 @@ fn starts_that_need_later_stages_are_refused() {
     let ship = setup(APART).data.unit_id("cruiser").unwrap();
     assert_eq!(
         refuse(&|start| start.seats[0].units[0].0 = ship),
-        StartError::UnitNotReady(ship)
+        StartError::UnitPlace(tile(2, 0))
     );
     assert_eq!(
         refuse(&|start| start.seats[0].units[0].1 = tile(4, 0)),

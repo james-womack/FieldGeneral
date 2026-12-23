@@ -84,7 +84,7 @@ impl State {
                 (actor.rest, actor.news) = (false, false);
                 actor.slots.clear();
                 // They still know what became of their own buildings.
-                let known = Known::of(actor, actor.tile, false);
+                let known = Known::of(actor, false);
                 self.now.players[player.index()].known.insert(id, known);
                 before[player.index()].insert(id, known);
             }

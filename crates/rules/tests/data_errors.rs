@@ -239,5 +239,5 @@ fn missing_terrain() {
         ..BUILT_IN
     })
     .unwrap_err();
-    assert_eq!(error, "terrain.ron:3: terrain: Urban is missing");
+    assert_eq!(error, "terrain.ron:3: terrain: Water is missing");
 }

@@ -37,11 +37,11 @@ fn saving_and_loading_changes_nothing() {
 
 #[test]
 fn unknown_names_are_kept() {
-    let text = changed("............", "~...........")
+    let text = changed("............", "?...........")
         .replacen("\"tank\"", "\"walker\"", 1)
         .replacen("\"hq\"", "\"moon_base\"", 1);
     let map = read(&text).unwrap();
-    assert_eq!(map.ground(Tile::new(0, 0)), Some(Ground::Unknown('~')));
+    assert_eq!(map.ground(Tile::new(0, 0)), Some(Ground::Unknown('?')));
     assert_eq!(write(&map), text);
 }
 

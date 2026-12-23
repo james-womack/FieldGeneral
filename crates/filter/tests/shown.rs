@@ -145,7 +145,7 @@ fn opponents_see_a_reversible_move_only_after_the_end() {
     let ShownEvent::SeenMove { parts, .. } = &shown[0] else {
         panic!("{shown:?}")
     };
-    assert_eq!(parts[..], [vec![tile(4, 0)], vec![tile(4, 0)]]);
+    assert_eq!(parts[..], [vec![ground(4, 0)], vec![ground(4, 0)]]);
     assert!(matches!(
         shown[1],
         ShownEvent::LostSight { marker: None, .. }
@@ -432,4 +432,8 @@ fn an_undone_capture_warns_nobody() {
         table.sent(B)
     });
     assert_eq!(plain, undone);
+}
+
+fn ground(x: u8, y: u8) -> rules::board::Spot {
+    rules::board::Spot::ground(tile(x, y))
 }

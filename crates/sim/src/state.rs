@@ -7,15 +7,15 @@ use alloc::{
 use serde::{Deserialize, Serialize};
 
 use rules::{
-    actor::{Kind, Opening, Outcome},
-    board::{Board, Direction, Tile},
+    actor::{Kind, Opening, Outcome, Placed},
+    board::{Board, Direction, Layer, Spot, Tile},
     command::{ActionNumber, ActorId, GroupNumber, Job, Lock, OrderNumber, PlayerId, Reason},
     data::{Data, Unit, UnitId},
     numbers::Quarters,
 };
 
 use crate::{
-    event::{Attacked, Boarded, Bombarded, Event, EventKind, Moved, Repaired, Unloaded},
+    event::{Attacked, Boarded, Bombarded, Event, EventKind, Moved, Players, Repaired, Unloaded},
     fingerprint::Fingerprint,
     setup::Setup,
 };
@@ -141,7 +141,7 @@ pub(crate) struct Fresh {
     pub producer: ActorId,
     pub order: OrderNumber,
     pub kind: Kind,
-    pub tile: Tile,
+    pub spot: Spot,
 }
 
 /// An undelivered unit. The first one of a producer is active, the second one waits.
@@ -172,6 +172,7 @@ pub struct Actor {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
+    pub layer: Layer,
     pub health: u32,
     /// Tick of the next activation. `None` for buildings that are suspended or have no owner.
     pub due: Option<u32>,
@@ -211,6 +212,7 @@ pub struct Known {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
+    pub layer: Layer,
     pub health: u32,
     /// Holds an Oil Well.
     pub claims: bool,
@@ -222,17 +224,44 @@ pub struct Known {
 }
 
 impl Known {
-    pub(crate) fn of(actor: &Actor, tile: Tile, visible: bool) -> Self {
+    pub(crate) fn of(actor: &Actor, visible: bool) -> Self {
         Self {
             owner: actor.owner,
             kind: actor.kind,
-            tile,
+            tile: actor.tile,
+            layer: actor.layer,
             health: actor.health,
             claims: actor.claims,
             advanced: actor.advanced,
             working: actor.job.is_some_and(Job::shows),
             visible,
         }
+    }
+}
+
+impl Known {
+    pub fn placed(&self) -> Placed {
+        Placed {
+            kind: self.kind,
+            spot: Spot::new(self.tile, self.layer),
+        }
+    }
+}
+
+impl Actor {
+    pub fn spot(&self) -> Spot {
+        Spot::new(self.tile, self.layer)
+    }
+
+    pub fn placed(&self) -> Placed {
+        Placed {
+            kind: self.kind,
+            spot: self.spot(),
+        }
+    }
+
+    pub(crate) fn put(&mut self, spot: Spot) {
+        (self.tile, self.layer) = (spot.tile, spot.layer);
     }
 }
 
@@ -246,7 +275,7 @@ pub(crate) struct Group {
     pub actions: Vec<Action>,
     pub last_action: u32,
     /// Enemy units seen since the group opened. Only the player's own actions can change them.
-    pub enemies: BTreeMap<ActorId, Tile>,
+    pub enemies: BTreeMap<ActorId, Placed>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -284,8 +313,17 @@ pub(crate) enum Effect {
     Repaired(Repaired),
     Boarded(Boarded),
     Unloaded(Unloaded),
-    /// Every tile that is in sight until the group ends.
-    Scanned(BTreeSet<Tile>),
+    Scanned(Scan),
+}
+
+/// What a scan shows until the group ends.
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
+pub(crate) struct Scan {
+    pub tiles: BTreeSet<Tile>,
+    /// Finds submerged submarines and nothing else. Radar finds everything else.
+    pub sonar: bool,
+    pub from: Placed,
+    pub heard: Players,
 }
 
 impl State {

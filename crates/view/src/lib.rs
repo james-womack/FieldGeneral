@@ -18,8 +18,8 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use rules::{
-    actor::{Kind, Opening, Outcome},
-    board::{Board, Tile},
+    actor::{Kind, Opening, Outcome, Placed},
+    board::{Board, Layer, Spot, Tile},
     command::{ActionNumber, GroupNumber, Handle, Job, OrderNumber, PlayerId, Reason},
     data::UnitId,
     numbers::Quarters,
@@ -53,6 +53,7 @@ pub struct Own {
     pub actor: Handle,
     pub kind: Kind,
     pub tile: Tile,
+    pub layer: Layer,
     /// `None` for HQs, which cannot be damaged.
     pub health: Option<u32>,
     pub rest: bool,
@@ -119,6 +120,7 @@ pub struct Other {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
+    pub layer: Layer,
     /// Units only in sight, buildings as last seen, and never for HQs.
     pub health: Option<u32>,
     /// Holds an Oil Well. Known only while it is in sight, like `working`.
@@ -136,8 +138,10 @@ pub struct Turn {
     pub group: GroupNumber,
     /// Standing actions in order.
     pub actions: Vec<Standing>,
-    /// Tiles a scan shows until the turn ends.
+    /// Tiles that Radar shows until the turn ends.
     pub scanned: Vec<Tile>,
+    /// Tiles where sonar shows submerged submarines until the turn ends.
+    pub pinged: Vec<Tile>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,4 +150,22 @@ pub struct Standing {
     pub actor: Handle,
     /// Why it cannot be undone now.
     pub blocked: Option<Reason>,
+}
+
+impl Own {
+    pub fn placed(&self) -> Placed {
+        Placed {
+            kind: self.kind,
+            spot: Spot::new(self.tile, self.layer),
+        }
+    }
+}
+
+impl Other {
+    pub fn placed(&self) -> Placed {
+        Placed {
+            kind: self.kind,
+            spot: Spot::new(self.tile, self.layer),
+        }
+    }
 }

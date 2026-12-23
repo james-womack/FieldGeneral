@@ -8,15 +8,16 @@ use alloc::{
 };
 
 use rules::{
-    board::{Board, Tile},
-    combat::{Body, detects, shot},
-    data::{Building, Data, MovementClass, Producer, READY_UNITS, Terrain, UnitId},
-    economy::{capacity, exits, ground_fits, stands_on, well_fits},
+    actor::{Kind, Placed},
+    board::{Board, Direction, Spot, Tile},
+    combat::{aim, detects, shot, splash},
+    data::{Building, Data, MovementClass, Producer, Terrain, UnitId},
+    economy::{can_clear, capacity, exits, ground_fits, layer_on, start_layer, well_fits},
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
-use crate::{Ground, Map, OIL_WELL, READY_SEATS};
+use crate::{Ground, HQ, Map, OIL_WELL, READY_SEATS};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
@@ -36,6 +37,8 @@ pub enum What {
     HqWithoutSeat,
     /// Not on Plains or Road.
     BuildingGround(String),
+    /// A Naval Yard without water beside it.
+    NoWater,
     /// Not on open land.
     WellGround,
     /// Every Oil Well starts unclaimed.
@@ -49,8 +52,8 @@ pub enum What {
     UnitOnBuilding(String),
     /// More seats than a match can fill so far.
     SeatsNotReady(u8),
-    /// The game knows this unit, but a match cannot hold it yet.
-    UnitNotReady(String),
+    /// Nothing leads from this HQ to an enemy HQ, not even by air (10.13).
+    CutOff(u8),
     /// Made with another version of the game.
     UnknownGround(char),
     UnknownUnit(String),
@@ -61,6 +64,8 @@ pub enum What {
     Threatened(u8),
     /// Only one side of a producer is open.
     OneExit(String),
+    /// Some HQs have no way by land between them.
+    NoLandRoute,
     /// The seats' units, buildings, or Oil Wells and neutral sites nearby differ by more than 20%
     /// (10.15).
     Uneven,
@@ -71,7 +76,7 @@ impl Problem {
     pub fn is_error(&self) -> bool {
         !matches!(
             self.what,
-            What::Threatened(_) | What::OneExit(_) | What::Uneven
+            What::Threatened(_) | What::OneExit(_) | What::NoLandRoute | What::Uneven
         )
     }
 }
@@ -144,12 +149,15 @@ pub fn check(map: &Map, data: &Data) -> Vec<Problem> {
         Ok(start) => {
             let mut found = threats(&start, data);
             found.extend(narrow(&start, data));
-            if uneven(&start, data) {
-                found.push(Problem {
-                    what: What::Uneven,
-                    tile: None,
-                });
-            }
+            let regions = regions(&start.board, data);
+            let mut hqs = start.seats.iter().map(|side| regions.get(&side.hq));
+            let first = hqs.next();
+            let notes = [
+                (What::NoLandRoute, hqs.any(|hq| Some(hq) != first)),
+                (What::Uneven, uneven(&start, data)),
+            ];
+            let notes = notes.into_iter().filter(|(_, holds)| *holds);
+            found.extend(notes.map(|(what, _)| Problem { what, tile: None }));
             sort(&mut found);
             found
         }
@@ -201,8 +209,10 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
                 Some(_) => {}
             }
         }
-        if !site_fits(map, &kind, tile) {
+        if !land_fits(map, &kind, tile) {
             add(What::BuildingGround(kind), Some(tile));
+        } else if !site_fits(map, &kind, tile) {
+            add(What::NoWater, Some(tile));
         } else if building.seat.is_some()
             && let Some(open) = open_exits(map, data, &board, known, tile, building.seat)
             && open < if known == Building::Hq { 2 } else { 1 }
@@ -223,18 +233,20 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
         }
     }
 
+    for (seat, tile) in cut_off(map, &board, data) {
+        add(What::CutOff(seat), Some(tile));
+    }
+
     for (&tile, unit) in &map.units {
         let kind = unit.kind.clone();
         let Some(id) = data.unit_id(&kind) else {
             add(What::UnknownUnit(kind), Some(tile));
             continue;
         };
-        if !READY_UNITS.contains(&kind.as_str()) {
-            add(What::UnitNotReady(kind), Some(tile));
-            continue;
-        }
         let building = map.buildings.get(&tile);
-        let taken = |it: &&crate::Building| it.kind != OIL_WELL && it.seat != Some(unit.seat);
+        let flies = data.unit_values(id).class == MovementClass::Air;
+        let taken =
+            |it: &&crate::Building| !flies && it.kind != OIL_WELL && it.seat != Some(unit.seat);
         if building.filter(taken).is_some() {
             add(What::UnitOnBuilding(kind.clone()), Some(tile));
         }
@@ -245,8 +257,62 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
     found
 }
 
-/// Whether the land carries a building or Oil Well. Other things on the tile do not matter.
-pub(crate) fn site_fits(map: &Map, kind: &str, tile: Tile) -> bool {
+/// Parts of the map that are connected on foot, each with its own number.
+fn regions(board: &Board, data: &Data) -> BTreeMap<Tile, usize> {
+    let mut found = BTreeMap::new();
+    for (start, _) in board.tiles() {
+        if found.contains_key(&start) {
+            continue;
+        }
+        let number = found.len();
+        let mut open = Vec::from([start]);
+        while let Some(tile) = open.pop() {
+            if layer_on(data, board, MovementClass::Foot, tile).is_none()
+                || found.contains_key(&tile)
+            {
+                continue;
+            }
+            found.insert(tile, number);
+            open.extend(board.beside(tile).map(|(next, _)| next));
+        }
+    }
+    found
+}
+
+/// Seats that can never get to an enemy HQ, from only their HQ and its Engineers (10.13). An
+/// Airfield anywhere within reach is enough, since a Transport Copter takes foot units everywhere.
+fn cut_off(map: &Map, board: &Board, data: &Data) -> Vec<(u8, Tile)> {
+    let regions = regions(board, data);
+    let hqs = map.buildings.iter().filter(|(_, it)| it.kind == HQ);
+    let hqs: Vec<(Option<u8>, Tile)> = hqs.map(|(&tile, it)| (it.seat, tile)).collect();
+    let mut found = Vec::new();
+    for &(seat, hq) in &hqs {
+        let (Some(seat), Some(home)) = (seat, regions.get(&hq)) else {
+            continue;
+        };
+        let mut others = hqs.iter().filter(|(_, other)| *other != hq);
+        if others.all(|(_, other)| regions.get(other) == Some(home)) {
+            continue;
+        }
+        let mut land = board
+            .tiles()
+            .filter(|(tile, _)| regions.get(tile) == Some(home));
+        let airfield = land.any(|(tile, terrain)| {
+            let fits = ground_fits(board, Building::Airfield, tile) || can_clear(terrain);
+            fits && map
+                .buildings
+                .get(&tile)
+                .is_none_or(|it| it.kind != OIL_WELL && it.kind != HQ)
+        });
+        if !airfield {
+            found.push((seat, hq));
+        }
+    }
+    found
+}
+
+/// Whether the land of this tile alone carries a building or Oil Well.
+pub(crate) fn land_fits(map: &Map, kind: &str, tile: Tile) -> bool {
     let Some(terrain) = map.terrain(tile) else {
         return false;
     };
@@ -254,8 +320,17 @@ pub(crate) fn site_fits(map: &Map, kind: &str, tile: Tile) -> bool {
         return well_fits(terrain);
     }
     let board = Board::filled(1, 1, terrain);
-    let here = Tile::new(0, 0);
-    Building::named(kind).is_some_and(|building| ground_fits(&board, building, here))
+    Building::named(kind).is_some() && ground_fits(&board, Building::City, Tile::new(0, 0))
+}
+
+/// The same with the land beside it. Other things on the tile do not matter.
+pub(crate) fn site_fits(map: &Map, kind: &str, tile: Tile) -> bool {
+    let water = |side| {
+        let beside = tile.step(side).and_then(|tile| map.terrain(tile));
+        beside == Some(Terrain::Water)
+    };
+    let dry = Building::named(kind) != Some(Building::NavalYard);
+    land_fits(map, kind, tile) && (dry || Direction::ALL.into_iter().any(water))
 }
 
 /// Whether the ground carries this unit.
@@ -264,7 +339,7 @@ pub(crate) fn unit_fits(map: &Map, data: &Data, unit: UnitId, tile: Tile) -> boo
         return false;
     };
     let board = Board::filled(1, 1, terrain);
-    stands_on(data, &board, data.unit_values(unit).class, Tile::new(0, 0))
+    layer_on(data, &board, data.unit_values(unit).class, Tile::new(0, 0)).is_some()
 }
 
 /// The class whose exits count for a producer. A Factory needs room for everything it makes, and
@@ -290,8 +365,9 @@ fn open_exits(
 ) -> Option<usize> {
     let class = exit_class(building)?;
     let open = exits(data, board, class, tile, None).filter(|at| {
-        let site = map.buildings.get(at).filter(|it| it.kind != OIL_WELL);
-        let unit = map.units.get(at);
+        let site = map.buildings.get(&at.tile);
+        let site = site.filter(|it| it.kind != OIL_WELL);
+        let unit = map.units.get(&at.tile);
         site.is_none_or(|it| it.seat == seat) && unit.is_none_or(|it| Some(it.seat) == seat)
     });
     Some(open.count())
@@ -305,7 +381,8 @@ fn narrow(start: &Start, data: &Data) -> Vec<Problem> {
             let Some(class) = exit_class(building) else {
                 continue;
             };
-            let open = exits(data, &start.board, class, tile, None).filter(|at| {
+            let open = exits(data, &start.board, class, tile, None).map(|spot| spot.tile);
+            let open = open.filter(|at| {
                 let others = start.seats.iter().enumerate();
                 let mut others = others.filter(|(other, _)| *other != seat);
                 let theirs = others.any(|(_, side)| {
@@ -332,61 +409,91 @@ fn walker<'a>(board: &'a Board, data: &'a Data, unit: UnitId) -> Walker<'a> {
     Walker {
         data,
         board,
-        class: values.class,
-        allowance: values.movement,
+        unit: values,
         used: Quarters::default(),
     }
+}
+
+/// Every unit of a seat where it starts.
+fn army(start: &Start, data: &Data, seat: usize) -> Vec<Placed> {
+    let side = &start.seats[seat];
+    let units = side.units.iter().filter_map(|&(unit, tile)| {
+        let mut sites = side.buildings.iter();
+        let site = sites.find(|(_, at)| *at == tile).map(|(site, _)| *site);
+        let layer = start_layer(data, &start.board, unit, tile, site)?;
+        Some(Placed {
+            kind: Kind::Unit(unit),
+            spot: Spot::new(tile, layer),
+        })
+    });
+    units.collect()
 }
 
 /// Units and buildings that an enemy reaches before their owner may have acted.
 fn threats(start: &Start, data: &Data) -> Vec<Problem> {
     let mut found = BTreeSet::new();
-    for (seat, side) in start.seats.iter().enumerate() {
-        let units = &side.units;
+    let armies: Vec<Vec<Placed>> = (0..start.seats.len())
+        .map(|seat| army(start, data, seat))
+        .collect();
+    let board = &start.board;
+    for (seat, units) in armies.iter().enumerate() {
         let enemies = || {
-            let seats = start.seats.iter().enumerate();
+            let seats = start.seats.iter().zip(&armies).enumerate();
             seats.filter(move |(other, _)| *other != seat)
         };
-        let occupant = |tile| {
-            let on = |(_, at): &(UnitId, Tile)| *at == tile;
+        let occupant = |spot| {
+            let on = |it: &Placed| it.spot == spot;
             if units.iter().any(on) {
                 Occupant::Friend
-            } else if enemies().any(|(_, side)| side.units.iter().any(on)) {
+            } else if enemies().any(|(_, (_, army))| army.iter().any(on)) {
                 Occupant::Enemy
             } else {
                 Occupant::None
             }
         };
-        for &(unit, from) in units {
+        for shooter in units {
+            let Kind::Unit(unit) = shooter.kind else {
+                continue;
+            };
             let values = data.unit_values(unit);
-            let mut places = BTreeSet::from([from]);
+            let mut places = BTreeSet::from([shooter.spot]);
             // A move and what follows take 1 AP each.
             if values.ap > 1 {
-                let walker = walker(&start.board, data, unit);
-                places.extend(walker.routes(from, occupant).into_keys());
+                let walker = walker(board, data, unit);
+                let routes = walker.routes(shooter.spot, occupant);
+                places.extend(routes.into_values().filter_map(|route| {
+                    let mut at = shooter.spot;
+                    for step in route.steps {
+                        (at, _) = walker.enter(Quarters::default(), at, step).ok()?;
+                    }
+                    Some(at)
+                }));
             }
-            for (other, side) in enemies() {
+            for (other, (side, army)) in enemies() {
                 let sites = side.buildings.iter().map(|&(_, tile)| tile);
-                for tile in sites.clone().chain([side.hq]) {
-                    if values.can_capture() && places.contains(&tile) {
+                for tile in sites.chain([side.hq]) {
+                    if values.can_capture() && places.contains(&Spot::ground(tile)) {
                         found.insert((other as u8, tile));
                     }
                 }
-                let bodies = side.units.iter();
-                let bodies = bodies.map(|&(it, at)| (Body::Unit(data.unit_values(it)), at));
-                for (target, at) in bodies.chain(sites.map(|at| (Body::Building, at))) {
+                let sites = side.buildings.iter().map(|&(building, tile)| Placed {
+                    kind: Kind::Building(building),
+                    spot: Spot::ground(tile),
+                });
+                for target in army.iter().copied().chain(sites) {
+                    let at = target.spot.tile;
                     // Whoever stood still or the shooter itself must find the target.
-                    let seen_before = units.iter().any(|&(unit, from)| {
-                        detects(data, &start.board, data.unit_values(unit).sight, from, at)
-                    });
-                    let hit = places.iter().any(|&place| {
+                    let seen_before = units.iter().any(|&eye| detects(data, board, eye, target));
+                    let hit = places.iter().any(|&spot| {
+                        let shooter = Placed { spot, ..*shooter };
                         let mut weapons = values.weapons.iter();
                         let hits = weapons.any(|&weapon| {
                             let weapon = data.weapon(weapon);
-                            shot(data, &start.board, weapon, target, place, at).is_ok()
+                            shot(data, board, weapon, shooter, target).is_ok()
+                                || aim(data, board, weapon, shooter, at).is_ok()
+                                    && splash(data, board, weapon, at, target) > 0
                         });
-                        hits && (seen_before
-                            || detects(data, &start.board, values.sight, place, at))
+                        hits && (seen_before || detects(data, board, shooter, target))
                     });
                     if hit {
                         found.insert((other as u8, at));

@@ -1,6 +1,7 @@
 //! Words about units, buildings and results that the simulation and the views share.
 
 use crate::{
+    board::Spot,
     command::PlayerId,
     data::{Building, UnitId},
 };
@@ -21,12 +22,26 @@ impl Kind {
         matches!(self, Self::Building(_))
     }
 
+    pub fn unit(self) -> Option<UnitId> {
+        match self {
+            Self::Unit(unit) => Some(unit),
+            Self::Building(_) => None,
+        }
+    }
+
     pub fn building(self) -> Option<Building> {
         match self {
             Self::Unit(_) => None,
             Self::Building(building) => Some(building),
         }
     }
+}
+
+/// A unit or building where it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Placed {
+    pub kind: Kind,
+    pub spot: Spot,
 }
 
 /// How a member starts its group.

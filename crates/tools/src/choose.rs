@@ -9,8 +9,8 @@ use rules::{
 use view::{
     Own, View,
     orders::{
-        attacks, boards, bombards, can_scan, can_upgrade, capture, claims, jobs, moves, orderable,
-        ready, repairable, unloads,
+        attacks, boards, bombards, can_scan, can_upgrade, capture, claims, depth, jobs, landings,
+        moves, orderable, ready, repairable, unloads,
     },
     preview::blast,
 };
@@ -109,7 +109,7 @@ pub(crate) fn economy(
     if let Some(&job) = random.pick(&jobs(data, view, own)) {
         found.push(work(own, job));
     }
-    if claims(view, own) {
+    if claims(data, view, own) {
         return Some(GroupOrder::Claim { actor });
     }
     let hurt: Vec<&Own> = repairable(data, view, own).collect();
@@ -122,11 +122,15 @@ pub(crate) fn economy(
     if let Some(order) = random.pick(&transfers) {
         found.push(order.clone());
     }
+    if let Some((_, order)) = random.pick(&landings(data, view, own)) {
+        found.push(order.clone());
+    }
+    found.extend(depth(data, view, own));
     if let Some(&unit) = random.pick(&orderable(data, view, own)) {
         let class = data.unit_values(unit).class;
         let sides = Direction::ALL.into_iter().filter(|&side| {
             let mut open = exits(data, &view.board, class, own.tile, Some(side));
-            open.next() == own.tile.step(side)
+            open.next().map(|spot| spot.tile) == own.tile.step(side)
         });
         let sides: Vec<_> = sides.collect();
         let exit = random.pick(&sides).copied().filter(|_| random.percent(50));
@@ -143,7 +147,7 @@ pub(crate) fn economy(
     if can_upgrade(data, view, own) {
         found.push(GroupOrder::Upgrade { actor });
     }
-    if can_scan(own) {
+    if can_scan(data, own) {
         found.push(GroupOrder::Scan { actor });
     }
     random.pick(&found).cloned()

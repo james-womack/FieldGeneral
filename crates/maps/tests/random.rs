@@ -23,6 +23,7 @@ fn choices(seed: u32) -> Choices {
         height: sizes[pick(9, 8)],
         forest: Amount::ALL[pick(15, 4)],
         hills: Amount::ALL[pick(20, 4)],
+        water: Amount::ALL[pick(24, 4)],
         buildings: true,
         units: true,
         seed,
@@ -53,6 +54,7 @@ fn random_maps_can_be_played_and_are_fair() {
         assert!(!start.board.wells().is_empty(), "{choices:?}");
         let many = |amount: Terrain| start.board.tiles().filter(|it| it.1 == amount).count();
         assert_eq!(many(Terrain::Forest) > 0, choices.forest != Amount::None);
+        assert_eq!(many(Terrain::Water) > 0, choices.water != Amount::None);
     }
 }
 

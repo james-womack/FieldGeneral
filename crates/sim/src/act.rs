@@ -6,13 +6,13 @@
 use alloc::{collections::BTreeSet, vec::Vec};
 
 use rules::{
-    actor::{Kind, Opening},
-    board::{Board, Tile},
-    combat::{Body, aim, blast_tiles, shot, splash},
+    actor::{Kind, Opening, Placed},
+    board::{Board, Layer, Spot, Tile},
+    combat::{aim, attack_ap, blast_tiles, shot, splash},
     command::{ActionNumber, ActorId, Command, GroupOrder, Lock, Order, PlayerId, Reason},
-    data::{Building, WeaponId},
+    data::{Ability, Building, MovementClass, WeaponId},
     numbers::Quarters,
-    route::{Occupant, Walker},
+    route::{Occupant, RouteError, Walker},
 };
 
 use crate::{
@@ -79,6 +79,13 @@ impl State {
         }
         match order {
             GroupOrder::Move { actor, route } => self.order_move(player, *actor, route, events),
+            GroupOrder::Land { actor, route } => self.order_land(player, *actor, route, events),
+            GroupOrder::Dive { actor } => {
+                self.order_depth(player, *actor, Layer::Submerged, events)
+            }
+            GroupOrder::Surface { actor } => {
+                self.order_depth(player, *actor, Layer::Surface, events)
+            }
             GroupOrder::Attack {
                 actor,
                 weapon,
@@ -154,24 +161,27 @@ impl State {
         }
     }
 
-    /// What the player knows to stand on a tile, besides the moving unit itself.
-    pub(crate) fn apparent(&self, player: PlayerId, mover: ActorId, tile: Tile) -> Occupant {
-        if self.own_unit_at(player, mover, tile) {
+    /// Whom the player knows to be in a spot, besides the moving unit itself.
+    pub(crate) fn apparent(&self, player: PlayerId, mover: ActorId, spot: Spot) -> Occupant {
+        if self.own_unit_at(player, mover, spot) {
             return Occupant::Friend;
         }
         let mut known = self.known(player).values();
-        match known.any(|seen| seen.visible && seen.kind.is_unit() && seen.tile == tile) {
+        match known.any(|seen| {
+            let placed = seen.placed();
+            seen.visible && placed.kind.is_unit() && placed.spot == spot
+        }) {
             true => Occupant::Enemy,
             false => Occupant::None,
         }
     }
 
-    fn own_unit_at(&self, player: PlayerId, except: ActorId, tile: Tile) -> bool {
+    fn own_unit_at(&self, player: PlayerId, except: ActorId, spot: Spot) -> bool {
         self.now.actors.iter().any(|(&id, actor)| {
             id != except
                 && actor.owner == Some(player)
                 && actor.kind.is_unit()
-                && actor.tile == tile
+                && actor.spot() == spot
         })
     }
 
@@ -181,8 +191,7 @@ impl State {
         Some(Walker {
             data: &self.setup.data,
             board,
-            class: unit.class,
-            allowance: unit.movement,
+            unit,
             used,
         })
     }
@@ -190,7 +199,12 @@ impl State {
     /// The opening check: whether anything seems possible to the owner.
     pub(crate) fn can_act(&self, player: PlayerId, id: ActorId) -> bool {
         let actor = &self.now.actors[&id];
-        if self.can_repair(player, id) || self.can_transfer(player, id) {
+        if self.can_repair(player, id)
+            || self.can_transfer(player, id)
+            || self.can_scan(id)
+            || self.can_change_depth(player, id)
+            || self.check_landing(player, id, actor.tile).is_ok() && actor.layer == Layer::Air
+        {
             return true;
         }
         let board = self.known_board(player);
@@ -200,7 +214,7 @@ impl State {
         let weapons = 0..self.unit(id).map_or(0, |unit| unit.weapons.len());
         self.can_claim(id)
             || self.can_work(player, id)
-            || walker.can_move(actor.tile, |tile| self.apparent(player, id, tile))
+            || walker.can_move(actor.spot(), |spot| self.apparent(player, id, spot))
             || weapons.into_iter().any(|weapon| {
                 let mut targets = self.known(player).keys();
                 let mut tiles = board.tiles();
@@ -223,14 +237,21 @@ impl State {
         let weapon = data.weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
         let seen = self.known(player).get(&target).filter(|seen| seen.visible);
         let seen = seen.ok_or(Reason::NotInSight)?;
-        let body = match seen.kind {
-            Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
-            Kind::Building(Building::Hq) => return Err(Reason::Indestructible),
-            Kind::Building(_) if seen.owner.is_none() => return Err(Reason::Indestructible),
-            Kind::Building(_) => Body::Building,
-        };
-        let from = self.now.actors[&shooter].tile;
-        shot(data, board, weapon, body, from, seen.tile).map_err(Reason::Attack)
+        let building = seen.kind.is_building();
+        if building && seen.owner.is_none() || seen.kind == Kind::Building(Building::Hq) {
+            return Err(Reason::Indestructible);
+        }
+        let from = self.now.actors[&shooter].placed();
+        shot(data, board, weapon, from, seen.placed()).map_err(Reason::Attack)
+    }
+
+    /// The AP that an attack takes from a member.
+    fn attack_cost(&self, id: ActorId, weapon: usize, member: Member) -> Result<u32, Reason> {
+        let data = &self.setup.data;
+        let weapons = &self.unit(id).ok_or(Reason::NoSuchWeapon)?.weapons;
+        let weapon = data.weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
+        let layer = self.now.actors[&id].layer;
+        attack_ap(data, weapon, layer, member.ap).ok_or(Reason::NotEnoughAp)
     }
 
     /// Whether an area weapon can fire at a tile, by what the player knows.
@@ -244,7 +265,7 @@ impl State {
         let weapons = &self.unit(shooter).ok_or(Reason::NoSuchWeapon)?.weapons;
         let data = &self.setup.data;
         let weapon = data.weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
-        let from = self.now.actors[&shooter].tile;
+        let from = self.now.actors[&shooter].placed();
         aim(data, self.known_board(player), weapon, from, at).map_err(Reason::Attack)?;
         match self.knows_ground(player, at) {
             true => Ok(()),
@@ -269,30 +290,162 @@ impl State {
         let board = self.known_board(player);
         let walker = self.walker(board, id, before.used);
         let walker = walker.ok_or(Reason::CannotAct)?;
-        let from = self.now.actors[&id].tile;
+        let from = self.now.actors[&id].spot();
         walker
-            .check(from, route, |tile| self.apparent(player, id, tile))
+            .check(from, route, |spot| self.apparent(player, id, spot))
             .map_err(Reason::Route)?;
+        self.travel(player, id, route, None, (1, 1), events);
+        Ok(())
+    }
 
-        // From here on the true board decides.
+    /// Where this unit could touch down on a tile, by what its owner knows.
+    pub(crate) fn check_landing(
+        &self,
+        player: PlayerId,
+        id: ActorId,
+        tile: Tile,
+    ) -> Result<Layer, Reason> {
+        let unit = self.unit(id).ok_or(Reason::CannotLand)?;
+        if unit.class != MovementClass::Air {
+            return Err(Reason::CannotLand);
+        }
+        let own = |actor: &crate::Actor| actor.owner == Some(player);
+        if let Some((_, site)) = self.building_at(tile) {
+            let open = site.kind == Kind::Building(Building::Airfield) && own(site) && site.works();
+            let free = self.apparent(player, id, Spot::ground(tile)) == Occupant::None;
+            let fits = open && free;
+            return fits.then_some(Layer::Ground).ok_or(Reason::CannotLand);
+        }
+        let deck = Spot::new(tile, Layer::Surface);
+        let mut actors = self.now.actors.iter();
+        let ship = actors.find(|(ship, actor)| {
+            own(actor) && actor.spot() == deck && actor.kind.is_unit() && !self.is_fresh(**ship)
+        });
+        let room = ship.map_or(0, |(&ship, _)| self.unit(ship).map_or(0, |it| it.hangar()));
+        let held = self.hangar(tile).filter(|&held| held != id).count();
+        let fits =
+            unit.can(Ability::LandOnCarrier) && self.aboard(id).is_empty() && held < room as usize;
+        fits.then_some(Layer::Aboard).ok_or(Reason::CannotLand)
+    }
+
+    /// Aircraft aboard the Carrier on a tile.
+    pub(crate) fn hangar(&self, tile: Tile) -> impl Iterator<Item = ActorId> + '_ {
+        let deck = Spot::new(tile, Layer::Aboard);
+        let actors = self.now.actors.iter();
+        actors
+            .filter(move |(_, actor)| actor.spot() == deck)
+            .map(|(&id, _)| id)
+    }
+
+    /// Flies somewhere and lands there, with all the AP left.
+    fn order_land(
+        &mut self,
+        player: PlayerId,
+        id: ActorId,
+        route: &[Tile],
+        events: &mut Vec<Event>,
+    ) -> Result<(), Reason> {
+        let before = self.ready(player, id)?;
+        let board = self.known_board(player);
+        let walker = self.walker(board, id, before.used);
+        let walker = walker.ok_or(Reason::CannotLand)?;
+        let from = self.now.actors[&id].spot();
+        let (end, _) = walker
+            .follow(from, route, |spot| self.apparent(player, id, spot))
+            .map_err(Reason::Route)?;
+        if end.layer != Layer::Air {
+            return Err(Reason::CannotLand);
+        }
+        let layer = self.check_landing(player, id, end.tile)?;
+        self.travel(player, id, route, Some(layer), (before.ap, 1), events);
+        Ok(())
+    }
+
+    /// Checks a dive or a way up by what the player knows, and returns its AP.
+    fn check_depth(&self, player: PlayerId, id: ActorId, to: Layer) -> Result<u32, Reason> {
+        let values = &self.setup.data.match_values;
+        let (from, cost) = match to {
+            Layer::Submerged => (Layer::Surface, values.dive_ap),
+            _ => (Layer::Submerged, values.surface_ap),
+        };
+        let dives = self.unit(id).is_some_and(|unit| unit.can(Ability::Dive));
+        let actor = &self.now.actors[&id];
+        if !dives || actor.layer != from {
+            return Err(Reason::CannotDive);
+        }
+        match self.apparent(player, id, Spot::new(actor.tile, to)) {
+            Occupant::None => Ok(cost),
+            _ => Err(Reason::Route(RouteError::StopTaken)),
+        }
+    }
+
+    fn can_change_depth(&self, player: PlayerId, id: ActorId) -> bool {
+        let mut depths = [Layer::Submerged, Layer::Surface].into_iter();
+        depths.any(|to| self.check_depth(player, id, to).is_ok())
+    }
+
+    fn order_depth(
+        &mut self,
+        player: PlayerId,
+        id: ActorId,
+        to: Layer,
+        events: &mut Vec<Event>,
+    ) -> Result<(), Reason> {
+        let before = self.ready(player, id)?;
+        let cost = self.check_depth(player, id, to)?;
+        if before.ap < cost {
+            return Err(Reason::NotEnoughAp);
+        }
+        self.travel(player, id, &[], Some(to), (cost, cost), events);
+        Ok(())
+    }
+
+    /// Follows a checked route on the true board, and then changes the layer where it ends. `ap` is
+    /// what it costs if everything goes well, and if someone hidden stops it.
+    fn travel(
+        &mut self,
+        player: PlayerId,
+        id: ActorId,
+        route: &[Tile],
+        change: Option<Layer>,
+        ap: (u32, u32),
+        events: &mut Vec<Event>,
+    ) {
+        let before = self.group().members[&id];
+        let (from, kind) = (self.now.actors[&id].spot(), self.now.actors[&id].kind);
         let knew = self.known(player).clone();
         let held = self.now.actors[&id].claims;
-        let from_seen = self.others_seeing(player, from);
+        let from_seen = self.others_seeing(player, Placed { kind, spot: from });
         let mut seen_so_far: BTreeSet<ActorId> = self.visible_units(player).into_keys().collect();
         let mut used = before.used;
+        let mut at = from;
         let mut steps: Vec<Step> = Vec::new();
         let mut contact = None;
-        for &tile in route {
-            contact = self.enemy_unit_at(player, tile);
-            if contact.is_some() {
-                break;
+        for index in 0..route.len() + usize::from(change.is_some()) {
+            let (spot, points) = match route.get(index) {
+                Some(&tile) => {
+                    // Land cleared unseen is never harder to cross than the land the player knows.
+                    let walker = self.walker(&self.now.board, id, used);
+                    let walker = walker.expect("checked before");
+                    walker.enter(used, at, tile).expect("checked before")
+                }
+                None => {
+                    let layer = change.expect("there is one step more");
+                    (Spot::new(at.tile, layer), used)
+                }
+            };
+            // Aircraft meet nobody on the way, only where they would stay.
+            let last = index + 1 == route.len() && change.is_none();
+            if spot.layer != Layer::Air || last {
+                contact = self.enemy_unit_at(player, spot);
+                if contact.is_some() {
+                    break;
+                }
             }
-            // Land cleared unseen is never harder to cross than the land the player knows.
-            let walker = self.walker(&self.now.board, id, used);
-            let walker = walker.expect("checked above");
-            used = walker.enter(used, tile).expect("checked above");
+            (at, used) = (spot, points);
             let actor = self.actor_mut(id);
-            (actor.tile, actor.claims) = (tile, false);
+            actor.put(spot);
+            actor.claims = false;
             self.look(player);
             let visible = self.visible_units(player);
             let sighted: Vec<ActorId> = visible
@@ -302,26 +455,38 @@ impl State {
                 .collect();
             self.group_mut().enemies.extend(visible);
             steps.push(Step {
-                tile,
-                seen: self.others_seeing(player, tile),
+                spot,
+                seen: self.others_seeing(player, Placed { kind, spot }),
                 sighted,
             });
         }
-        let entered: Vec<Tile> = steps.iter().map(|step| step.tile).collect();
-        let stop = last_stop(from, &entered, |tile| self.own_unit_at(player, id, tile));
-        self.actor_mut(id).tile = stop;
+        let entered: Vec<Spot> = steps.iter().map(|step| step.spot).collect();
+        let taken = |spot: Spot| {
+            spot.layer != Layer::Aboard
+                && (self.own_unit_at(player, id, spot)
+                    || self.enemy_unit_at(player, spot).is_some())
+        };
+        let stop = last_stop(from, &entered, taken);
+        self.actor_mut(id).put(stop);
+        // Whatever is aboard a Carrier comes along.
+        if from.layer == Layer::Surface {
+            self.shift_hangar(from.tile, stop.tile, id);
+        }
         if let Some(blocker) = contact {
             // Contact shows even a concealed blocker, then ordinary sight decides again.
-            let actor = &self.now.actors[&blocker];
-            let revealed = Known::of(actor, actor.tile, true);
-            self.group_mut().enemies.insert(blocker, revealed.tile);
+            let revealed = Known::of(&self.now.actors[&blocker], true);
+            self.group_mut().enemies.insert(blocker, revealed.placed());
             let known = &mut self.now.players[player.index()].known;
             known.insert(blocker, revealed);
         }
         self.look(player);
 
+        let cost = match contact {
+            None => ap.0,
+            Some(_) => ap.1,
+        };
         let after = Member {
-            ap: before.ap - 1,
+            ap: before.ap - cost,
             used,
             ..before
         };
@@ -335,13 +500,13 @@ impl State {
             player,
             action: self.next_action(),
             actor: id,
-            kind: self.now.actors[&id].kind,
+            kind,
             from,
             from_seen,
             steps,
             contact,
             stop,
-            stop_seen: self.others_seeing(player, stop),
+            stop_seen: self.others_seeing(player, Placed { kind, spot: stop }),
         };
         self.push(events, EventKind::Moved(moved.clone()));
         self.tell(player, &knew, events);
@@ -356,14 +521,24 @@ impl State {
             },
             events,
         );
-        Ok(())
     }
 
-    pub(crate) fn enemy_unit_at(&self, player: PlayerId, tile: Tile) -> Option<ActorId> {
+    /// Aircraft aboard follow their Carrier.
+    pub(crate) fn shift_hangar(&mut self, from: Tile, to: Tile, ship: ActorId) {
+        if self.unit(ship).is_none_or(|unit| unit.hangar() == 0) {
+            return;
+        }
+        let aboard: Vec<ActorId> = self.hangar(from).collect();
+        for id in aboard {
+            self.actor_mut(id).tile = to;
+        }
+    }
+
+    pub(crate) fn enemy_unit_at(&self, player: PlayerId, spot: Spot) -> Option<ActorId> {
         let mut actors = self.now.actors.iter();
         actors
             .find(|(_, actor)| {
-                actor.owner != Some(player) && actor.kind.is_unit() && actor.tile == tile
+                actor.owner != Some(player) && actor.kind.is_unit() && actor.spot() == spot
             })
             .map(|(&id, _)| id)
     }
@@ -378,21 +553,23 @@ impl State {
     ) -> Result<(), Reason> {
         let before = self.ready(player, id)?;
         self.damage(player, id, weapon, target, self.known_board(player))?;
+        let cost = self.attack_cost(id, weapon, before)?;
         // The land may have been cleared unseen, which never helps the target.
         let damage = self.damage(player, id, weapon, target, &self.now.board);
         let damage = damage.expect("open land stops no shot");
         let weapon = self.unit(id).expect("only units have weapons").weapons[weapon];
 
         let knew = self.known(player).clone();
-        let (from, shooter_kind) = (self.now.actors[&id].tile, self.now.actors[&id].kind);
+        let shooter = self.now.actors[&id].placed();
+        let (from, shooter_kind) = (shooter.spot, shooter.kind);
         let hit = &self.now.actors[&target];
-        let (at, target_kind) = (hit.tile, hit.kind);
+        let (at, target_kind) = (hit.spot(), hit.kind);
         let target_owner = hit.owner.expect("neutral buildings are protected");
         let health_left = hit.health.saturating_sub(damage);
         // A direct shot shows its shooter to the defender.
-        let mut shooter_seen = self.others_seeing(player, from);
+        let mut shooter_seen = self.others_seeing(player, shooter);
         shooter_seen.add(target_owner);
-        let mut target_seen = self.others_seeing(player, at);
+        let mut target_seen = self.others_seeing(player, self.now.actors[&target].placed());
         target_seen.add(target_owner);
 
         let mut lost = Vec::new();
@@ -404,7 +581,7 @@ impl State {
         }
         self.look(player);
         let after = Member {
-            ap: before.ap - 1,
+            ap: before.ap - cost,
             attacked: true,
             ..before
         };
@@ -454,10 +631,12 @@ impl State {
     ) -> Result<(), Reason> {
         let before = self.ready(player, id)?;
         self.can_aim(player, id, weapon, at)?;
+        let cost = self.attack_cost(id, weapon, before)?;
         let weapon = self.unit(id).expect("only units have weapons").weapons[weapon];
 
         let knew = self.known(player).clone();
-        let (from, shooter_kind) = (self.now.actors[&id].tile, self.now.actors[&id].kind);
+        let shooter = self.now.actors[&id].placed();
+        let (from, shooter_kind) = (shooter.spot, shooter.kind);
         let mut at_seen = Players::default();
         for other in self.players().filter(|&other| other != player) {
             if self.really_sees_ground(other, at) {
@@ -465,7 +644,7 @@ impl State {
             }
         }
         let hits = self.hits(player, weapon, at);
-        let shooter_seen = self.others_seeing(player, from);
+        let shooter_seen = self.others_seeing(player, shooter);
         let mut lost = Vec::new();
         for hit in &hits {
             if hit.health_left > 0 {
@@ -473,7 +652,6 @@ impl State {
                 continue;
             }
             self.remove(hit.target, &mut lost);
-            self.group_mut().members.remove(&hit.target);
             // Nobody hears of a loss they did not see.
             if hit.seen.has(player) {
                 let known = &mut self.now.players[player.index()].known;
@@ -484,7 +662,7 @@ impl State {
         // A bomb can hit its own unit too, if it falls close enough.
         if self.group().members.contains_key(&id) {
             let after = Member {
-                ap: before.ap - 1,
+                ap: before.ap - cost,
                 attacked: true,
                 ..before
             };
@@ -530,16 +708,14 @@ impl State {
         let hit = actors.filter(|(_, actor)| area.contains(&actor.tile));
         hit.filter_map(|(&target, actor)| {
             let owner = actor.owner?;
-            let body = match actor.kind {
-                Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
-                Kind::Building(Building::Hq) => return None,
-                Kind::Building(_) => Body::Building,
-            };
-            let damage = splash(data, board, weapon, body, at, actor.tile);
+            if actor.kind == Kind::Building(Building::Hq) {
+                return None;
+            }
+            let damage = splash(data, board, weapon, at, actor.placed());
             if damage == 0 {
                 return None;
             }
-            let mut seen = self.others_seeing(player, actor.tile);
+            let mut seen = self.others_seeing(player, actor.placed());
             seen.add(owner);
             let known = self.known(player).get(&target);
             if known.is_some_and(|known| known.visible) {
@@ -549,7 +725,7 @@ impl State {
                 target,
                 kind: actor.kind,
                 owner,
-                at: actor.tile,
+                at: actor.spot(),
                 seen,
                 damage,
                 health_left: actor.health.saturating_sub(damage),
@@ -570,10 +746,10 @@ impl State {
     }
 }
 
-/// The last tile entered that no own unit holds, or the start.
-pub(crate) fn last_stop(from: Tile, entered: &[Tile], taken: impl Fn(Tile) -> bool) -> Tile {
+/// The last spot entered that nobody holds, or the start.
+pub(crate) fn last_stop(from: Spot, entered: &[Spot], taken: impl Fn(Spot) -> bool) -> Spot {
     let mut back = entered.iter().rev();
-    back.find(|&&tile| !taken(tile)).copied().unwrap_or(from)
+    back.find(|&&spot| !taken(spot)).copied().unwrap_or(from)
 }
 
 #[cfg(test)]
@@ -583,10 +759,10 @@ mod tests {
     /// Happens when own units stand between the start and an enemy hidden in trees.
     #[test]
     fn contact_falls_back_past_taken_tiles() {
-        let tiles = [1, 2, 3].map(|x| Tile::new(x, 0));
-        let start = Tile::new(0, 0);
-        assert_eq!(last_stop(start, &tiles, |tile| tile.x == 3), tiles[1]);
-        assert_eq!(last_stop(start, &tiles, |tile| tile.x > 0), start);
+        let tiles = [1, 2, 3].map(|x| Spot::ground(Tile::new(x, 0)));
+        let start = Spot::ground(Tile::new(0, 0));
+        assert_eq!(last_stop(start, &tiles, |it| it.tile.x == 3), tiles[1]);
+        assert_eq!(last_stop(start, &tiles, |it| it.tile.x > 0), start);
         assert_eq!(last_stop(start, &[], |_| false), start);
     }
 }

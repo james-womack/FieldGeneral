@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
-    board::Tile,
+    board::{Layer, Spot, Tile},
     command::{ActionNumber, GroupNumber, Handle, Job, OrderNumber, PlayerId},
     data::WeaponId,
 };
@@ -48,14 +48,14 @@ pub enum ShownEvent {
         steps: Vec<ShownStep>,
         /// The enemy that ended the move.
         contact: Option<Handle>,
-        stop: Tile,
+        stop: Spot,
     },
     /// An opponent's move. Each part is one stretch in sight, with nothing said about the rest.
     SeenMove {
         actor: Handle,
         owner: PlayerId,
         kind: Kind,
-        parts: Vec<Vec<Tile>>,
+        parts: Vec<Vec<Spot>>,
     },
     Shot(SeenShot),
     /// Your unit got on a craft.
@@ -162,10 +162,14 @@ pub enum ShownEvent {
         building: Handle,
         price: Option<u32>,
     },
-    /// Your Radar scan, with the enemies only it shows.
+    /// Your Radar or sonar scan, with the enemies only it shows.
     Scanned {
         actor: Handle,
         found: Vec<Handle>,
+    },
+    /// Sonar found a submerged submarine of yours, which hears who scanned.
+    SeenScan {
+        scanner: Seen,
     },
     DrawOffered {
         by: PlayerId,
@@ -239,7 +243,8 @@ pub enum ShownEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShownStep {
-    pub tile: Tile,
+    /// A landing, a dive or a way up is a step on the same tile.
+    pub spot: Spot,
     /// Enemies sighted here. Each pauses the move and locks it.
     pub sighted: Vec<Handle>,
 }
@@ -251,6 +256,7 @@ pub struct Seen {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
+    pub layer: Layer,
 }
 
 /// An attack, with only the ends the viewer saw.

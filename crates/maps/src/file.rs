@@ -18,14 +18,14 @@ use serde::Deserialize;
 use crate::{Building, Ground, MAKERS, Map, MapId, SEATS, SIDES, Unit, text_is_fine};
 
 /// Raise this with every change of the format, and add the step from the one before to [`read`].
-/// Later formats bring heights, water, bridges, Oil Wells and team areas.
+/// Later formats bring heights, bridges and team areas.
 pub const FORMAT: u32 = 1;
 /// Bytes. The largest map with a unit on every tile takes less than half.
 pub const LARGEST: usize = 1024 * 1024;
 /// Letters in the name of a kind of unit or building.
 const KIND_LENGTH: usize = 40;
 
-const SYMBOLS: [(Terrain, char); 9] = [
+const SYMBOLS: [(Terrain, char); 10] = [
     (Terrain::Plains, '.'),
     (Terrain::Road, '='),
     (Terrain::Forest, 'f'),
@@ -35,6 +35,7 @@ const SYMBOLS: [(Terrain, char); 9] = [
     (Terrain::Hill, 'h'),
     (Terrain::Mountain, '^'),
     (Terrain::Urban, 'u'),
+    (Terrain::Water, '~'),
 ];
 
 /// Why a file is refused. Nothing of it is used then.

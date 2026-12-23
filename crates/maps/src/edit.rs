@@ -10,12 +10,12 @@ use alloc::{
 
 use rules::{
     board::Tile,
-    data::{Building as Kind, Data, READY_UNITS, Terrain},
+    data::{Building as Kind, Data, MovementClass, Terrain},
 };
 
 use crate::{
     Building, Ground, HQ, Map, OIL_WELL, SIDES, Unit,
-    check::{site_fits, unit_fits},
+    check::{land_fits, site_fits, unit_fits},
     text_is_fine,
 };
 
@@ -99,15 +99,7 @@ pub enum Suggested {
 }
 
 impl Suggested {
-    const ALL: [Self; 4] = [Self::Standard, Self::HqOnly, Self::Coastal, Self::Developed];
-
-    /// Those a match can hold.
-    pub fn ready() -> impl Iterator<Item = Self> {
-        let ready = |unit: &&str| READY_UNITS.contains(unit);
-        Self::ALL
-            .into_iter()
-            .filter(move |start| start.units().iter().all(ready))
-    }
+    pub const ALL: [Self; 4] = [Self::Standard, Self::HqOnly, Self::Coastal, Self::Developed];
 
     /// Besides the HQ.
     pub fn buildings(self) -> &'static [Kind] {
@@ -314,7 +306,7 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
             Ok(removed)
         }
         Edit::Building { tile, building } => {
-            can_build(map, *tile, building)?;
+            can_build(map, data, *tile, building)?;
             if building.kind == HQ {
                 map.buildings
                     .retain(|_, old| old.kind != HQ || old.seat != building.seat);
@@ -424,7 +416,7 @@ fn settle(
         let building = own(kind.id());
         let fits = |place: &&Tile| {
             let free = |other: &Tile| other.distance(**place) >= 2;
-            can_build(map, **place, &building).is_ok()
+            can_build(map, data, **place, &building).is_ok()
                 && !map.units.contains_key(*place)
                 && map.buildings.keys().all(free)
         };
@@ -447,8 +439,14 @@ fn settle(
     Ok(())
 }
 
+/// Whether units of this kind start in the air and so have nothing to do with the ground.
+fn flies(data: &Data, kind: &str) -> bool {
+    let unit = data.unit(kind);
+    unit.is_some_and(|unit| unit.class == MovementClass::Air)
+}
+
 /// Whether this building may be put here now.
-pub fn can_build(map: &Map, tile: Tile, building: &Building) -> Result<(), Refusal> {
+pub fn can_build(map: &Map, data: &Data, tile: Tile, building: &Building) -> Result<(), Refusal> {
     if !map.holds(tile) {
         return Err(Refusal::Outside);
     }
@@ -464,7 +462,9 @@ pub fn can_build(map: &Map, tile: Tile, building: &Building) -> Result<(), Refus
     if !site_fits(map, &building.kind, tile) {
         return Err(Refusal::Ground);
     }
-    let unit = map.units.get(&tile).filter(|_| !well);
+    // Aircraft start above it.
+    let blocks = |unit: &&Unit| !well && !flies(data, &unit.kind);
+    let unit = map.units.get(&tile).filter(blocks);
     if unit.is_some_and(|unit| Some(unit.seat) != building.seat) {
         return Err(Refusal::Taken);
     }
@@ -477,7 +477,6 @@ pub fn can_stand(map: &Map, data: &Data, tile: Tile, unit: &Unit) -> Result<(), 
         return Err(Refusal::Outside);
     }
     let id = data.unit_id(&unit.kind);
-    let id = id.filter(|_| READY_UNITS.contains(&unit.kind.as_str()));
     let id = id.ok_or(Refusal::NotReady)?;
     if unit.seat >= map.seats {
         return Err(Refusal::Seat);
@@ -486,7 +485,7 @@ pub fn can_stand(map: &Map, data: &Data, tile: Tile, unit: &Unit) -> Result<(), 
         return Err(Refusal::Ground);
     }
     let building = map.buildings.get(&tile);
-    let building = building.filter(|building| building.kind != OIL_WELL);
+    let building = building.filter(|it| it.kind != OIL_WELL && !flies(data, &unit.kind));
     if building.is_some_and(|building| building.seat != Some(unit.seat)) {
         return Err(Refusal::Taken);
     }
@@ -497,7 +496,7 @@ pub fn can_stand(map: &Map, data: &Data, tile: Tile, unit: &Unit) -> Result<(), 
 fn clear(map: &mut Map, data: &Data, tile: Tile, removed: &mut Vec<Removed>) {
     let building = map.buildings.get(&tile);
     let known = |kind: &str| kind == OIL_WELL || Kind::named(kind).is_some();
-    if building.is_some_and(|it| known(&it.kind) && !site_fits(map, &it.kind, tile)) {
+    if building.is_some_and(|it| known(&it.kind) && !land_fits(map, &it.kind, tile)) {
         let Building { kind, seat } = map.buildings.remove(&tile).expect("it is there");
         removed.push(Removed { kind, seat, tile });
     }

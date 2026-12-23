@@ -118,6 +118,17 @@ pub enum GroupOrder<Name> {
         weapon: usize,
         target: Name,
     },
+    /// Ends a move, which may have no steps, on an own Airfield or Carrier under the last tile.
+    Land {
+        actor: Name,
+        route: Vec<Tile>,
+    },
+    Dive {
+        actor: Name,
+    },
+    Surface {
+        actor: Name,
+    },
     /// Fires an area weapon at a tile in sight, whoever stands there.
     Bombard {
         actor: Name,
@@ -192,6 +203,16 @@ impl<Name: Copy> Command<Name> {
                     GroupOrder::Move { actor, route } => GroupOrder::Move {
                         actor: name(*actor)?,
                         route: route.clone(),
+                    },
+                    GroupOrder::Land { actor, route } => GroupOrder::Land {
+                        actor: name(*actor)?,
+                        route: route.clone(),
+                    },
+                    GroupOrder::Dive { actor } => GroupOrder::Dive {
+                        actor: name(*actor)?,
+                    },
+                    GroupOrder::Surface { actor } => GroupOrder::Surface {
+                        actor: name(*actor)?,
                     },
                     GroupOrder::Attack {
                         actor,
@@ -311,8 +332,12 @@ pub enum Reason {
     /// Both slots hold an order.
     SlotsFull,
     NoSuchOrder,
-    /// Only Radars scan.
+    /// Only Radars, and vessels with sonar.
     CannotScan,
+    /// Only over an own Airfield that works and is free, or a Carrier with room for it.
+    CannotLand,
+    /// Only submarines, and only from the other depth.
+    CannotDive,
     NotEnoughAp,
     NotEnoughMoney,
     NotEnoughSupply,

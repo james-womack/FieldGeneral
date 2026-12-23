@@ -34,6 +34,36 @@ impl Tile {
     }
 }
 
+/// Where on a tile something is. Each layer of a tile holds one unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Layer {
+    /// Ground units, buildings, parked aircraft and beached landers.
+    Ground,
+    /// Vessels, surfaced submarines too.
+    Surface,
+    Submerged,
+    Air,
+    /// Aircraft aboard the Carrier on this tile. Nothing sees, hits or meets them there.
+    Aboard,
+}
+
+/// One layer of a tile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Spot {
+    pub tile: Tile,
+    pub layer: Layer,
+}
+
+impl Spot {
+    pub const fn new(tile: Tile, layer: Layer) -> Self {
+        Self { tile, layer }
+    }
+
+    pub const fn ground(tile: Tile) -> Self {
+        Self::new(tile, Layer::Ground)
+    }
+}
+
 /// In the order that settles equal routes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Direction {
@@ -139,6 +169,17 @@ impl Board {
         }
         let index = usize::from(tile.y) * usize::from(self.width) + usize::from(tile.x);
         self.terrain.get(index).copied()
+    }
+
+    /// The tiles beside one, in the order of [`Direction::ALL`].
+    pub fn beside(&self, tile: Tile) -> impl Iterator<Item = (Tile, Terrain)> + '_ {
+        let sides = Direction::ALL.into_iter();
+        let tiles = sides.filter_map(move |side| tile.step(side));
+        tiles.filter_map(|tile| Some((tile, self.terrain(tile)?)))
+    }
+
+    pub fn is_coast(&self, tile: Tile) -> bool {
+        self.beside(tile).any(|(_, land)| land == Terrain::Water)
     }
 
     pub fn tiles(&self) -> impl Iterator<Item = (Tile, Terrain)> + '_ {

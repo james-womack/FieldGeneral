@@ -5,8 +5,8 @@ use alloc::{collections::BTreeMap, vec::Vec};
 use serde::{Deserialize, Serialize};
 
 use rules::{
-    actor::{Kind, Opening, Outcome},
-    board::Tile,
+    actor::{Kind, Opening, Outcome, Placed},
+    board::{Spot, Tile},
     command::{ActionNumber, ActorId, Command, GroupNumber, Job, OrderNumber, PlayerId},
     data::{UnitId, WeaponId},
 };
@@ -161,7 +161,7 @@ pub enum EventKind {
         number: OrderNumber,
         unit: ActorId,
         kind: Kind,
-        tile: Tile,
+        spot: Spot,
     },
     Upgraded {
         player: PlayerId,
@@ -173,7 +173,11 @@ pub enum EventKind {
         player: PlayerId,
         action: ActionNumber,
         actor: ActorId,
+        /// Where it was scanned from, by a vessel or a Radar.
+        from: Placed,
         found: Vec<ActorId>,
+        /// Owners of submarines that sonar found. They notice who scanned.
+        heard: Players,
     },
     /// Every order of a producer that was captured or destroyed is paid back.
     OrdersLost {
@@ -277,7 +281,7 @@ pub struct Repaired {
     pub actor: ActorId,
     pub target: ActorId,
     pub target_kind: Kind,
-    pub at: Tile,
+    pub at: Spot,
     pub amount: u32,
     pub health: u32,
     /// Whether the limit of the target cut the amount short.
@@ -298,7 +302,7 @@ pub struct Boarded {
     pub from_seen: Players,
     pub craft: ActorId,
     pub craft_kind: Kind,
-    pub at: Tile,
+    pub at: Spot,
     /// Opponents who saw the craft.
     pub craft_seen: Players,
 }
@@ -310,7 +314,7 @@ pub struct Unloaded {
     pub action: ActionNumber,
     pub craft: ActorId,
     pub craft_kind: Kind,
-    pub at: Tile,
+    pub at: Spot,
     pub craft_seen: Players,
     pub passenger: ActorId,
     pub kind: Kind,
@@ -340,21 +344,21 @@ pub struct Moved {
     pub action: ActionNumber,
     pub actor: ActorId,
     pub kind: Kind,
-    pub from: Tile,
+    pub from: Spot,
     /// Opponents who saw the unit before its first step.
     pub from_seen: Players,
-    /// Every tile entered.
+    /// Every tile entered. Landing, diving and surfacing are a last step on the same tile.
     pub steps: Vec<Step>,
     /// The enemy that ended the move.
     pub contact: Option<ActorId>,
-    /// Differs from the last step if contact left the unit on a taken tile.
-    pub stop: Tile,
+    /// Differs from the last step if contact left the unit in a taken spot.
+    pub stop: Spot,
     pub stop_seen: Players,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Step {
-    pub tile: Tile,
+    pub spot: Spot,
     /// Opponents who saw the unit here.
     pub seen: Players,
     /// Enemies this step revealed to the mover for the first time in this move.
@@ -367,14 +371,14 @@ pub struct Attacked {
     pub action: ActionNumber,
     pub shooter: ActorId,
     pub shooter_kind: Kind,
-    pub from: Tile,
+    pub from: Spot,
     /// Opponents who saw the shooter, always including the target's owner.
     pub shooter_seen: Players,
     pub weapon: WeaponId,
     pub target: ActorId,
     pub target_kind: Kind,
     pub target_owner: PlayerId,
-    pub at: Tile,
+    pub at: Spot,
     /// Opponents who saw the target, always including its owner.
     pub target_seen: Players,
     pub damage: u32,
@@ -415,7 +419,7 @@ pub struct Bombarded {
     pub action: ActionNumber,
     pub shooter: ActorId,
     pub shooter_kind: Kind,
-    pub from: Tile,
+    pub from: Spot,
     /// Opponents who saw the shooter.
     pub shooter_seen: Players,
     pub weapon: WeaponId,
@@ -431,7 +435,7 @@ pub struct Hit {
     pub target: ActorId,
     pub kind: Kind,
     pub owner: PlayerId,
-    pub at: Tile,
+    pub at: Spot,
     /// Everyone who is told of it: its owner and whoever saw it, the shooter's player too.
     pub seen: Players,
     pub damage: u32,

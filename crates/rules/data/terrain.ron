@@ -91,4 +91,15 @@
         line_clearance: 0,
         conceals: false,
     ),
+    // Only vessels cross it. Their costs are in match.ron.
+    (
+        terrain: Water,
+        foot: None,
+        wheeled: None,
+        tracked: None,
+        foot_cover: (direct: 0, indirect: 0),
+        other_cover: (direct: 0, indirect: 0),
+        line_clearance: 0,
+        conceals: false,
+    ),
 ]

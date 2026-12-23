@@ -22,4 +22,19 @@
     repair: (20, 10),
     // Ticks without a playable group after which the next one ignores Rest.
     rest_limit: 24,
+    // Movement points for each step in the air, on the surface and submerged.
+    fly_cost: 1,
+    sail_cost: 1,
+    submerged_cost: 2,
+    // For a lander from beach to beach. Between water and beach it pays sail_cost.
+    beach_cost: 2,
+    // Levels above the baseline at which aircraft fly.
+    flight_level: 5,
+    // Radius of a sonar scan, and the AP it costs.
+    sonar_radius: 4,
+    sonar_ap: 2,
+    dive_ap: 2,
+    surface_ap: 1,
+    // For a missile fired on the surface, and the least AP to fire one submerged, which takes all.
+    missile_ap: (2, 3),
 )

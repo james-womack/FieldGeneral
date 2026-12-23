@@ -118,7 +118,7 @@ fn a_hidden_blocker_ends_the_move_in_contact() {
         panic!("{events:?}")
     };
     assert_eq!(moved.contact, Some(unit(6, 0)));
-    assert_eq!(moved.stop, tile(5, 0));
+    assert_eq!(moved.stop.tile, tile(5, 0));
     let member = game.state.members().find(|(id, _)| *id == unit(2, 0));
     let member = member.unwrap().1;
     assert_eq!(member.ap, 1, "one move, blocked or not");

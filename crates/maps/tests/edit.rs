@@ -9,7 +9,7 @@ use maps::{
 };
 use rules::{
     board::Tile,
-    data::{BUILT_IN, Data, READY_UNITS, Terrain},
+    data::{BUILT_IN, Data, Terrain},
 };
 
 fn data() -> Data {
@@ -251,7 +251,7 @@ fn random_edits_undo_and_redo_exactly() {
             let seat = random.below(3) as u8;
             let terrain = Terrain::ALL[random.below(Terrain::ALL.len())];
             let size = BRUSHES[random.below(3)];
-            let kind = READY_UNITS[random.below(READY_UNITS.len())];
+            let kind = &data.units[random.below(data.units.len())].id;
             let mut side = || random.below(7) as i16 - 3;
             let sides = [side(), side(), side(), side()];
             let edit = match random.below(9) {
@@ -261,12 +261,20 @@ fn random_edits_undo_and_redo_exactly() {
                 3 => paint(fill(&map, a), terrain),
                 4 if random.below(3) == 0 => hq(a.x, a.y, seat),
                 4 => {
-                    let kinds = ["barracks", "factory", "city", "refinery", "radar", OIL_WELL];
+                    let kinds = [
+                        "barracks",
+                        "factory",
+                        "airfield",
+                        "naval_yard",
+                        "refinery",
+                        "radar",
+                        OIL_WELL,
+                    ];
                     let kind = kinds[random.below(kinds.len())];
                     site(kind, a.x, a.y, Some(seat).filter(|seat| *seat < 2))
                 }
                 5 if random.below(4) == 0 => {
-                    let all: Vec<_> = Suggested::ready().collect();
+                    let all = Suggested::ALL;
                     let start = all[random.below(all.len())];
                     Edit::Start {
                         tile: a,
@@ -302,7 +310,10 @@ fn random_edits_undo_and_redo_exactly() {
             assert_eq!(read(&write(now)).as_ref(), Ok(now));
             // Only a neighbor or the whole map can be wrong after editing, never the tile itself.
             for problem in check(now, &data) {
-                let shut = matches!(problem.what, What::Shut(_));
+                let shut = matches!(
+                    problem.what,
+                    What::Shut(_) | What::NoWater | What::CutOff(_)
+                );
                 assert!(
                     !problem.is_error() || problem.tile.is_none() || shut,
                     "{edit:?} left {problem:?}"
@@ -329,8 +340,14 @@ fn random_edits_undo_and_redo_exactly() {
 #[test]
 fn every_suggested_start_can_be_played() {
     let data = data();
-    for start in Suggested::ready() {
+    for start in Suggested::ALL {
         let mut editor = Editor::new(empty(24, 24), false);
+        // Only the coastal one needs it.
+        let lake = paint(
+            rectangle(editor.map(), Tile::new(7, 7), Tile::new(16, 16)),
+            Terrain::Water,
+        );
+        editor.apply(&lake, &data).unwrap();
         for (seat, tile) in [(0, Tile::new(4, 4)), (1, Tile::new(19, 19))] {
             let edit = Edit::Start { tile, seat, start };
             editor.apply(&edit, &data).unwrap();
@@ -340,6 +357,40 @@ fn every_suggested_start_can_be_played() {
         assert_eq!(map.units().len(), 2 * start.units().len());
         let errors = check(map, &data).into_iter().filter(Problem::is_error);
         assert_eq!(errors.count(), 0, "{start:?}");
-        assert!(editor.undo() && editor.undo() && !editor.undo());
+        assert!((0..3).all(|_| editor.undo()) && !editor.undo());
     }
+}
+
+#[test]
+fn ships_need_water_and_aircraft_need_nothing() {
+    let data = data();
+    let mut editor = Editor::new(empty(12, 12), false);
+    let sea = paint(
+        rectangle(editor.map(), Tile::new(0, 0), Tile::new(3, 3)),
+        Terrain::Water,
+    );
+    editor.apply(&sea, &data).unwrap();
+    let mut apply = |edit: &Edit| editor.apply(edit, &data).map(|_| ());
+    assert_eq!(apply(&unit("tank", 1, 1, 0)), Err(Refusal::Ground));
+    assert_eq!(apply(&unit("cruiser", 6, 6, 0)), Err(Refusal::Ground));
+    assert_eq!(apply(&unit("cruiser", 1, 1, 0)), Ok(()));
+    assert_eq!(apply(&unit("fighter", 2, 2, 0)), Ok(()));
+    assert_eq!(
+        apply(&site("naval_yard", 6, 6, Some(0))),
+        Err(Refusal::Ground)
+    );
+    assert_eq!(apply(&site("naval_yard", 4, 2, Some(0))), Ok(()));
+    // An aircraft starts above whatever is there.
+    assert_eq!(apply(&site("city", 7, 7, Some(1))), Ok(()));
+    assert_eq!(apply(&unit("fighter", 7, 7, 0)), Ok(()));
+    assert_eq!(apply(&unit("tank", 7, 7, 0)), Err(Refusal::Taken));
+    // Drained land takes the ship along, but the building stays to be seen as an error.
+    let dry = paint(
+        rectangle(editor.map(), Tile::new(0, 0), Tile::new(3, 3)),
+        Terrain::Plains,
+    );
+    let removed = editor.apply(&dry, &data).unwrap();
+    assert_eq!(removed.len(), 1);
+    let wrong = check(editor.map(), &data);
+    assert!(wrong.iter().any(|it| it.what == What::NoWater));
 }

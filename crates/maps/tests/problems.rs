@@ -184,14 +184,12 @@ fn whatever_a_match_cannot_hold_yet_is_marked() {
         after(&[("seats: 2", "seats: 3")]),
         [whole(What::NoHq(2)), whole(What::SeatsNotReady(3)),]
     );
-    let found = after(&[("\"tank\"", "\"battleship\"")]);
-    assert_eq!(found, [at(What::UnitNotReady("battleship".into()), 3, 2)]);
 }
 
 #[test]
 fn unknown_names_are_errors() {
-    let (from, to) = ground("~~~~........");
-    assert_eq!(after(&[(from, &to)]), [at(What::UnknownGround('~'), 0, 0)]);
+    let (from, to) = ground("????........");
+    assert_eq!(after(&[(from, &to)]), [at(What::UnknownGround('?'), 0, 0)]);
     let found = after(&[("\"tank\"", "\"walker\"")]);
     assert_eq!(found, [at(What::UnknownUnit("walker".into()), 3, 2)]);
     let found = after(&[("(kind: \"hq\"", "(kind: \"moon_base\"")]);

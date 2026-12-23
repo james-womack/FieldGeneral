@@ -5,10 +5,10 @@ use alloc::{collections::BTreeMap, vec::Vec};
 
 use rules::{
     actor::Kind,
-    board::Tile,
+    board::{Spot, Tile},
     command::{ActorId, Job, Lock, PlayerId, Reason},
     data::{Ability, Building, Terrain},
-    economy::{can_clear, full_health, ground_fits, repair_amount, repairs},
+    economy::{can_clear, full_health, ground_fits, holds_wells, repair_amount, repairs},
 };
 
 use crate::{
@@ -131,7 +131,9 @@ impl State {
     /// Whether the unit could take the Oil Well it stands on.
     pub(crate) fn can_claim(&self, id: ActorId) -> bool {
         let actor = &self.now.actors[&id];
-        actor.kind.is_unit() && !actor.claims && self.now.board.has_well(actor.tile)
+        holds_wells(&self.setup.data, actor.placed())
+            && !actor.claims
+            && self.now.board.has_well(actor.tile)
     }
 
     pub(crate) fn order_claim(
@@ -193,8 +195,7 @@ impl State {
         let data = &self.setup.data;
         let full = full_health(data, hurt.kind);
         let fits = id != target
-            && repairs(data, provider.kind, hurt.kind)
-            && provider.tile.distance(hurt.tile) <= 1
+            && repairs(data, provider.placed(), hurt.placed())
             && full.is_some_and(|full| hurt.health < full);
         fits.then_some(()).ok_or(Reason::CannotRepair)
     }
@@ -217,7 +218,8 @@ impl State {
         let before = self.ready(player, id)?;
         self.check_repair(player, id, target)?;
         let hurt = &self.now.actors[&target];
-        let (kind, at, health) = (hurt.kind, hurt.tile, hurt.health);
+        let (placed, health) = (hurt.placed(), hurt.health);
+        let (kind, at) = (placed.kind, placed.spot);
         let full = full_health(&self.setup.data, kind).expect("checked above");
         let whole = repair_amount(&self.setup.data, before.ap);
         let amount = whole.min(full - health);
@@ -232,7 +234,7 @@ impl State {
             amount,
             health: health + amount,
             cut: amount < whole,
-            seen: self.others_seeing(player, at),
+            seen: self.others_seeing(player, placed),
         };
         self.push(events, EventKind::Repaired(repaired.clone()));
         let after = Member { ap: 0, ..before };
@@ -282,7 +284,7 @@ impl State {
             match (ordered, begun.filter(|_| !left)) {
                 (Some(None), _) => {
                     self.actor_mut(id).claims = true;
-                    let seen = self.others_shown(player, self.now.actors[&id].tile);
+                    let seen = self.others_shown(player, self.now.actors[&id].placed());
                     let claimed = EventKind::Claimed {
                         player,
                         actor: id,
@@ -350,7 +352,7 @@ impl State {
                 player,
                 actor: id,
                 job,
-                seen: self.others_shown(player, self.now.actors[&id].tile),
+                seen: self.others_shown(player, self.now.actors[&id].placed()),
             },
         };
         self.push(events, started);
@@ -364,7 +366,8 @@ impl State {
         before: &mut [BTreeMap<ActorId, Known>],
         events: &mut Vec<Event>,
     ) {
-        let tile = self.now.actors[&id].tile;
+        let placed = self.now.actors[&id].placed();
+        let tile = placed.spot.tile;
         match job {
             Job::Capture(building) => self.take(player, building, before, events),
             Job::Build(kind) => {
@@ -372,7 +375,8 @@ impl State {
                 let number = self.next_number(tile);
                 let building = ActorId::Built { at: tile, number };
                 let tick = self.now.tick;
-                let actor = Actor::new(&self.setup.data, tick, Some(player), kind, tile);
+                let spot = Spot::ground(tile);
+                let actor = Actor::new(&self.setup.data, tick, Some(player), kind, spot);
                 self.now.actors.insert(building, actor);
                 let built = EventKind::Built {
                     player,
@@ -389,13 +393,13 @@ impl State {
                 let cleared = EventKind::Cleared {
                     player,
                     tile,
-                    seen: self.others_shown(player, tile),
+                    seen: self.others_shown(player, placed),
                 };
                 self.push(events, cleared);
             }
             Job::Demolish(building) => {
                 if self.now.actors.contains_key(&building) {
-                    let seen = self.others_shown(player, tile);
+                    let seen = self.others_shown(player, placed);
                     let event = EventKind::Demolished {
                         player,
                         building,
@@ -432,7 +436,7 @@ impl State {
         };
         if let Some(loser) = owner {
             // They know it is gone, but not from here who has it.
-            let mut known = Known::of(taken, taken.tile, false);
+            let mut known = Known::of(taken, false);
             known.owner = None;
             let loser_state = &mut self.now.players[loser.index()];
             loser_state.known.insert(building, known);
@@ -452,7 +456,10 @@ impl State {
         let Some(owner) = actor.owner else {
             return;
         };
-        self.lose_cargo(id, events);
+        if let Some(group) = &mut self.now.open {
+            group.members.remove(&id);
+        }
+        self.lose_cargo(id, &actor, owner, events);
         self.refund_slots(owner, id, &actor.slots, events);
         if let Some(job) = actor.job {
             self.lose_work(owner, id, job, events);
@@ -469,7 +476,7 @@ impl State {
         self.now.players[owner.index()].ledger.unspend(pending);
     }
 
-    /// Suspends every building with an enemy unit on it and releases the others.
+    /// Suspends every building with an enemy ground unit on it and releases the others.
     pub(crate) fn settle_occupation(&mut self, events: &mut Vec<Event>) {
         let tick = self.now.tick;
         let buildings: Vec<(ActorId, PlayerId)> = self
@@ -482,9 +489,13 @@ impl State {
         for (building, owner) in buildings {
             let tile = self.now.actors[&building].tile;
             let occupied = self.now.actors.values().any(|actor| {
-                actor.kind.is_unit() && actor.owner != Some(owner) && actor.tile == tile
+                let unit = actor.kind.unit();
+                let class = unit.map(|unit| self.setup.data.unit_values(unit).class);
+                class.is_some_and(|class| class.is_land())
+                    && actor.owner != Some(owner)
+                    && actor.tile == tile
             });
-            let seen = self.others_shown(owner, tile);
+            let seen = self.others_shown(owner, self.now.actors[&building].placed());
             let actor = self.actor_mut(building);
             match (occupied, actor.suspended) {
                 (true, None) => {

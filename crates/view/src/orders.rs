@@ -5,11 +5,11 @@ use alloc::vec::Vec;
 
 use rules::{
     actor::{Kind, Opening},
-    board::{Direction, Tile},
-    combat::{Body, aim, shot},
+    board::{Direction, Layer, Spot, Tile},
+    combat::{aim, attack_ap, shot},
     command::{GroupOrder, Handle, Job, Reason},
-    data::{Ability, Building, Data, Tier, Unit, UnitId, WeaponId},
-    economy::{SLOTS, can_clear, full_health, ground_fits, makes, repairs, stands_on},
+    data::{Ability, Building, Data, MovementClass, Tier, Unit, UnitId, WeaponId},
+    economy::{SLOTS, can_clear, full_health, ground_fits, holds_wells, layer_on, makes, repairs},
     numbers::Quarters,
     route::{Occupant, Walker},
     transport::{has_room, reaches},
@@ -37,34 +37,33 @@ pub fn ready(view: &View) -> impl Iterator<Item = &Own> {
     })
 }
 
-/// What a weapon would hit, or `None` for what can never be damaged.
-pub(crate) fn body<'a>(data: &'a Data, other: &Other) -> Option<Body<'a>> {
+/// HQs and neutral buildings can never be damaged.
+pub(crate) fn is_protected(other: &Other) -> bool {
     match other.kind {
-        Kind::Unit(unit) => Some(Body::Unit(data.unit_values(unit))),
-        Kind::Building(Building::Hq) => None,
-        Kind::Building(_) => other.owner.map(|_| Body::Building),
+        Kind::Unit(_) => false,
+        Kind::Building(Building::Hq) => true,
+        Kind::Building(_) => other.owner.is_none(),
     }
+}
+
+/// Whether an actor has the AP for a weapon, or will have it when its turn comes.
+fn can_pay(data: &Data, own: &Own, weapon: WeaponId) -> bool {
+    let full = unit(data, own.kind).map_or(0, |unit| unit.ap);
+    let ap = own.activation.map_or(full, |member| member.ap);
+    attack_ap(data, data.weapon(weapon), own.layer, ap).is_some()
 }
 
 pub fn attacks(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
     let mut found = Vec::new();
     let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
     for (weapon, &id) in weapons.iter().enumerate() {
-        for other in view.others.iter().filter(|other| other.in_sight) {
-            let Some(target) = body(data, other) else {
-                continue;
-            };
-            let weapon_values = data.weapon(id);
-            if shot(
-                data,
-                &view.board,
-                weapon_values,
-                target,
-                own.tile,
-                other.tile,
-            )
-            .is_ok()
-            {
+        if !can_pay(data, own, id) {
+            continue;
+        }
+        let others = view.others.iter();
+        for other in others.filter(|other| other.in_sight && !is_protected(other)) {
+            let values = data.weapon(id);
+            if shot(data, &view.board, values, own.placed(), other.placed()).is_ok() {
                 found.push(GroupOrder::Attack {
                     actor: own.actor,
                     weapon,
@@ -79,7 +78,9 @@ pub fn attacks(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
 /// Every tile an area weapon could fire at from where the unit stands.
 pub fn bombards(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
     let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
-    let area = |weapon: &(usize, &WeaponId)| data.weapon(*weapon.1).blast.is_some();
+    let area = |weapon: &(usize, &WeaponId)| {
+        data.weapon(*weapon.1).blast.is_some() && can_pay(data, own, *weapon.1)
+    };
     let mut weapons = weapons.iter().enumerate().filter(area).peekable();
     if weapons.peek().is_none() {
         return Vec::new();
@@ -87,7 +88,7 @@ pub fn bombards(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> 
     let visible = visible_tiles(data, view);
     let mut found = Vec::new();
     for (weapon, &id) in weapons {
-        let aims = |&at: &Tile| aim(data, &view.board, data.weapon(id), own.tile, at).is_ok();
+        let aims = |&at: &Tile| aim(data, &view.board, data.weapon(id), own.placed(), at).is_ok();
         found.extend(
             visible
                 .iter()
@@ -103,32 +104,38 @@ pub fn bombards(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> 
     found
 }
 
-/// The best route to every tile, as a preview would show them.
-pub fn moves(data: &Data, view: &View, own: &Own) -> Vec<(Tile, GroupOrder<Handle>)> {
-    let Some(values) = unit(data, own.kind) else {
-        return Vec::new();
-    };
-    let is_unit = |kind: Kind| kind.is_unit();
-    let occupant = |tile| {
-        let mut mine = view.own.iter();
-        let mut others = view.others.iter();
-        if mine.any(|own| is_unit(own.kind) && own.tile == tile) {
-            Occupant::Friend
-        } else if others.any(|other| other.in_sight && is_unit(other.kind) && other.tile == tile) {
-            Occupant::Enemy
-        } else {
-            Occupant::None
-        }
-    };
-    let walker = Walker {
+/// Whom the player knows to be in a spot, besides the moving unit itself.
+pub(crate) fn occupant(view: &View, mover: Handle, spot: Spot) -> Occupant {
+    let there = |kind: Kind, it: Spot| kind.is_unit() && it == spot;
+    let mut mine = view.own.iter();
+    let mut others = view.others.iter().filter(|other| other.in_sight);
+    if mine.any(|own| own.actor != mover && there(own.kind, own.placed().spot)) {
+        Occupant::Friend
+    } else if others.any(|other| there(other.kind, other.placed().spot)) {
+        Occupant::Enemy
+    } else {
+        Occupant::None
+    }
+}
+
+/// The unit about to move, if this is one.
+pub(crate) fn walker<'a>(data: &'a Data, view: &'a View, own: &Own) -> Option<Walker<'a>> {
+    Some(Walker {
         data,
         board: &view.board,
-        class: values.class,
-        allowance: values.movement,
+        unit: unit(data, own.kind)?,
         used: own.activation.map_or(Quarters::default(), |own| own.used),
+    })
+}
+
+/// The best route to every tile, as a preview would show them.
+pub fn moves(data: &Data, view: &View, own: &Own) -> Vec<(Tile, GroupOrder<Handle>)> {
+    let Some(walker) = walker(data, view, own) else {
+        return Vec::new();
     };
-    let routes = walker.routes(own.tile, occupant).into_iter();
+    let routes = walker.routes(own.placed().spot, |spot| occupant(view, own.actor, spot));
     routes
+        .into_iter()
         .map(|(tile, route)| {
             let order = GroupOrder::Move {
                 actor: own.actor,
@@ -137,6 +144,76 @@ pub fn moves(data: &Data, view: &View, own: &Own) -> Vec<(Tile, GroupOrder<Handl
             (tile, order)
         })
         .collect()
+}
+
+/// Whether an aircraft could touch down on this tile once it is above.
+pub fn can_land(data: &Data, view: &View, own: &Own, tile: Tile) -> bool {
+    let Some(values) = unit(data, own.kind).filter(|unit| unit.class == MovementClass::Air) else {
+        return false;
+    };
+    let mut mine = view.own.iter();
+    let site = mine.find(|it| it.kind == Kind::Building(Building::Airfield) && it.tile == tile);
+    if let Some(site) = site {
+        let ground = Spot::ground(tile);
+        return !site.suspended && occupant(view, own.actor, ground) == Occupant::None;
+    }
+    let mut mine = view.own.iter();
+    let room = mine.find_map(|it| {
+        let held = unit(data, it.kind)?.hangar();
+        (it.tile == tile && held > 0).then_some(held)
+    });
+    let aboard = view.own.iter();
+    let aboard =
+        aboard.filter(|it| it.actor != own.actor && it.tile == tile && it.layer == Layer::Aboard);
+    values.can(Ability::LandOnCarrier)
+        && own.aboard.is_empty()
+        && room.is_some_and(|room| aboard.count() < room as usize)
+}
+
+/// Every place this aircraft could land on now, with the best way there.
+pub fn landings(data: &Data, view: &View, own: &Own) -> Vec<(Tile, GroupOrder<Handle>)> {
+    let Some(walker) = walker(data, view, own) else {
+        return Vec::new();
+    };
+    let mut tiles: Vec<Tile> = view.own.iter().map(|it| it.tile).collect();
+    tiles.sort_unstable();
+    tiles.dedup();
+    let spot = own.placed().spot;
+    let fits = tiles
+        .into_iter()
+        .filter(|&tile| can_land(data, view, own, tile));
+    fits.filter_map(|tile| {
+        let route = match tile == own.tile {
+            true if own.layer == Layer::Air => Vec::new(),
+            true => return None,
+            false => {
+                let known = |spot| occupant(view, own.actor, spot);
+                walker.route_over(spot, tile, known)?.steps
+            }
+        };
+        let actor = own.actor;
+        Some((tile, GroupOrder::Land { actor, route }))
+    })
+    .collect()
+}
+
+/// The order that takes a submarine down or up now.
+pub fn depth(data: &Data, view: &View, own: &Own) -> Option<GroupOrder<Handle>> {
+    if !unit(data, own.kind)?.can(Ability::Dive) {
+        return None;
+    }
+    let (actor, values) = (own.actor, &data.match_values);
+    let (to, cost, order) = match own.layer {
+        Layer::Submerged => (
+            Layer::Surface,
+            values.surface_ap,
+            GroupOrder::Surface { actor },
+        ),
+        _ => (Layer::Submerged, values.dive_ap, GroupOrder::Dive { actor }),
+    };
+    let ap = own.activation.map_or(0, |member| member.ap);
+    let free = occupant(view, actor, Spot::new(own.tile, to)) == Occupant::None;
+    (ap >= cost && free).then_some(order)
 }
 
 /// The building this unit could capture where it stands.
@@ -195,8 +272,8 @@ pub fn finishes(view: &View, own: &Own, job: Job<Handle>) -> bool {
 }
 
 /// Whether this unit could take the Oil Well it stands on.
-pub fn claims(view: &View, own: &Own) -> bool {
-    own.kind.is_unit() && !own.claims && view.board.has_well(own.tile)
+pub fn claims(data: &Data, view: &View, own: &Own) -> bool {
+    holds_wells(data, own.placed()) && !own.claims && view.board.has_well(own.tile)
 }
 
 /// Every way this unit could get on a craft or take someone aboard now.
@@ -223,7 +300,8 @@ fn boards_onto(data: &Data, view: &View, rider: &Own, craft: &Own) -> bool {
     };
     let aboard: Vec<UnitId> = craft.aboard.iter().map(|it| it.unit).collect();
     has_room(data, into, &aboard, unit)
-        && reaches(data, &view.board, into, craft.tile, rider.tile)
+        && rider.layer == Layer::Ground
+        && reaches(data, &view.board, craft.placed(), rider.tile)
         && rider.aboard.is_empty()
         && !rider.landed
         && !rider.ordered
@@ -231,9 +309,6 @@ fn boards_onto(data: &Data, view: &View, rider: &Own, craft: &Own) -> bool {
 
 /// Every passenger this craft could let off now, and where.
 pub fn unloads(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
-    let Kind::Unit(craft) = own.kind else {
-        return Vec::new();
-    };
     let mut found = Vec::new();
     for rider in &own.aboard {
         let class = data.unit_values(rider.unit).class;
@@ -241,13 +316,9 @@ pub fn unloads(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
             .into_iter()
             .filter_map(|side| own.tile.step(side))
         {
-            let mut mine = view.own.iter();
-            let mut others = view.others.iter().filter(|other| other.in_sight);
-            let taken = mine.any(|it| it.kind.is_unit() && it.tile == at)
-                || others.any(|it| it.kind.is_unit() && it.tile == at);
-            if !taken
-                && reaches(data, &view.board, craft, own.tile, at)
-                && stands_on(data, &view.board, class, at)
+            if occupant(view, rider.actor, Spot::ground(at)) == Occupant::None
+                && reaches(data, &view.board, own.placed(), at)
+                && layer_on(data, &view.board, class, at).is_some()
             {
                 found.push(GroupOrder::Unload {
                     actor: own.actor,
@@ -268,10 +339,7 @@ pub fn repairable<'a>(
 ) -> impl Iterator<Item = &'a Own> {
     view.own.iter().filter(move |hurt| {
         let full = full_health(data, hurt.kind);
-        hurt.actor != own.actor
-            && repairs(data, own.kind, hurt.kind)
-            && own.tile.distance(hurt.tile) <= 1
-            && hurt.health < full
+        hurt.actor != own.actor && repairs(data, own.placed(), hurt.placed()) && hurt.health < full
     })
 }
 
@@ -317,7 +385,13 @@ pub fn can_upgrade(data: &Data, view: &View, own: &Own) -> bool {
         && view.money >= price
 }
 
-pub fn can_scan(own: &Own) -> bool {
-    own.kind == Kind::Building(Building::Radar)
-        && own.activation.is_some_and(|member| member.ap >= 2)
+pub fn can_scan(data: &Data, own: &Own) -> bool {
+    let cost = match own.kind {
+        Kind::Building(Building::Radar) => 2,
+        Kind::Unit(unit) if data.unit_values(unit).can(Ability::Sonar) => {
+            data.match_values.sonar_ap
+        }
+        _ => return false,
+    };
+    own.activation.is_some_and(|member| member.ap >= cost)
 }
