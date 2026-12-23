@@ -14,7 +14,7 @@ use rules::{
 };
 
 use crate::{
-    bench::{Tap, Tool, WHEEL},
+    bench::{Bench, Tap, Tool, WHEEL},
     board::spot,
     camera::{Gliding, Rig, ground, on_land, tile_at},
     desk::Desk,
@@ -421,7 +421,9 @@ pub fn read_mouse(
     let tile = place.and_then(|place| on_land(camera, transform, place, height));
     let tile = tile.and_then(|point| tile_at(point, board));
     // The cursor keys keep their tile until the mouse moves again.
-    let tile = tile.filter(|_| !on_panel);
+    // A stroke goes on under the panels.
+    let stroking = bench.is_some_and(Bench::stroking);
+    let tile = tile.filter(|_| !on_panel || stroking);
     if moved || !on_panel && buttons.get_just_pressed().next().is_some() {
         match &mut desk.screen {
             _ if bench.is_some() => pressed.0.push(Action::Point(tile)),

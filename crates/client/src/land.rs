@@ -79,6 +79,9 @@ struct Scatter {
     props: Vec<(String, f32)>,
 }
 
+/// The color of the modelled roads.
+const ASPHALT: Paint = [0.171, 0.191, 0.22];
+
 /// The corners of one modelled piece.
 pub struct Part {
     pub places: Vec<[f32; 3]>,
@@ -343,6 +346,24 @@ impl Land {
         if let Some((piece, turn)) = pick(&path, chance(x, z, 67)) {
             lay(shape, piece, *turn);
         }
+        // Where four tiles of road meet, their corners are paved too, so a wide road has no holes.
+        let paved = |way: Vec3| {
+            let (dx, dz) = (way.x.signum() as i32, way.z.signum() as i32);
+            let all = [(dx, 0), (0, dz), (dx, dz)];
+            land == "Road" && all.iter().all(|to| at(x + to.0, z + to.1) == Some(land))
+        };
+        for (dx, dz) in [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)] {
+            let way = Vec3::new(dx, 0., dz);
+            if paved(way) {
+                let up = Vec3::Y * 0.0065;
+                shape.patch(
+                    middle + way * 0.2 + up,
+                    middle + way * 0.5 + up,
+                    ASPHALT,
+                    light,
+                );
+            }
+        }
         let Some(scatter) = list.scatter.iter().find(|it| it.terrain == land) else {
             return;
         };
@@ -361,6 +382,9 @@ impl Land {
             if !path.is_empty() {
                 let corner = |value: f32| (0.34 + 0.1 * value.abs()).copysign(value);
                 to = Vec3::new(corner(to.x), 0., corner(to.z));
+            }
+            if paved(to) {
+                continue;
             }
             let place = Transform {
                 translation: middle + to,

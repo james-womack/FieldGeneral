@@ -64,6 +64,24 @@ impl Shape {
         }
     }
 
+    /// A flat square between two corners, lighter and darker like the land around it.
+    pub fn patch(&mut self, from: Vec3, to: Vec3, paint: Paint, light: impl Fn(Vec3) -> f32) {
+        let (low, high) = (from.min(to), from.max(to));
+        let corners = [
+            (low.x, low.z),
+            (low.x, high.z),
+            (high.x, high.z),
+            (high.x, low.z),
+        ];
+        let start = self.places.len() as u32;
+        for (x, z) in corners {
+            let at = Vec3::new(x, from.y, z);
+            self.point(at, Vec3::Y, paint.map(|part| part * light(at)));
+        }
+        self.order
+            .extend([0, 1, 2, 0, 2, 3].map(|corner| start + corner));
+    }
+
     /// Flat on the ground, `half` its size in each direction from the middle.
     pub fn flat(&mut self, x: f32, z: f32, half: (f32, f32), height: f32, paint: Paint) {
         let corner = |dx: f32, dz: f32| Vec3::new(x + dx * half.0, height, z + dz * half.1);

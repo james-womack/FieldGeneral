@@ -268,15 +268,6 @@ pub fn left(
                             craft.word(parts, Tap::Form(form), form == now.form, 40., name);
                         }
                     });
-                    if matches!(now.form, Form::Brush | Form::Line) {
-                        craft.head(parts, &text.edit_brush, Some(Action::Rest));
-                        Craft::row(parts, |parts| {
-                            for size in BRUSHES {
-                                let name = size.to_string();
-                                craft.word(parts, Tap::Size(size), size == now.size, 25., &name);
-                            }
-                        });
-                    }
                 }
                 if matches!(now.tool, Tool::Building | Tool::Unit | Tool::Owner) {
                     craft.head(parts, &text.edit_side, Some(Action::Capture));
@@ -310,6 +301,16 @@ pub fn left(
                     }
                     Tool::Building => craft.picture(parts, &now.hq, now.seat, 72.),
                     _ => {}
+                }
+                // Last, so nothing moves when it goes away.
+                if now.tool.shaped() && matches!(now.form, Form::Brush | Form::Line) {
+                    craft.head(parts, &text.edit_brush, Some(Action::Rest));
+                    Craft::row(parts, |parts| {
+                        for size in BRUSHES {
+                            let name = size.to_string();
+                            craft.word(parts, Tap::Size(size), size == now.size, 25., &name);
+                        }
+                    });
                 }
             });
         },
