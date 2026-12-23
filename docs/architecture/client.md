@@ -30,6 +30,7 @@ All items are **Default** and numbers are **provisional**.
 - Fog, reachable tiles, ranges and threats are one grid texture over the terrain, with [patterns](../rules/presentation.md#accessibility) as well as colors.
 - Far out, switch units to flat icons. At most 480 units and buildings may be in sight at once in the eight-player test.
 - Chance picks each tile's variant, turn, loose props and shade from its place alone, so a map looks the same every time.
+- Water has a sunken bed and a see-through surface that darkens away from the shore. One [shader](../../assets/shaders/water.wesl) moves ripples and foam, and swells only where the water is wide. None of it means anything in the rules, which have [one kind of water](../rules/terrain.md#ground).
 - The land goes on around the map beyond the widest view, duller than the map and behind a dark rim, so the map does not float in the dark and nobody takes that land for tiles. No tree stands near enough to hide one.
 - Outlines behind high ground, team paint and markers use only the view.
 

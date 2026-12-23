@@ -93,7 +93,7 @@ Follows the [forecast rules](visibility.md#forecast). Each visible unit or build
 
 ## Inspection
 
-**12.15 Default** Hover or focus shows a short tooltip, and select or a hold opens the unit card. Any visible unit or building can be inspected at any time, including while waiting. The card has a portrait, a health bar with its percentage and a table of the other values.
+**12.15 Default** Hover or focus shows a short tooltip, and select or a hold opens the unit card. Any visible unit or building can be inspected at any time, including while waiting. The card has a portrait, a health bar with its percentage and a table of the other values. Below them it names the land under the unit and what that does for it: [cover](terrain.md#ground) from direct and indirect fire, the cost to enter and whether it hides the unit. Aircraft and vessels have no such line.
 
 | Card | Shows |
 | --- | --- |
@@ -108,7 +108,7 @@ Never show an enemy's cargo, even as empty or unknown for that one craft. Every 
 
 All previews use the acting player's own information and [last seen map](visibility.md#observation).
 
-**12.20** The movement preview draws the [route](movement.md#routing) tile by tile with waypoints, exposed tiles and the stopping place. It shows the [AP cost, total movement AP and AP left](activation.md#actions), movement points left and the resulting delay in ticks. Reachable tiles are shaded, with a second shade for tiles needing another move. The **Avoid overwatch** toggle sits beside the route.
+**12.20** The movement preview draws the [route](movement.md#routing) tile by tile with waypoints, exposed tiles and the stopping place. It shows the [AP cost, total movement AP and AP left](activation.md#actions), movement points left, the resulting delay in ticks and the land and cover at the stopping place. Reachable tiles are shaded, with a second shade for tiles needing another move. The **Avoid overwatch** toggle sits beside the route.
 
 **12.21** The attack preview shows the target's health before and after as a [percentage](health.md#survival), the damage and whether it destroys the target, the AP cost and that the attack ends the activation. Expand it for each step in order: base damage, [damage type](combat.md#damage-types), barriers and corners, then [cover](terrain.md#ground). Health after damage follows the 1–99% display limit for survivors.
 

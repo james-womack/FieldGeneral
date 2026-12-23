@@ -19,6 +19,7 @@ mod scenery;
 mod settings;
 mod text;
 mod title;
+mod water;
 
 use std::{env, path::PathBuf};
 
@@ -113,6 +114,7 @@ fn main() {
                     ..default()
                 }),
         )
+        .add_plugins(MaterialPlugin::<water::WaterPaint>::default())
         .insert_resource(ClearColor(Color::srgb(0.045, 0.06, 0.085)))
         .insert_resource(words)
         .insert_resource(settings)
@@ -133,7 +135,7 @@ fn main() {
                 camera::setup,
                 board::setup,
                 interface::setup,
-                (cast::setup, title::setup).chain(),
+                (cast::setup, water::setup, title::setup).chain(),
                 portrait::setup,
                 land::setup,
             ),
@@ -154,7 +156,7 @@ fn main() {
                     board::effects,
                     overlay::draw,
                 ),
-                (land::gather, title::spread).chain(),
+                (land::gather, title::spread, water::flow).chain(),
                 (title::play, title::fire).chain(),
                 (portrait::take, portrait::frame).chain(),
                 (cast::dress, cast::perform, cast::smoke).chain(),

@@ -18,8 +18,9 @@ use crate::{
     cast::{Cast, Puppet, cloud},
     land::Land,
     menu::{Menu, Page},
-    scenery::{ROAD, ROUND, cartridge, chance, muzzle_flash, river, stretch},
+    scenery::{LAKE, ROAD, ROUND, cartridge, chance, muzzle_flash, river, stretch, width},
     settings::Settings,
+    water::{self, Water},
 };
 
 /// The menu's map lies so far from the board that neither camera view can hold both.
@@ -91,25 +92,26 @@ pub struct Gunner {
 
 /// The map behind the menus.
 #[derive(Component)]
-pub struct Field;
+pub struct Field {
+    water: Handle<Mesh>,
+}
 
 /// Builds the map once the land is loaded.
-pub fn spread(
-    land: Res<Land>,
-    fields: Query<&Mesh3d, With<Field>>,
-    mut meshes: ResMut<Assets<Mesh>>,
-) {
-    let Some(map) = fields.iter().next().filter(|_| land.ready()) else {
+pub fn spread(land: Res<Land>, fields: Query<(&Mesh3d, &Field)>, mut meshes: ResMut<Assets<Mesh>>) {
+    let Some((map, field)) = fields.iter().next().filter(|_| land.ready()) else {
         return;
     };
     if !meshes.contains(&map.0) {
-        let _ = meshes.insert(&map.0, stretch(&land));
+        let (ground, surface) = stretch(&land);
+        let _ = meshes.insert(&map.0, ground);
+        let _ = meshes.insert(&field.water, surface);
     }
 }
 
 pub fn setup(
     mut commands: Commands,
     cast: Res<Cast>,
+    water: Res<Water>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -181,14 +183,23 @@ pub fn setup(
         Visibility::Hidden,
     ));
     let stage = stage.id();
-    let map = meshes.reserve_handle();
+    let (map, surface) = (meshes.reserve_handle(), meshes.reserve_handle());
     for copy in -1..=1 {
         commands.spawn((
             ChildOf(stage),
-            Field,
+            Field {
+                water: surface.clone(),
+            },
             Mesh3d(map.clone()),
             MeshMaterial3d(vertex.clone()),
             Transform::from_xyz((copy * ROUND) as f32, 0., 0.),
+        ));
+        commands.spawn((
+            ChildOf(stage),
+            Mesh3d(surface.clone()),
+            MeshMaterial3d(water.0.clone()),
+            Transform::from_xyz((copy * ROUND) as f32, 0., 0.),
+            NotShadowCaster,
         ));
     }
     let enemy = plain(shade(view::message::Color::Red), false);
@@ -251,7 +262,7 @@ pub fn setup(
         for (row, side) in [(0, -1.), (1, 1.)] {
             let x = 3. + index as f32 * 6.7 + row as f32 * 2.;
             // The far bank faces south.
-            let away = if id == "tank" { 3.6 } else { 3. };
+            let away = if id == "tank" { 2.6 } else { 2. } + width(x as i32) as f32;
             let at = Vec2::new(x, river(x as i32) as f32 - side * away);
             let turn = (index * 2 + row) as f32 * BATTLE / 14.;
             let gunner = gunner(&mut commands, id, turn, false, 0.5);
@@ -265,15 +276,27 @@ pub fn setup(
         }
         let x = 6. + index as f32 * 6.7;
         for (side, paint) in [(1., &own), (-1., &enemy)] {
-            let bank = river(x as i32) as f32;
-            let from = Vec2::new(x, bank + side * 5.6);
-            let to = Vec2::new(x + 1.6, bank + side * 3.4);
+            let (bank, wide) = (river(x as i32) as f32, width(x as i32) as f32);
+            let from = Vec2::new(x, bank + side * (wide + 4.6));
+            let to = Vec2::new(x + 1.6, bank + side * (wide + 2.4));
             commands.spawn((
                 ChildOf(stage),
                 Puppet::new("infantry", paint.clone()),
                 Part::Runner(from, to, index as f32 * 2.3 + side),
             ));
         }
+    }
+    // Two ships patrol the lake.
+    let lake = Vec2::new(LAKE as f32, river(LAKE) as f32);
+    for (id, from, to, late) in [
+        ("gun_boat", Vec2::new(-4.5, 1.6), Vec2::new(4., 2.8), 0.),
+        ("destroyer", Vec2::new(4.6, -1.6), Vec2::new(-4., -2.6), 5.),
+    ] {
+        commands.spawn((
+            ChildOf(stage),
+            Puppet::new(id, own.clone()),
+            Part::Runner(lake + from, lake + to, late),
+        ));
     }
     commands.spawn((
         ChildOf(stage),
@@ -362,7 +385,8 @@ pub fn setup(
     commands.insert_resource(Reel {
         camera,
         // Begins in the middle of things.
-        time: 4.,
+        // Opens near the lake.
+        time: 40.,
     });
 }
 
@@ -576,8 +600,12 @@ pub fn play(
         let Some(mut puppet) = puppet else {
             continue;
         };
-        if !matches!(part, Part::Tank(_) | Part::Soldier(..) | Part::Wing(_)) {
-            place.scale *= cast.sheet(&puppet.id).map_or(1., |sheet| sheet.scale);
+        let front = matches!(part, Part::Tank(_) | Part::Soldier(..) | Part::Wing(_));
+        if let Some(sheet) = cast.sheet(&puppet.id).filter(|_| !front) {
+            place.scale *= sheet.scale;
+            if sheet.domain == "sea" {
+                place.translation.y = water::LEVEL;
+            }
         }
         match *part {
             Part::Column(..) => puppet.driven = time * MARCH,

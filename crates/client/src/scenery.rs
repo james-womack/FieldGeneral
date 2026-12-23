@@ -11,7 +11,10 @@ use rules::{
     data::Terrain,
 };
 
-use crate::land::{BRIDGE, Land, Part, WATER};
+use crate::{
+    land::{BRIDGE, Land, Name, Part, WATER},
+    water::{self, sheet_order},
+};
 
 pub type Paint = [f32; 3];
 
@@ -115,15 +118,38 @@ impl Shape {
 
     /// Adds a modelled piece. `light` makes each point lighter or darker by where it ends up.
     pub fn lay(&mut self, part: &Part, place: Transform, light: impl Fn(Vec3) -> f32) {
+        self.lay_as(part, place, |at, paint| {
+            (at, paint.map(|it| it * light(at)))
+        });
+    }
+
+    /// Adds a modelled piece, with a last word on where each point goes and its color.
+    pub fn lay_as(
+        &mut self,
+        part: &Part,
+        place: Transform,
+        change: impl Fn(Vec3, Paint) -> (Vec3, Paint),
+    ) {
         let start = self.places.len() as u32;
         let points = part.places.iter().zip(&part.normals).zip(&part.colors);
         for ((at, normal), color) in points {
             let at = place.transform_point(Vec3::from(*at));
-            let light = light(at);
-            let paint = [color[0], color[1], color[2]].map(|it| it * light);
+            let (at, paint) = change(at, [color[0], color[1], color[2]]);
             self.point(at, place.rotation * Vec3::from(*normal), paint);
         }
         self.order.extend(part.order.iter().map(|it| start + it));
+    }
+
+    /// Adds a tile of `fine` by `fine` cells through these points.
+    pub fn sheet(&mut self, fine: i32, point: impl Fn(i32, i32) -> (Vec3, Paint)) {
+        let start = self.places.len() as u32;
+        for z in 0..=fine {
+            for x in 0..=fine {
+                let (at, paint) = point(x, z);
+                self.point(at, Vec3::Y, paint);
+            }
+        }
+        self.order.extend(sheet_order(fine).map(|it| start + it));
     }
 
     pub fn mesh(self) -> Mesh {
@@ -171,7 +197,7 @@ fn step(from: f32, to: f32, value: f32) -> f32 {
     part * part * (3. - 2. * part)
 }
 
-fn mix(a: Paint, b: Paint, share: f32) -> Paint {
+pub fn mix(a: Paint, b: Paint, share: f32) -> Paint {
     [0, 1, 2].map(|part| a[part].lerp(b[part], share))
 }
 
@@ -353,29 +379,45 @@ pub fn river(x: i32) -> i32 {
     (-8. + 2.4 * turn.sin() + 1.2 * (turn * 2.).cos()).round() as i32
 }
 
-/// One stretch of the map behind the menu. Copies fit together along x.
-pub fn stretch(land: &Land) -> Mesh {
+/// How far the water reaches to each side of the middle. In one place it is a lake.
+pub fn width(x: i32) -> i32 {
+    let away = (x.rem_euclid(ROUND) - LAKE) as f32 / 8.;
+    1 + (4.4 * (1. - away * away).max(0.)).round() as i32
+}
+
+/// The middle of the lake.
+pub const LAKE: i32 = 27;
+
+/// One stretch of the map behind the menu, with the surface of its water. Copies fit together along
+/// x. It shows every terrain there is.
+pub fn stretch(land: &Land) -> (Mesh, Mesh) {
     let mut shape = Shape::default();
     let near = |x: i32, z: i32, salt, size: f32| {
         let round = Some(ROUND / size as i32);
         soft(x as f32 / size, z as f32 / size, salt, round)
     };
-    let look = |x: i32, z: i32| {
+    let look = |x: i32, z: i32| -> Option<Name> {
         let x = x.rem_euclid(ROUND);
-        let bank = (z - river(x)).abs();
+        // Tiles beyond the water, from 1.
+        let bank = (z - river(x)).abs() - width(x);
+        let lake = width(x) > 2;
         let road = z == ROAD || (x == 12 && z > ROAD) || (x == 37 && z < ROAD);
         // Open ground where the column drives and the lines fight.
-        let open = bank <= 5 || (z - ROAD).abs() <= 1;
+        let open = bank <= 4 || (z - ROAD).abs() <= 1;
         let village = (x - 14).abs() <= 3 && (5..10).contains(&z);
         Some(match () {
-            () if road && bank <= 1 => BRIDGE,
-            () if bank <= 1 => WATER,
+            () if (x - LAKE - 2).abs() + (z - river(LAKE) + 1).abs() == 0 => "Beach",
+            () if road && bank <= 0 => BRIDGE,
+            () if bank <= 0 => WATER,
             () if road => "Road",
+            () if lake && bank == 1 => "Beach",
+            () if bank <= 2 && near(x, z, 27, 4.) > 0.62 => "Swamp",
             () if near(x, z, 20, 8.) > 0.62 => "Desert",
             () if open => "Plains",
             () if village && chance(x, z, 21) < 0.7 => "Urban",
             () if near(x, z, 24, 6.) > 0.52 => "Forest",
-            () if near(x, z, 25, 6.) > 0.66 => "Hill",
+            () if near(x, z, 25, 6.) > 0.72 => "Mountain",
+            () if near(x, z, 25, 6.) > 0.6 => "Hill",
             () => "Plains",
         })
     };
@@ -384,7 +426,9 @@ pub fn stretch(land: &Land) -> Mesh {
             land.tile(&mut shape, (x, z), &look);
         }
     }
-    shape.mesh()
+    let tiles = (-DEEP..DEEP).flat_map(|z| (0..ROUND).map(move |x| (x, z)));
+    let surface = water::surface(tiles, &look).expect("there is a river");
+    (shape.mesh(), surface)
 }
 
 /// Fire that leaves a barrel along +x, about 1 long.

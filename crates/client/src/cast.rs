@@ -33,7 +33,7 @@ pub struct Sheet {
     pub id: String,
     file: String,
     pub scale: f32,
-    domain: String,
+    pub domain: String,
     clips: Vec<Clip>,
     weapons: Vec<Weapon>,
     track_length: f32,
@@ -203,7 +203,7 @@ pub fn setup(
         roles: roles.collect(),
         puff: meshes.add(Rectangle::new(1., 1.)),
         smoke: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.5, 0.49, 0.47, 0.5),
+            base_color: Color::srgba(0.7, 0.69, 0.67, 0.5),
             base_color_texture: Some(images.add(cloud())),
             alpha_mode: AlphaMode::Blend,
             unlit: true,

@@ -12,7 +12,10 @@ use bevy::{
 use rules::data::Terrain;
 use serde::Deserialize;
 
-use crate::scenery::{Shape, chance, soft};
+use crate::{
+    scenery::{Paint, Shape, chance, soft},
+    water,
+};
 
 const LIST: &str = include_str!("../../../assets/models/terrain.ron");
 /// The sides of a piece in the order of its list, as quarter turns from +x toward +z.
@@ -39,8 +42,6 @@ pub fn name(terrain: Terrain) -> Name {
 
 #[derive(Deserialize)]
 struct List {
-    /// Height of water.
-    water: f32,
     /// Earlier ones grow over the edge of later ones.
     spread: Vec<String>,
     pieces: Vec<Piece>,
@@ -188,6 +189,11 @@ impl List {
     }
 }
 
+/// Water, also under a bridge or beyond the edge.
+pub fn wet(land: Option<Name>) -> bool {
+    land.is_none_or(|it| it == WATER || it == BRIDGE)
+}
+
 fn quarter(turns: usize) -> Quat {
     Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * turns as f32)
 }
@@ -202,8 +208,9 @@ impl Land {
         &self,
         shape: &mut Shape,
         (x, z): (i32, i32),
-        at: &dyn Fn(i32, i32) -> Option<Name>,
+        around: &dyn Fn(i32, i32) -> Option<Name>,
     ) {
+        let at = around;
         let Some(land) = at(x, z) else {
             return;
         };
@@ -212,17 +219,29 @@ impl Land {
         let near = SIDES.map(|(dx, dz)| at(x + dx, z + dz));
         // Soft patches of lighter and darker land that run on over the edges of tiles.
         let light = |at: Vec3| 0.86 + 0.28 * soft(at.x / 3., at.z / 3., 60, Some(16));
-        let mut lay = |piece: &Piece, turn: usize, height: f32| {
-            let place = Transform::from_translation(middle + Vec3::Y * height);
-            let place = place.with_rotation(quarter(turn));
+        let lay = |shape: &mut Shape, piece: &Piece, turn: usize| {
+            let place = Transform::from_translation(middle).with_rotation(quarter(turn));
             shape.lay(&self.parts[&piece.mesh], place, light);
         };
-        let wet = |land: Option<Name>| land.is_none_or(|it| it == WATER || it == BRIDGE);
         if wet(Some(land)) {
+            // What lies under the surface becomes part of the bed.
+            let shore = |at: Vec3, paint: Paint| {
+                if at.y > water::LEVEL + 0.003 {
+                    return (at, paint);
+                }
+                let shore = water::shore(around, at.x, at.z);
+                let low = Vec3::new(at.x, water::bed(shore) - 0.004, at.z);
+                (low, water::bed_paint(at.x, at.z, shore))
+            };
+            let lay_shore = |shape: &mut Shape, piece: &Piece, turn: usize| {
+                let place = Transform::from_translation(middle + Vec3::Y * water::LEVEL);
+                let place = place.with_rotation(quarter(turn));
+                shape.lay_as(&self.parts[&piece.mesh], place, shore);
+            };
             let found = list.joined("water", WATER, near.map(wet));
-            if let Some((piece, turn)) = pick(&found, chance(x, z, 61)) {
-                let free = (chance(x, z, 62) * piece.turns as f32) as usize;
-                lay(piece, turn + free, list.water);
+            let open = near.into_iter().all(wet);
+            if let Some((piece, turn)) = pick(&found, chance(x, z, 61)).filter(|_| !open) {
+                lay_shore(shape, piece, *turn);
             }
             for turn in 0..4 {
                 let (one, two) = (SIDES[turn], SIDES[(turn + 1) % 4]);
@@ -231,20 +250,21 @@ impl Land {
                     && !wet(at(x + one.0 + two.0, z + one.1 + two.1));
                 let points = list.of("point", WATER);
                 if let Some(piece) = pick(&points, chance(x, z, 63)).filter(|_| tip) {
-                    lay(piece, turn, list.water);
+                    lay_shore(shape, piece, turn);
                 }
             }
+            water::floor(shape, (x, z), around);
             if land == BRIDGE {
                 let joins = near.map(|it| matches!(it, Some("Road" | BRIDGE)));
                 let along = usize::from(joins[1] || joins[3]);
                 for kind in ["deck", "pier"] {
                     if let Some(piece) = pick(&list.of(kind, BRIDGE), chance(x, z, 64)) {
-                        lay(piece, along, 0.);
+                        lay(shape, piece, along);
                     }
                 }
                 for side in (0..4).filter(|&side| !joins[side]) {
                     if let Some(piece) = pick(&list.of("rail", BRIDGE), 0.) {
-                        lay(piece, side, 0.);
+                        lay(shape, piece, side);
                     }
                 }
             }
@@ -265,20 +285,24 @@ impl Land {
             }
         };
         if let Some(piece) = pick(&list.of("ground", own), chance(x, z, 61)) {
-            lay(piece, (chance(x, z, 62) * piece.turns as f32) as usize, 0.);
+            lay(
+                shape,
+                piece,
+                (chance(x, z, 62) * piece.turns as f32) as usize,
+            );
         }
         for (side, next) in near.into_iter().enumerate() {
             let over = next.is_some_and(|next| !wet(Some(next)) && rank(own) < rank(base(next)));
             let fringes = list.of("fringe", own);
             if let Some(piece) = pick(&fringes, chance(x, z, 63 + side as u32)).filter(|_| over) {
-                lay(piece, side, 0.);
+                lay(shape, piece, side);
             }
         }
         // Roads go on beyond the edge.
         let sides = near.map(|it| it.is_none_or(|next| next == land || next == BRIDGE));
         let path = list.joined("path", land, sides);
         if let Some((piece, turn)) = pick(&path, chance(x, z, 67)) {
-            lay(piece, *turn, 0.);
+            lay(shape, piece, *turn);
         }
         let Some(scatter) = list.scatter.iter().find(|it| it.terrain == land) else {
             return;

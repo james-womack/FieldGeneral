@@ -17,6 +17,7 @@ use crate::{
     land::{self, Land},
     playback::{Piece, Spot},
     scenery::{self, Shape},
+    water::{self, Water},
 };
 
 const PART: u8 = 16;
@@ -122,6 +123,7 @@ pub fn terrain(
     desk: Res<Desk>,
     look: Res<Look>,
     land: Res<Land>,
+    water: Res<Water>,
     parts: Query<(Entity, &Ground)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
@@ -144,6 +146,15 @@ pub fn terrain(
                 Mesh3d(meshes.add(part_mesh(&land, board, x, y))),
                 MeshMaterial3d(land.paint.clone()),
             ));
+            let tiles = part_tiles(board, x, y);
+            if let Some(surface) = water::surface(tiles, &around(board)) {
+                commands.spawn((
+                    Ground(size),
+                    Mesh3d(meshes.add(surface)),
+                    MeshMaterial3d(water.0.clone()),
+                    NotShadowCaster,
+                ));
+            }
         }
     }
     commands.spawn((
@@ -153,28 +164,39 @@ pub fn terrain(
     ));
     // A dark rim marks where the board ends and the land around it begins.
     let (width, height) = (f32::from(board.width()), f32::from(board.height()));
-    commands.spawn((
-        Ground(size),
-        Mesh3d(look.cube.clone()),
-        MeshMaterial3d(look.dark.clone()),
-        Transform::from_xyz((width - 1.) / 2., -0.26, (height - 1.) / 2.).with_scale(Vec3::new(
-            width + 0.3,
-            0.5,
-            height + 0.3,
-        )),
-    ));
+    let middle = Vec3::new((width - 1.) / 2., -0.26, (height - 1.) / 2.);
+    for (way, along) in [(Vec3::X * width, height), (Vec3::Z * height, width)] {
+        for side in [-0.5, 0.5] {
+            let outward = way.normalize();
+            let at = middle + way * side + outward * 0.15 * side;
+            let across = (Vec3::ONE - Vec3::Y - outward) * (along + 0.3);
+            commands.spawn((
+                Ground(size),
+                Mesh3d(look.cube.clone()),
+                MeshMaterial3d(look.dark.clone()),
+                Transform::from_translation(at).with_scale(across + outward * 0.15 + Vec3::Y * 0.5),
+            ));
+        }
+    }
+}
+
+/// The land on any tile, for whatever builds the ground.
+fn around(board: &rules::board::Board) -> impl Fn(i32, i32) -> Option<land::Name> {
+    |x, y| {
+        let tile = Tile::new(u8::try_from(x).ok()?, u8::try_from(y).ok()?);
+        board.terrain(tile).map(land::name)
+    }
+}
+
+fn part_tiles(board: &rules::board::Board, x: u8, y: u8) -> impl Iterator<Item = (i32, i32)> {
+    let (right, low) = (board.width().min(x + PART), board.height().min(y + PART));
+    (x..right).flat_map(move |x| (y..low).map(move |y| (x.into(), y.into())))
 }
 
 fn part_mesh(land: &Land, board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
     let mut shape = Shape::default();
-    let at = |x: i32, y: i32| {
-        let tile = Tile::new(u8::try_from(x).ok()?, u8::try_from(y).ok()?);
-        board.terrain(tile).map(land::name)
-    };
-    for x in x0..board.width().min(x0 + PART) {
-        for y in y0..board.height().min(y0 + PART) {
-            land.tile(&mut shape, (x.into(), y.into()), &at);
-        }
+    for tile in part_tiles(board, x0, y0) {
+        land.tile(&mut shape, tile, &around(board));
     }
     shape.mesh()
 }

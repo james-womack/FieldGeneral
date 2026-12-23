@@ -19,7 +19,7 @@ use rules::{
     actor::{Defeat, Kind, Opening, Outcome},
     combat::AttackLimit,
     command::{Handle as Name, PlayerId},
-    data::Data,
+    data::{Cover as Shelter, Data, MovementClass, TerrainValues},
     numbers::Quarters,
     route::RouteError,
 };
@@ -1412,6 +1412,8 @@ pub struct Card {
     /// In percent.
     health: Option<u32>,
     stats: Vec<Stat>,
+    /// What the land does for whoever stands on it.
+    land: Vec<Stat>,
     /// What is special about it now.
     lines: Vec<String>,
     /// The preview, with whether each line needs attention.
@@ -1450,6 +1452,37 @@ fn seen_health(screen: &Screen, data: &Data, actor: Name) -> Option<u32> {
         }
     };
     Some(percent(health?, full_health(data, kind)?))
+}
+
+/// Cost to enter for this class and its cover there, or nothing for whatever flies or swims.
+fn land_values(
+    class: MovementClass,
+    values: &TerrainValues,
+) -> Option<(Option<Quarters>, Shelter)> {
+    match class {
+        MovementClass::Foot => Some((values.foot, values.foot_cover)),
+        MovementClass::Wheeled => Some((values.wheeled, values.other_cover)),
+        MovementClass::Tracked => Some((values.tracked, values.other_cover)),
+        MovementClass::Air | MovementClass::Sea => None,
+    }
+}
+
+/// The land under a unit and what it does for it, all of it from the rules' own values.
+fn land_stats(class: MovementClass, values: &TerrainValues, words: &Words) -> Vec<Stat> {
+    let text = &words.words;
+    let Some((cost, cover)) = land_values(class, values) else {
+        return Vec::new();
+    };
+    let stat = |name: &str, value: String| Stat {
+        name: name.to_owned(),
+        value,
+        ..Stat::default()
+    };
+    let land = words.names.terrain[values.terrain as usize].clone();
+    let shares = fill(&text.cover_value, &[&cover.direct, &cover.indirect]);
+    let mut stats = vec![stat(&text.land, land), stat(&text.cover, shares)];
+    stats.extend(cost.map(|cost| stat(&text.entry, points(cost))));
+    stats
 }
 
 fn card_of(
@@ -1551,6 +1584,17 @@ fn card_of(
             stats.push(stat(&fill(&text.weapon_range, &[name]), range));
         }
     }
+    let own = view.own.iter().find(|own| own.actor == actor);
+    let other = view.others.iter().find(|other| other.actor == actor);
+    let tile = own.map(|own| own.tile).or(other.map(|other| other.tile));
+    let ground = tile.and_then(|tile| view.board.terrain(tile));
+    if let (Kind::Unit(unit), Some(ground)) = (kind, ground) {
+        let (class, values) = (data.unit_values(unit).class, data.terrain(ground));
+        card.land = land_stats(class, values, words);
+        if values.conceals && !card.land.is_empty() {
+            lines.push(text.hidden.clone());
+        }
+    }
     card.health = seen_health(screen, data, actor);
     card.picture = portraits.of(kind, side(info, owner), land_under(screen, actor), data);
     card.side = side(info, owner);
@@ -1587,6 +1631,28 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             let values: [&dyn std::fmt::Display; 4] =
                 [&found.ap_cost, &found.ap_left, &left, &found.delay];
             let mut lines = vec![(fill(&text.move_preview, &values), false)];
+            let class = screen.hand.own(view).and_then(|own| match own.kind {
+                Kind::Unit(unit) => Some(data.unit_values(unit).class),
+                Kind::Hq => None,
+            });
+            let end = found.route.last().and_then(|&end| view.board.terrain(end));
+            if let (Some(class), Some(end)) = (class, end) {
+                let values = data.terrain(end);
+                if let Some((_, cover)) = land_values(class, values) {
+                    let name = &words.names.terrain[end as usize];
+                    let said: [&dyn std::fmt::Display; 3] = [name, &cover.direct, &cover.indirect];
+                    let none = cover.direct == 0 && cover.indirect == 0;
+                    let line = if none {
+                        fill(&text.move_open, &[name])
+                    } else {
+                        fill(&text.move_land, &said)
+                    };
+                    lines.push((line, false));
+                    if values.conceals {
+                        lines.push((text.move_hidden.clone(), false));
+                    }
+                }
+            }
             if !found.in_range.is_empty() {
                 let names: Vec<&str> = found
                     .in_range
@@ -1781,6 +1847,23 @@ pub fn card(
                                     pen.stat(parts, stat, now.tight);
                                 }
                             });
+                            if !now.land.is_empty() {
+                                let strip = Node {
+                                    flex_wrap: FlexWrap::Wrap,
+                                    column_gap: px(3),
+                                    row_gap: px(1),
+                                    border: UiRect::top(px(1)),
+                                    padding: UiRect::top(px(3)),
+                                    ..default()
+                                };
+                                let edge = BorderColor::all(WARM);
+                                let mut strip = parts.spawn((strip, edge, Pickable::IGNORE));
+                                strip.with_children(|parts| {
+                                    for stat in &now.land {
+                                        pen.stat(parts, stat, true);
+                                    }
+                                });
+                            }
                         });
                         if now.waypoint {
                             pen.button(parts, &text.waypoint, Some(Action::Waypoint), false);
@@ -2125,5 +2208,30 @@ pub fn labels(
                     });
             });
         last.insert(actor, mark);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rules::data::{BUILT_IN, Terrain};
+
+    use super::*;
+
+    fn told(class: MovementClass, terrain: Terrain) -> Vec<String> {
+        let data = Data::load(&BUILT_IN).expect("the built-in data is correct");
+        let stats = land_stats(class, data.terrain(terrain), &Words::load());
+        stats.into_iter().map(|stat| stat.value).collect()
+    }
+
+    #[test]
+    fn the_card_tells_what_the_land_does() {
+        use MovementClass::{Air, Foot, Tracked, Wheeled};
+        assert_eq!(told(Foot, Terrain::Forest), ["Forest", "25% / 25%", "1.5"]);
+        assert_eq!(told(Foot, Terrain::Urban), ["Urban", "50% / 50%", "1"]);
+        assert_eq!(told(Tracked, Terrain::Urban), ["Urban", "25% / 25%", "1"]);
+        assert_eq!(told(Wheeled, Terrain::Swamp), ["Swamp", "10% / 0%", "4"]);
+        assert_eq!(told(Tracked, Terrain::Beach), ["Beach", "0% / 0%", "1"]);
+        // The land does nothing for whatever flies over it.
+        assert!(told(Air, Terrain::Forest).is_empty());
     }
 }
