@@ -51,3 +51,7 @@ CAPTURE=1 cargo run --locked
 cp frames/149.png art/howitzer-bevy.png
 ffmpeg -framerate 24 -i frames/%03d.png -frames:v 168 -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart art/howitzer.mp4
 ```
+
+## Game version
+
+[howitzer-game.glb](assets/models/howitzer-game.glb) is the light version for matches, with 5,764 triangles in 4 drawn parts. [See it in Bevy](art/howitzer-game-bevy.png) or look at the [frames of every clip](art/howitzer-game-clips.png). [build_game.py](scripts/build_game.py) takes the armor from the detailed blend and adds shared running gear with a moving track texture. It has the clips `Idle`, `Move`, `Hit`, `Destroyed` and `Fire`. The gun rests at 24°, and the manifest counts elevation from there. Rebuild it with `asset-src/scripts/all.sh howitzer`. The commands above concern the detailed model only.

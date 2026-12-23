@@ -58,3 +58,7 @@ cp art/frames/-10.png art/raptor-bevy.png
 cp art/frames/188.png art/launch.png
 ffmpeg -framerate 24 -i art/frames/%03d.png -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart art/raptor.mp4
 ```
+
+## Game version
+
+The roster calls this aircraft the Stealth Fighter. Its light version with bays instead of pylons is in [stealth_fighter](../stealth_fighter/README.md).

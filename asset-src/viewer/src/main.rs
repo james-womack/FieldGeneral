@@ -1,12 +1,14 @@
 //! Shows every model named in `assets/models/units.ron` and `buildings.ron`.
 //!
 //!     cargo run --locked -- [id]                             look at one model, starting with `id`
+//!     cargo run --locked -- --try <folder> <id> <clip>…    press keys and buttons by itself, save the window
 //!     cargo run --locked -- --save <kind> <folder> <id>…     save pictures and quit
 //!
 //! Kinds of picture: `teams` (two teams), `clips` (frames of every clip), `zoom` (match size, all
 //! four diagonals, beside the Abrams), `family` (all given models on one sheet).
 
 mod board;
+mod rehearse;
 mod save;
 
 use std::{
@@ -224,6 +226,17 @@ fn main() {
         app.insert_resource(save::Job::new(&words[1..]))
             .add_systems(Update, save::step.before(connect));
     } else {
+        let mut words = &words[..];
+        if let [first, folder, id, clips @ ..] = words
+            && first == "--try"
+        {
+            app.insert_resource(rehearse::Plan {
+                folder: folder.clone(),
+                clips: clips.to_vec(),
+            })
+            .add_systems(Update, rehearse::act.before(control));
+            words = std::slice::from_ref(id);
+        }
         let current = words.first().map_or(0, |id| {
             let catalog = app.world().resource::<Catalog>();
             catalog.index(id).unwrap_or_else(|| panic!("no model {id}"))
@@ -483,6 +496,7 @@ fn button(press: Press, text: &str) -> impl Bundle {
 }
 
 /// Rebuilds the models and the panel when another model is chosen.
+#[allow(clippy::type_complexity)]
 fn change(
     mut commands: Commands,
     mut show: ResMut<Show>,
@@ -691,11 +705,10 @@ fn control(
         if clip.distance > 0. && show.state == actor.clip {
             // The button shows the cycle in place at an even speed.
             actor.driven += clip.distance / clip.seconds * dt;
-        } else if clip.distance > 0. {
-            actor.clip.clone_from(&show.state);
-        } else if !clip.loops
-            && rig.shown == actor.clip
-            && players.get(rig.player).is_ok_and(|it| it.all_finished())
+        } else if clip.distance > 0.
+            || !clip.loops
+                && rig.shown == actor.clip
+                && players.get(rig.player).is_ok_and(|it| it.all_finished())
         {
             actor.clip.clone_from(&show.state);
         }

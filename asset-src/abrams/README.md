@@ -92,8 +92,9 @@ Run `cargo test --locked` for the sample's reversing, pivoting and team isolatio
 
 It keeps the root, facing, pivots, `Team` material and `Fire` clip. It differs in these ways.
 
-- `Track L` and `Track R` are materials with one texture row per link. Instead of playing `Left` and `Right`, add the distance driven to the texture's vertical position. One link is 11.94933 / 42 units.
+- `Track L` and `Track R` are materials with one texture row per link. Instead of playing `Left` and `Right`, **subtract** the distance driven from the texture's vertical position. One repeat is one link, 11.94933 / 42 units, which is why `track_length` in the [manifest](../README.md#units-and-buildings) is negative.
 - Wheels do not turn. The mantlet recoils with the barrel.
+- It has the clips `Idle` (engine shake and a small turret movement), `Move` (hull sway), `Hit` and `Destroyed`, added by [add_clips.py](scripts/add_clips.py). The empty nodes `Exhaust` and `Exhaust 2` mark where smoke leaves.
 - No `Demo` clip, flash, sparks or smoke. The game creates effects at `Muzzle`.
 - Paint is vertex color on one material, so a new unit needs no new material.
 
