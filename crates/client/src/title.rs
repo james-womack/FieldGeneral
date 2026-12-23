@@ -15,7 +15,7 @@ use bevy::{
 use crate::{
     board::shade,
     camera::{Gliding, view},
-    cast::{Cast, Puppet},
+    cast::{Cast, Puppet, cloud},
     land::Land,
     menu::{Menu, Page},
     scenery::{ROAD, ROUND, cartridge, chance, muzzle_flash, river, stretch},
@@ -111,6 +111,7 @@ pub fn setup(
     mut commands: Commands,
     cast: Res<Cast>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let front = RenderLayers::layer(FRONT);
@@ -172,7 +173,6 @@ pub fn setup(
     let glow = plain(Color::WHITE, true);
     let trail = plain(Color::srgba(0.9, 0.92, 0.95, 0.16), true);
     let steel = plain(Color::srgb(0.09, 0.09, 0.08), false);
-    let ball = meshes.add(Sphere::new(0.5).mesh().ico(2).expect("a small sphere"));
     let cube = meshes.add(Cuboid::from_length(1.));
 
     let stage = commands.spawn((
@@ -300,19 +300,31 @@ pub fn setup(
             front.clone(),
         ));
     }
+    let puff = meshes.add(Rectangle::new(1., 1.));
+    let soft = images.add(cloud());
+    let mut haze = |color: Color| {
+        materials.add(StandardMaterial {
+            base_color: color,
+            base_color_texture: Some(soft.clone()),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            ..default()
+        })
+    };
+    let blast = haze(Color::srgb(1., 0.62, 0.18));
     for index in 0..3 {
         commands.spawn((
             ChildOf(stage),
             Part::Burst(index),
-            Mesh3d(ball.clone()),
-            MeshMaterial3d(fire.clone()),
+            Mesh3d(puff.clone()),
+            MeshMaterial3d(blast.clone()),
             NotShadowCaster,
         ));
-        let smoke = plain(Color::srgba(0.1, 0.1, 0.1, 0.5), false);
+        let smoke = haze(Color::srgba(0.2, 0.19, 0.17, 0.5));
         commands.spawn((
             ChildOf(stage),
             Part::Smoke(index),
-            Mesh3d(ball.clone()),
+            Mesh3d(puff.clone()),
             MeshMaterial3d(smoke),
             NotShadowCaster,
         ));
@@ -433,11 +445,11 @@ fn stand(part_of: Part, time: f32, center: f32, sign: Sign) -> Transform {
             let z = -13. + spread(61) * 3.;
             let at = v(begun + spread(60) * 9. + z * 0.5, 0.15, z);
             let (rise, size) = if matches!(part_of, Part::Burst(_)) {
-                let size = during(age, 0.45).map_or(0., |part| (part * PI).sin() * 1.3);
+                let size = during(age, 0.45).map_or(0., |part| (part * PI).sin() * 2.2);
                 (0., size)
             } else {
                 let part = age / length;
-                (part * 1.6, 0.5 + part * 1.3)
+                (0.2 + part * 1.6, 1. + part * 2.2)
             };
             Transform::from_translation(at + Vec3::Y * rise).with_scale(Vec3::splat(size))
         }
@@ -557,6 +569,10 @@ pub fn play(
     });
     for (part, mut place, puppet) in &mut parts {
         *place = stand(*part, time, center, sign.unwrap_or_default());
+        if let Part::Burst(_) | Part::Smoke(_) = part {
+            // Flat, so it faces the camera.
+            place.rotation = eye.rotation;
+        }
         let Some(mut puppet) = puppet else {
             continue;
         };
@@ -577,7 +593,7 @@ pub fn play(
             && let Some(mut paint) = materials.get_mut(&paint.0)
         {
             let age = (time + *index as f32 * SHELLS / 3.).rem_euclid(SHELLS) / SHELLS;
-            paint.base_color.set_alpha(0.55 * (1. - age));
+            paint.base_color.set_alpha(0.8 * (1. - age));
         }
     }
 }
