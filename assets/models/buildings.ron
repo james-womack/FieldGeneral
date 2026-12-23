@@ -1,0 +1,23 @@
+// Models of all buildings and of the construction site. Written by asset-src/scripts/manifest.py. Fields: asset-src/README.md.
+[
+    (
+        id: "hq",
+        file: "models/hq.glb",
+        scale: 0.155,
+        domain: "building",
+        clips: [
+            (name: "Idle", seconds: 4.0, loops: true, distance: 0.0, then: ""),
+            (name: "Neutral", seconds: 1.0, loops: true, distance: 0.0, then: ""),
+            (name: "Suspended", seconds: 2.0, loops: true, distance: 0.0, then: ""),
+            (name: "Deploy", seconds: 1.25, loops: false, distance: 0.0, then: ""),
+            (name: "Captured", seconds: 1.25, loops: false, distance: 0.0, then: ""),
+            (name: "Hit", seconds: 0.5, loops: false, distance: 0.0, then: ""),
+        ],
+        weapons: [
+        ],
+        track_length: 0.0,
+        stand: (1.2, 0.06, 1.2),
+        stand_scale: 0.62,
+        tiers: false,
+    ),
+]
