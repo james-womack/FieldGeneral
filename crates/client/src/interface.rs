@@ -37,7 +37,7 @@ use crate::{
     camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, scene, why},
     focus::Focus,
-    hand::{Deed, Preview, deeds},
+    hand::{Aim, Deed, Preview, deeds},
     input::{Action, OnPad, Pressed, key},
     land::Land,
     menu::{Choice, Line, Menu, Page, speed_name},
@@ -2337,6 +2337,9 @@ fn offer(
     }
 }
 
+/// How many hits of one blast are listed.
+const BLAST_LINES: usize = 4;
+
 fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bool)> {
     let text = &words.words;
     let view = &screen.known;
@@ -2412,8 +2415,54 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             if best.after == 0 {
                 lines.push((text.destroys.clone(), true));
             }
-            if screen.hand.held == Some(target) {
+            if screen.hand.held == Some(Aim::At(target, best.weapon)) {
                 lines.push((text.press_again.clone(), true));
+            }
+            lines
+        }
+        Preview::Blast { weapon, at, hits } => {
+            let mut lines = Vec::new();
+            let kind = screen.hand.own(view).map(|own| own.kind);
+            if let Some(Kind::Unit(unit)) = kind {
+                let values = data.weapon(data.unit_values(unit).weapons[weapon]);
+                let name = &words.names.damage_types[values.damage_type.0];
+                lines.push((
+                    match values.blast {
+                        Some(radius @ 1..) => fill(&text.blast_area, &[name, &radius]),
+                        _ => fill(&text.blast_point, &[name]),
+                    },
+                    false,
+                ));
+            }
+            if screen.hand.held == Some(Aim::Ground(at, weapon)) {
+                lines.push((text.press_again.clone(), true));
+            }
+            // Harm to your own side comes first and stands out.
+            let mut hits = hits;
+            hits.sort_by_key(|hit| (!hit.own, std::cmp::Reverse(hit.damage)));
+            for hit in hits.iter().take(BLAST_LINES) {
+                let mine = view.own.iter().map(|own| (own.actor, own.kind));
+                let others = view.others.iter().map(|other| (other.actor, other.kind));
+                let Some((_, kind)) = mine.chain(others).find(|it| it.0 == hit.target) else {
+                    continue;
+                };
+                let (before, after) = (percent(hit.before, hit.full), percent(hit.after, hit.full));
+                let said = if hit.own {
+                    &text.blast_own
+                } else {
+                    &text.blast_hit
+                };
+                let line = fill(said, &[&kind_name(words, kind), &before, &after]);
+                lines.push((line, hit.own));
+            }
+            if hits.len() > BLAST_LINES {
+                lines.push((
+                    fill(&text.blast_more, &[&(hits.len() - BLAST_LINES)]),
+                    false,
+                ));
+            }
+            if hits.is_empty() {
+                lines.push((text.blast_nobody.clone(), false));
             }
             lines
         }
@@ -2423,7 +2472,9 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             NoAttack::NotInSight => &text.limit_sight,
             NoAttack::Limit(AttackLimit::OutOfRange) => &text.limit_range,
             NoAttack::Limit(AttackLimit::Blocked) => &text.limit_blocked,
-            NoAttack::Limit(AttackLimit::WrongTarget) => &text.limit_target,
+            NoAttack::Limit(AttackLimit::WrongTarget | AttackLimit::Area | AttackLimit::NoArea) => {
+                &text.limit_target
+            }
             NoAttack::Limit(AttackLimit::Immune) => &text.limit_immune,
         }),
         // The card says so already.

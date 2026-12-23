@@ -6,15 +6,18 @@ use alloc::vec::Vec;
 use rules::{
     actor::{Kind, Opening},
     board::Tile,
-    combat::{Body, shot},
+    combat::{Body, aim, shot},
     command::{GroupOrder, Handle, Job, Reason},
-    data::{Ability, Building, Data, Tier, Unit, UnitId},
+    data::{Ability, Building, Data, Tier, Unit, UnitId, WeaponId},
     economy::{SLOTS, can_clear, full_health, ground_fits, makes, repairs},
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
-use crate::{Other, Own, View, preview::supply};
+use crate::{
+    Other, Own, View,
+    preview::{supply, visible_tiles},
+};
 
 pub(crate) fn unit(data: &Data, kind: Kind) -> Option<&Unit> {
     match kind {
@@ -68,6 +71,33 @@ pub fn attacks(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
                 });
             }
         }
+    }
+    found
+}
+
+/// Every tile an area weapon could fire at from where the unit stands.
+pub fn bombards(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
+    let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
+    let area = |weapon: &(usize, &WeaponId)| data.weapon(*weapon.1).blast.is_some();
+    let mut weapons = weapons.iter().enumerate().filter(area).peekable();
+    if weapons.peek().is_none() {
+        return Vec::new();
+    }
+    let visible = visible_tiles(data, view);
+    let mut found = Vec::new();
+    for (weapon, &id) in weapons {
+        let aims = |&at: &Tile| aim(data, &view.board, data.weapon(id), own.tile, at).is_ok();
+        found.extend(
+            visible
+                .iter()
+                .copied()
+                .filter(aims)
+                .map(|at| GroupOrder::Bombard {
+                    actor: own.actor,
+                    weapon,
+                    at,
+                }),
+        );
     }
     found
 }

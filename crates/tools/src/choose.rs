@@ -9,8 +9,10 @@ use rules::{
 use view::{
     Own, View,
     orders::{
-        attacks, can_scan, can_upgrade, capture, claims, jobs, moves, orderable, ready, repairable,
+        attacks, bombards, can_scan, can_upgrade, capture, claims, jobs, moves, orderable, ready,
+        repairable,
     },
+    preview::blast,
 };
 
 use crate::random::Random;
@@ -48,6 +50,22 @@ pub fn choose(random: &mut Random, data: &Data, view: &View) -> GroupOrder<Handl
             && let Some(attack) = random.pick(&attacks)
         {
             return attack.clone();
+        }
+        let blasts = bombards(data, view, own);
+        if random.percent(60) && !blasts.is_empty() {
+            // Now and then it fires where nobody seems to be, or at its own side.
+            let hits = |order: &&GroupOrder<Handle>| match order {
+                GroupOrder::Bombard { weapon, at, .. } => {
+                    let hits = blast(data, view, own, *weapon, *at);
+                    hits.iter().any(|hit| !hit.own)
+                }
+                _ => false,
+            };
+            let good: Vec<_> = blasts.iter().filter(hits).collect();
+            return match random.pick(&good) {
+                Some(good) if random.percent(80) => (*good).clone(),
+                _ => random.pick(&blasts).expect("some").clone(),
+            };
         }
         let moves = moves(data, view, own);
         // Otherwise few matches would ever reach an enemy HQ.

@@ -130,13 +130,20 @@ pub fn random_setup(random: &mut Random) -> Setup {
                 buildings.push((*random.pick(&LAND_SITES).expect("some"), tile));
             }
             let mut units = Vec::new();
+            let mut left = data.match_values.base_supply;
             for _ in 0..1 + random.below(5) {
                 let tile = place(random);
                 // Tanks cannot stand on mountains.
                 if terrain[index(tile)] == Terrain::Mountain {
                     terrain[index(tile)] = Terrain::Hill;
                 }
-                units.push((kinds[random.below(kinds.len())], tile));
+                let kind = kinds[random.below(kinds.len())];
+                // The first supply must carry them all.
+                let supply = data.unit_values(kind).supply;
+                if supply <= left {
+                    left -= supply;
+                    units.push((kind, tile));
+                }
             }
             Seat {
                 hq,
@@ -243,6 +250,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
             let number = events.first().and_then(|event| match &event.kind {
                 EventKind::Moved(moved) => Some(moved.action),
                 EventKind::Attacked(shot) => Some(shot.action),
+                EventKind::Bombarded(fired) => Some(fired.action),
                 EventKind::Repaired(repaired) => Some(repaired.action),
                 EventKind::WorkOrdered { action, .. }
                 | EventKind::ClaimOrdered { action, .. }
@@ -266,6 +274,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
 
 fn economic(event: &Event) -> Option<&'static str> {
     Some(match &event.kind {
+        EventKind::Bombarded(_) => "blasts",
         EventKind::Built { .. } => "built",
         EventKind::Cleared { .. } => "cleared",
         EventKind::Demolished { .. } => "demolished",
@@ -310,6 +319,8 @@ enum Expected {
     /// Land that someone cleared out of sight can only make the move cheaper.
     Move(ActorId, MovePreview, bool),
     Attack(AttackPreview),
+    /// Every hit in sight with its damage and the health it leaves.
+    Blast(PlayerId, Vec<(Tile, bool, u32, u32)>),
 }
 
 fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
@@ -369,6 +380,29 @@ fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
                 .find(|it| it.weapon == *weapon)
                 .map(Expected::Attack)
         }
+        GroupOrder::Bombard { actor, weapon, at } => {
+            let handle = known(*actor);
+            let own = view.own.iter().find(|own| own.actor == handle)?;
+            let hits = preview::blast(data, &view, own, *weapon, *at).into_iter();
+            let place = |handle| {
+                let mut own = view.own.iter();
+                let mut others = view.others.iter();
+                let own = own.find(|it| it.actor == handle);
+                let own = own.map(|it| (it.tile, it.kind.is_unit()));
+                own.or_else(|| {
+                    let other = others.find(|it| it.actor == handle)?;
+                    Some((other.tile, other.kind.is_unit()))
+                })
+                .expect("it is in sight")
+            };
+            let hits = hits.map(|hit| {
+                let (tile, is_unit) = place(hit.target);
+                (tile, is_unit, hit.damage, hit.after)
+            });
+            let mut hits: Vec<_> = hits.collect();
+            hits.sort_unstable();
+            Some(Expected::Blast(command.player, hits))
+        }
         _ => None,
     }
 }
@@ -395,6 +429,13 @@ fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), Stri
         }
         (EventKind::Attacked(shot), Expected::Attack(expected)) => {
             (shot.damage, shot.health_left) == (expected.damage, expected.after)
+        }
+        (EventKind::Bombarded(fired), Expected::Blast(player, expected)) => {
+            let seen = fired.hits.iter().filter(|hit| hit.seen.has(*player));
+            let hits = seen.map(|hit| (hit.at, hit.kind.is_unit(), hit.damage, hit.health_left));
+            let mut hits: Vec<_> = hits.collect();
+            hits.sort_unstable();
+            hits == *expected
         }
         _ => true,
     });

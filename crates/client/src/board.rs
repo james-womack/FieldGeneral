@@ -10,8 +10,9 @@ use bevy::{light::NotShadowCaster, prelude::*};
 use rules::{
     actor::Kind,
     board::{Board, Tile},
+    combat::blast_tiles,
     command::{Handle as Name, PlayerId},
-    data::{Data, MovementClass},
+    data::{Data, Fire, MovementClass},
 };
 use view::message::Color as Side;
 
@@ -566,6 +567,28 @@ pub fn effects(
             sounds.effect(key, at, gain);
         }
     }
+    for flight in std::mem::take(&mut screen.flights) {
+        *count += 1;
+        let board = &screen.known.board;
+        let [from, to] = [flight.from, flight.to].map(|place| spot(&land, board, place));
+        let weapon = &info.data.weapons[flight.weapon.0];
+        let mut blaster = Blaster {
+            commands: &mut commands,
+            kit: &kit,
+            smoke: &smoke,
+            materials: &mut materials,
+            shake: &mut shake,
+            ground: &|_, _| 0.,
+            menu: false,
+            seed: *count,
+        };
+        let high = if weapon.fire == Fire::Indirect {
+            1.
+        } else {
+            0.1
+        };
+        blaster.shell_flight(from, to, high, flight.seconds);
+    }
     for burst in std::mem::take(&mut screen.bursts) {
         *count += 1;
         let board = &screen.known.board;
@@ -597,6 +620,16 @@ pub fn effects(
         {
             blaster.hit(boom, at);
             sounds.effect(sound::impact(boom), at, 0.9);
+            let radius = info.data.weapon(burst.weapon).blast.filter(|_| burst.wide);
+            if let Some(radius @ 1..) = radius {
+                // Everything around is torn up as well, so the whole area shows.
+                let middle = Tile::new(burst.at.0.round() as u8, burst.at.1.round() as u8);
+                for tile in blast_tiles(board, radius, middle).filter(|it| *it != middle) {
+                    let near = tile.distance(middle) == 1;
+                    let at = spot(&land, board, (tile.x.into(), tile.y.into()));
+                    blaster.hit(if near { Boom::Shell } else { Boom::Dirt }, at);
+                }
+            }
         }
         if let Some((class, team)) = &end {
             match class {

@@ -1,7 +1,7 @@
 //! Sight and fire lines, concealment and cover on level ground (docs/rules/lines.md, terrain.md).
 use rules::{
     board::{Board, Tile},
-    combat::{AttackLimit, Body, Line, cover, detects, line, sees_tile, shot},
+    combat::{AttackLimit, Body, Line, aim, cover, detects, line, sees_tile, shot, splash},
     data::{BUILT_IN, Data, Fire, Terrain},
 };
 
@@ -150,7 +150,11 @@ fn indirect_fire_ignores_what_is_between() {
         let row: String = (0..=to.x)
             .map(|x| if x == to.x { ground } else { '^' })
             .collect();
-        shot(&data, &board(&[&row]), mortar, Body::Unit(tank), from, to)
+        {
+            let board = board(&[&row]);
+            aim(&data, &board, mortar, from, to)
+                .map(|()| splash(&data, &board, mortar, Body::Unit(tank), to, to))
+        }
     };
     assert_eq!((at('.'), at('f'), at('h')), (Ok(25), Ok(19), Ok(25)));
     let row = board(&["f"]);

@@ -11,14 +11,14 @@ use core::mem;
 
 use rules::{
     actor::Kind,
-    board::Tile,
-    combat::{detects, sees_tile},
+    board::{Board, Tile},
+    combat::{detects, line, sees_tile},
     command::{ActorId, Job, PlayerId},
     data::Terrain,
 };
 
 use crate::{
-    event::{Event, EventKind, Players, SightChange, WakeCause},
+    event::{Event, EventKind, Hit, Players, SightChange, WakeCause},
     state::{Action, Actor, Effect, Known, State},
 };
 
@@ -82,6 +82,30 @@ impl State {
         scans.flatten().copied().collect()
     }
 
+    /// Whether a player sees the ground of a tile as far as they know the land.
+    pub(crate) fn knows_ground(&self, player: PlayerId, tile: Tile) -> bool {
+        let (data, board) = (&self.setup.data, self.known_board(player));
+        self.scanned(player, tile)
+            || self.now.actors.iter().any(|(&id, actor)| {
+                actor.owner == Some(player)
+                    && actor.works()
+                    && !self.is_fresh(id)
+                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
+            })
+    }
+
+    /// The same on the true land, with deployed units the player does not know about yet.
+    pub(crate) fn really_sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
+        let (data, board) = (&self.setup.data, &self.now.board);
+        let mut actors = self.now.actors.values();
+        self.scanned(player, tile)
+            || actors.any(|actor| {
+                actor.owner == Some(player)
+                    && actor.works()
+                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
+            })
+    }
+
     /// Whether a player sees the ground of a tile.
     fn sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
         let (data, board) = (&self.setup.data, &self.now.board);
@@ -92,6 +116,30 @@ impl State {
                     && !self.is_fresh(id)
                     && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
             })
+    }
+
+    /// Whether a player sees something only because this cleared tile has no trees any more, which
+    /// tells them so.
+    fn sees_past(&self, player: PlayerId, cleared: Tile) -> bool {
+        let (data, board) = (&self.setup.data, &self.now.board);
+        let known = self.known_board(player);
+        let mut rock = Board::filled(board.width(), board.height(), Terrain::Plains);
+        rock.set_terrain(cleared, Terrain::Mountain);
+        let mut actors = self.now.actors.iter().filter(|(id, actor)| {
+            actor.owner == Some(player) && actor.works() && !self.is_fresh(**id)
+        });
+        actors.any(|(_, actor)| {
+            let (sight, from) = (self.sight(actor.kind), actor.tile);
+            let sees = |board, tile| sees_tile(data, board, sight, from, tile);
+            let behind = from.distance(cleared) + 1..=sight;
+            !behind.is_empty()
+                && board.tiles().any(|(tile, _)| {
+                    behind.contains(&from.distance(tile))
+                        && line(data, &rock, from, tile).blocked
+                        && sees(board, tile)
+                        && !sees(known, tile)
+                })
+        })
     }
 
     /// Everyone but `player` who is shown a tile now.
@@ -150,6 +198,15 @@ impl State {
             }
             Effect::Attacked(shot) => {
                 only_fresh(shot.shooter_seen, shot.from) || only_fresh(shot.target_seen, shot.at)
+            }
+            Effect::Bombarded(fired) => {
+                let news = |hit: &Hit| match hit.owner == player {
+                    true => fresh.iter().any(|fresh| fresh.unit == hit.target),
+                    false => only_fresh(hit.seen, hit.at),
+                };
+                only_fresh(fired.shooter_seen, fired.from)
+                    || fired.at_seen.has(player) && !self.sees_ground(player, fired.at)
+                    || fired.hits.iter().any(news)
             }
             Effect::Repaired(repaired) => only_fresh(repaired.seen, repaired.at),
             Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => false,
@@ -210,7 +267,7 @@ impl State {
             .iter()
             .copied()
             .filter(|&tile| self.known_board(player).terrain(tile) != self.now.board.terrain(tile))
-            .filter(|&tile| self.sees_ground(player, tile))
+            .filter(|&tile| self.sees_ground(player, tile) || self.sees_past(player, tile))
             .collect();
         let this = &mut self.now.players[player.index()];
         for tile in cleared {
@@ -321,7 +378,8 @@ impl State {
                 // that tile empty. It leaves no marker, even if the watcher is gone by now.
                 let mut steps = moved.steps.iter();
                 if moved.stop_seen.has(viewer) {
-                    let health = health.expect("nothing hits a unit in its own group");
+                    // A blast of its own side may have destroyed it since. That comes next.
+                    let health = health.unwrap_or(1);
                     place(moved.actor, moved.player, moved.kind, moved.stop, health);
                 } else if moved.from_seen.has(viewer) || steps.any(|step| step.seen.has(viewer)) {
                     known.remove(&moved.actor);
@@ -347,6 +405,26 @@ impl State {
                     }
                 }
             }
+            Effect::Bombarded(fired) => {
+                if fired.shooter_seen.has(viewer) {
+                    let (shooter, health) = (fired.shooter, health.unwrap_or(1));
+                    place(
+                        shooter,
+                        fired.player,
+                        fired.shooter_kind,
+                        fired.from,
+                        health,
+                    );
+                }
+                let hits = fired.hits.iter();
+                let hits = hits.filter(|hit| hit.seen.has(viewer) && hit.owner != viewer);
+                let (alive, dead): (Vec<&Hit>, Vec<&Hit>) =
+                    hits.partition(|hit| hit.health_left > 0);
+                for hit in alive {
+                    place(hit.target, hit.owner, hit.kind, hit.at, hit.health_left);
+                }
+                known.retain(|id, _| dead.iter().all(|hit| hit.target != *id));
+            }
             // What changed is still there for everyone who sees it.
             Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) | Effect::Scanned(_) => {}
         }
@@ -356,11 +434,19 @@ impl State {
     fn wake_resting(&mut self, player: PlayerId, action: &Action, events: &mut Vec<Event>) {
         let mut woken = Vec::new();
         for (&id, actor) in &self.now.actors {
-            let Some(owner) = actor.owner.filter(|&owner| owner != player) else {
+            let Some(owner) = actor.owner else {
                 continue;
             };
+            if owner == player && !matches!(action.effect, Effect::Bombarded(_)) {
+                continue;
+            }
             let cause = match &action.effect {
                 Effect::Attacked(shot) => (shot.target == id).then_some(WakeCause::Damaged),
+                Effect::Bombarded(fired) => {
+                    let mut hits = fired.hits.iter();
+                    hits.any(|hit| hit.target == id)
+                        .then_some(WakeCause::Damaged)
+                }
                 Effect::Moved(moved) => {
                     let steps = moved.steps.iter().map(|step| step.tile);
                     let mut before = self.detects(actor, moved.from);

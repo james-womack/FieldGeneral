@@ -361,10 +361,10 @@ fn starts_that_need_later_stages_are_refused() {
         change(&mut start);
         State::start(start).unwrap_err()
     };
-    let sniper = setup(APART).data.unit_id("sniper").unwrap();
+    let ship = setup(APART).data.unit_id("cruiser").unwrap();
     assert_eq!(
-        refuse(&|start| start.seats[0].units[0].0 = sniper),
-        StartError::UnitNotReady(sniper)
+        refuse(&|start| start.seats[0].units[0].0 = ship),
+        StartError::UnitNotReady(ship)
     );
     assert_eq!(
         refuse(&|start| start.seats[0].units[0].1 = tile(4, 0)),

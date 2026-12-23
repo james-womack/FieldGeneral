@@ -16,7 +16,7 @@ use rules::{
 use sim::{MatchCommand, Seat, Setup};
 use view::{
     Own, View,
-    orders::{attacks, capture, moves, ready},
+    orders::{attacks, bombards, capture, moves, ready},
 };
 
 use crate::{
@@ -165,7 +165,12 @@ fn economy_setup(random: &mut Random) -> Setup {
 /// A random map from a file, with the armies in fixed places.
 fn setup(random: &mut Random, plan: Plan) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
-    let own = vec![("tank", 2, 1), ("infantry", 1, 3), ("tank", 4, 5)];
+    // Artillery also fires into woods where someone may hide, and must learn nothing from it.
+    let gun = match plan {
+        Plan::Woods => "artillery",
+        _ => "tank",
+    };
+    let own = vec![("tank", 2, 1), ("infantry", 1, 3), (gun, 4, 5)];
     let mut enemies = vec![("infantry", 3, 3), ("tank", 5, 3), ("tank", 4, 2)];
     enemies.extend(match plan {
         Plan::Woods => [("tank", 9, 1), ("infantry", 8, 3), ("infantry", 10, 5)],
@@ -228,6 +233,12 @@ fn act(
                 continue;
             }
             let mut shots = attacks(&data, &view, own);
+            let mut blasts = bombards(&data, &view, own);
+            blasts.retain(|order| match order {
+                GroupOrder::Bombard { at, .. } => at.distance(OBSERVER) > 2,
+                _ => false,
+            });
+            shots.extend(random.pick(&blasts).cloned());
             // The observer must survive.
             let observer = view.others.iter().find(|other| other.tile == OBSERVER);
             shots.retain(|shot| match shot {

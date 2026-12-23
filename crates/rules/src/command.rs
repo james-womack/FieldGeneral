@@ -118,6 +118,12 @@ pub enum GroupOrder<Name> {
         weapon: usize,
         target: Name,
     },
+    /// Fires an area weapon at a tile in sight, whoever stands there.
+    Bombard {
+        actor: Name,
+        weapon: usize,
+        at: Tile,
+    },
     /// Works where the actor stands, over two activations in a row.
     Work {
         actor: Name,
@@ -183,6 +189,11 @@ impl<Name: Copy> Command<Name> {
                         actor: name(*actor)?,
                         weapon: *weapon,
                         target: name(*target)?,
+                    },
+                    GroupOrder::Bombard { actor, weapon, at } => GroupOrder::Bombard {
+                        actor: name(*actor)?,
+                        weapon: *weapon,
+                        at: *at,
                     },
                     GroupOrder::Work { actor, job } => GroupOrder::Work {
                         actor: name(*actor)?,

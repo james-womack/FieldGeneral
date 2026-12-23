@@ -8,15 +8,17 @@ use alloc::{collections::BTreeSet, vec::Vec};
 use rules::{
     actor::{Kind, Opening},
     board::{Board, Tile},
-    combat::{Body, shot},
+    combat::{Body, aim, blast_tiles, shot, splash},
     command::{ActionNumber, ActorId, Command, GroupOrder, Lock, Order, PlayerId, Reason},
-    data::Building,
+    data::{Building, WeaponId},
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
 use crate::{
-    event::{Attacked, ClosedBy, Event, EventKind, MatchCommand, Moved, Step},
+    event::{
+        Attacked, Bombarded, ClosedBy, Event, EventKind, Hit, MatchCommand, Moved, Players, Step,
+    },
     state::{Action, Effect, Known, Member, State},
 };
 
@@ -82,6 +84,9 @@ impl State {
                 weapon,
                 target,
             } => self.order_attack(player, *actor, *weapon, *target, events),
+            GroupOrder::Bombard { actor, weapon, at } => {
+                self.order_bombard(player, *actor, *weapon, *at, events)
+            }
             GroupOrder::Work { actor, job } => self.order_work(player, *actor, *job, events),
             GroupOrder::Claim { actor } => self.order_claim(player, *actor, events),
             GroupOrder::Repair { actor, target } => {
@@ -188,7 +193,9 @@ impl State {
             || walker.can_move(actor.tile, |tile| self.apparent(player, id, tile))
             || weapons.into_iter().any(|weapon| {
                 let mut targets = self.known(player).keys();
+                let mut tiles = board.tiles();
                 targets.any(|&target| self.damage(player, id, weapon, target, board).is_ok())
+                    || tiles.any(|(tile, _)| self.can_aim(player, id, weapon, tile).is_ok())
             })
     }
 
@@ -214,6 +221,25 @@ impl State {
         };
         let from = self.now.actors[&shooter].tile;
         shot(data, board, weapon, body, from, seen.tile).map_err(Reason::Attack)
+    }
+
+    /// Whether an area weapon can fire at a tile, by what the player knows.
+    fn can_aim(
+        &self,
+        player: PlayerId,
+        shooter: ActorId,
+        weapon: usize,
+        at: Tile,
+    ) -> Result<(), Reason> {
+        let weapons = &self.unit(shooter).ok_or(Reason::NoSuchWeapon)?.weapons;
+        let data = &self.setup.data;
+        let weapon = data.weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
+        let from = self.now.actors[&shooter].tile;
+        aim(data, self.known_board(player), weapon, from, at).map_err(Reason::Attack)?;
+        match self.knows_ground(player, at) {
+            true => Ok(()),
+            false => Err(Reason::NotInSight),
+        }
     }
 
     pub(crate) fn next_action(&mut self) -> ActionNumber {
@@ -406,6 +432,120 @@ impl State {
         // The owner sees the loss before what it paid back.
         events.append(&mut lost);
         Ok(())
+    }
+
+    fn order_bombard(
+        &mut self,
+        player: PlayerId,
+        id: ActorId,
+        weapon: usize,
+        at: Tile,
+        events: &mut Vec<Event>,
+    ) -> Result<(), Reason> {
+        let before = self.ready(player, id)?;
+        self.can_aim(player, id, weapon, at)?;
+        let weapon = self.unit(id).expect("only units have weapons").weapons[weapon];
+
+        let knew = self.known(player).clone();
+        let (from, shooter_kind) = (self.now.actors[&id].tile, self.now.actors[&id].kind);
+        let mut at_seen = Players::default();
+        for other in self.players().filter(|&other| other != player) {
+            if self.really_sees_ground(other, at) {
+                at_seen.add(other);
+            }
+        }
+        let hits = self.hits(player, weapon, at);
+        let shooter_seen = self.others_seeing(player, from);
+        let mut lost = Vec::new();
+        for hit in &hits {
+            if hit.health_left > 0 {
+                self.actor_mut(hit.target).health = hit.health_left;
+                continue;
+            }
+            self.remove(hit.target, &mut lost);
+            self.group_mut().members.remove(&hit.target);
+            // Nobody hears of a loss they did not see.
+            if hit.seen.has(player) {
+                let known = &mut self.now.players[player.index()].known;
+                known.remove(&hit.target);
+            }
+        }
+        self.look(player);
+        // A bomb can hit its own unit too, if it falls close enough.
+        if self.group().members.contains_key(&id) {
+            let after = Member {
+                ap: before.ap - 1,
+                attacked: true,
+                ..before
+            };
+            self.group_mut().members.insert(id, after);
+        }
+        let fired = Bombarded {
+            player,
+            action: self.next_action(),
+            shooter: id,
+            shooter_kind,
+            from,
+            shooter_seen,
+            weapon,
+            at,
+            at_seen,
+            hits,
+        };
+        self.push(events, EventKind::Bombarded(fired.clone()));
+        self.tell(player, &knew, events);
+        let held = self.actor(id).is_some_and(|actor| actor.claims);
+        self.stand(
+            Action {
+                number: fired.action,
+                actor: id,
+                before,
+                held,
+                lock: Some(Lock::Attack),
+                effect: Effect::Bombarded(fired),
+            },
+            events,
+        );
+        events.append(&mut lost);
+        Ok(())
+    }
+
+    /// Everything a blast hits, whoever owns it. HQs and neutral buildings are protected.
+    fn hits(&self, player: PlayerId, weapon: WeaponId, at: Tile) -> Vec<Hit> {
+        let data = &self.setup.data;
+        let (weapon, board) = (data.weapon(weapon), &self.now.board);
+        let radius = weapon.blast.expect("an area weapon");
+        let area: BTreeSet<Tile> = blast_tiles(board, radius, at).collect();
+        let actors = self.now.actors.iter();
+        let hit = actors.filter(|(_, actor)| area.contains(&actor.tile));
+        hit.filter_map(|(&target, actor)| {
+            let owner = actor.owner?;
+            let body = match actor.kind {
+                Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
+                Kind::Building(Building::Hq) => return None,
+                Kind::Building(_) => Body::Building,
+            };
+            let damage = splash(data, board, weapon, body, at, actor.tile);
+            if damage == 0 {
+                return None;
+            }
+            let mut seen = self.others_seeing(player, actor.tile);
+            seen.add(owner);
+            let known = self.known(player).get(&target);
+            if known.is_some_and(|known| known.visible) {
+                seen.add(player);
+            }
+            Some(Hit {
+                target,
+                kind: actor.kind,
+                owner,
+                at: actor.tile,
+                seen,
+                damage,
+                health_left: actor.health.saturating_sub(damage),
+            })
+        })
+        .collect()
     }
 
     /// Adds an action to the open group. A permanent one also locks what it needed.

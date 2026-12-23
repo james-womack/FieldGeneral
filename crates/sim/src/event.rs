@@ -76,6 +76,7 @@ pub enum EventKind {
     },
     Moved(Moved),
     Attacked(Attacked),
+    Bombarded(Bombarded),
     /// Work was ordered. It stays private and changes nothing until its group ends.
     WorkOrdered {
         player: PlayerId,
@@ -358,4 +359,34 @@ pub enum WakeCause {
 pub enum ClosedBy {
     End,
     Timer,
+}
+
+/// An area attack with everything it hit, seen by the shooter or not.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Bombarded {
+    pub player: PlayerId,
+    pub action: ActionNumber,
+    pub shooter: ActorId,
+    pub shooter_kind: Kind,
+    pub from: Tile,
+    /// Opponents who saw the shooter.
+    pub shooter_seen: Players,
+    pub weapon: WeaponId,
+    pub at: Tile,
+    /// Opponents who saw the ground it fell on.
+    pub at_seen: Players,
+    pub hits: Vec<Hit>,
+}
+
+/// One target of a blast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Hit {
+    pub target: ActorId,
+    pub kind: Kind,
+    pub owner: PlayerId,
+    pub at: Tile,
+    /// Everyone who is told of it: its owner and whoever saw it, the shooter's player too.
+    pub seen: Players,
+    pub damage: u32,
+    pub health_left: u32,
 }

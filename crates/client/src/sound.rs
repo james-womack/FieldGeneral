@@ -184,7 +184,7 @@ impl Cue {
     pub fn order(order: &GroupOrder<Actor>, unit: UnitId) -> Option<Self> {
         match order {
             GroupOrder::Move { .. } => Some(Self::Moves(unit)),
-            GroupOrder::Attack { .. } => Some(Self::Attacks(unit)),
+            GroupOrder::Attack { .. } | GroupOrder::Bombard { .. } => Some(Self::Attacks(unit)),
             GroupOrder::Work {
                 job: rules::command::Job::Capture(_),
                 ..
@@ -204,6 +204,18 @@ pub fn table(event: &ShownEvent, me: PlayerId, mine: impl Fn(Actor) -> bool) -> 
                 (0, true, _) => Some(Cue::Loss),
                 (0, false, Some(Kind::Unit(unit))) => Some(Cue::Killed(unit)),
                 _ => None,
+            }
+        }
+        ShownEvent::Blast(blast) => {
+            let mut dead = blast.hits.iter().filter(|(.., left)| *left == 0);
+            if dead.clone().any(|(seen, ..)| seen.owner == Some(me)) {
+                return Some(Cue::Loss);
+            }
+            dead.next()?;
+            let shooter = blast.shooter.filter(|it| it.owner == Some(me))?;
+            match shooter.kind {
+                Kind::Unit(unit) => Some(Cue::Killed(unit)),
+                Kind::Building(_) => None,
             }
         }
         ShownEvent::Moved { contact, .. } => contact.map(|_| Cue::Sighting),

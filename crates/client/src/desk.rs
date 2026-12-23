@@ -20,7 +20,7 @@ use crate::{
     hand::Hand,
     link::Link,
     menu::Menu,
-    playback::{Burst, PAUSE, PAUSE_BUTTON, Piece, Playback, Puff, Signal, Spot},
+    playback::{Burst, Flight, PAUSE, PAUSE_BUTTON, Piece, Playback, Puff, Signal, Spot},
     settings::Speed,
     sound::{self, Cue},
     text::{Text, fill},
@@ -97,6 +97,7 @@ pub struct Screen {
     pub forecast: Forecast,
     pub notes: VecDeque<Note>,
     pub bursts: Vec<Burst>,
+    pub flights: Vec<Flight>,
     pub puffs: Vec<(Spot, Puff)>,
     /// What the player should hear.
     pub cues: Vec<Cue>,
@@ -340,6 +341,7 @@ impl Screen {
             hand: Hand::default(),
             notes: VecDeque::new(),
             bursts: Vec::new(),
+            flights: Vec::new(),
             puffs: Vec::new(),
             cues: Vec::new(),
             look: None,
@@ -449,6 +451,7 @@ impl Screen {
                 }
                 Signal::Look(_) => {}
                 Signal::Burst(burst) => self.bursts.push(burst),
+                Signal::Flight(flight) => self.flights.push(flight),
                 Signal::Puff(at, puff) => self.puffs.push((at, puff)),
                 Signal::Paused(on) => link.send(FromDevice::Pause(on)),
                 Signal::Forecast(forecast) => self.forecast = forecast,
@@ -524,6 +527,34 @@ impl Screen {
         let me = self.known.you;
         let plain = |text: &str, actor| Some((text.to_owned(), actor, false));
         match event {
+            ShownEvent::Blast(blast) => {
+                let said = blast.hits.iter().map(|(seen, damage, left)| {
+                    let name = kind_name(text, seen.kind);
+                    match (seen.owner == Some(me), left) {
+                        (true, 0) => fill(&words.note_your_loss, &[&name]),
+                        (true, _) => fill(&words.note_your_hit, &[&name, damage]),
+                        (false, 0) => fill(&words.note_kill, &[&name]),
+                        (false, _) => fill(&words.note_hit, &[&name, damage]),
+                    }
+                });
+                let mut mine = blast
+                    .hits
+                    .iter()
+                    .filter(|(seen, ..)| seen.owner == Some(me));
+                let mine = mine.next();
+                let actor = mine.or(blast.hits.first()).map(|(seen, ..)| seen.actor);
+                let said = said.collect::<Vec<_>>().join(". ");
+                if !said.is_empty() {
+                    return Some((said, actor, mine.is_some()));
+                }
+                let fired = blast.shooter.is_some_and(|it| it.owner == Some(me));
+                let said = if fired {
+                    &words.note_blast_nobody
+                } else {
+                    &words.note_blast_seen
+                };
+                Some((said.clone(), None, false))
+            }
             ShownEvent::Shot(shot) => {
                 let (seen, damage, left) = shot.target?;
                 let name = kind_name(text, seen.kind);
@@ -711,7 +742,9 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
         },
         Reason::Attack(AttackLimit::OutOfRange) => &words.limit_range,
         Reason::Attack(AttackLimit::Blocked) => &words.limit_blocked,
-        Reason::Attack(AttackLimit::WrongTarget) => &words.limit_target,
+        Reason::Attack(AttackLimit::WrongTarget | AttackLimit::Area | AttackLimit::NoArea) => {
+            &words.limit_target
+        }
         Reason::Attack(AttackLimit::Immune) => &words.limit_immune,
         Reason::NotInSight => &words.limit_sight,
         Reason::Indestructible => &words.limit_hq,

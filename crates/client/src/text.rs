@@ -78,12 +78,13 @@ words! {
     your_turn waiting connection_lost no_timer ticks_left
     health ap points remaining frozen speed sight weapon_range of span land cover cover_value entry hidden move_land move_open move_hidden last_seen resting skipped attacked
     out_of_ap capture_half occupied
-    move_preview move_targets old_information attack_preview destroys press_again cannot_attack
+    move_preview move_targets old_information attack_preview destroys blast_point
+    blast_area blast_hit blast_own blast_more blast_nobody press_again cannot_attack
     limit_unarmed limit_hq limit_sight limit_range limit_blocked limit_target limit_immune limit_ap lock_repair lock_scan note_woke_orders
     route_far route_blocked route_taken
     lock_sighting lock_contact lock_attack lock_needed lock_ended needed_by
     undo_line undo_line_blocked refused refused_waiting save_failed
-    note_your_hit note_your_loss note_hit note_kill note_sighted note_contact
+    note_your_hit note_your_loss note_hit note_blast_nobody note_blast_seen note_kill note_sighted note_contact
     note_capture_ordered note_capture_started note_capture_warning note_captured note_lost_building
     note_occupied note_occupying note_released note_woke_hit note_woke_seen note_skipped
     note_eliminated note_timer

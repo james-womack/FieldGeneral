@@ -11,12 +11,13 @@ use alloc::{
 use rules::{
     actor::Kind,
     board::Tile,
+    combat::sees_tile,
     command::{ActionNumber, ActorId, Lock, Reason},
 };
 
 use crate::{
     act::last_stop,
-    event::{Event, EventKind, Moved},
+    event::{Bombarded, Event, EventKind, Moved},
     state::{Action, Effect, State},
 };
 
@@ -60,7 +61,9 @@ impl State {
             Effect::Repaired(repaired) => {
                 self.actor_mut(repaired.target).health -= repaired.amount;
             }
-            Effect::Attacked(_) | Effect::Scanned(_) => unreachable!("always locked"),
+            Effect::Attacked(_) | Effect::Bombarded(_) | Effect::Scanned(_) => {
+                unreachable!("always locked")
+            }
         }
         self.group_mut().members.insert(action.actor, action.before);
         self.look(player);
@@ -115,8 +118,17 @@ impl State {
             .map(|(&id, actor)| (id, actor.tile))
             .collect();
         for action in actions.iter().rev() {
-            if let Effect::Moved(moved) = &action.effect {
-                own.insert(action.actor, moved.from);
+            match &action.effect {
+                Effect::Moved(moved) => {
+                    own.insert(action.actor, moved.from);
+                }
+                // Those it destroyed stood there until then.
+                Effect::Bombarded(fired) => {
+                    let mine = fired.hits.iter();
+                    let mine = mine.filter(|hit| hit.owner == group.player && hit.kind.is_unit());
+                    own.extend(mine.map(|hit| (hit.target, hit.at)));
+                }
+                _ => {}
             }
         }
 
@@ -137,6 +149,14 @@ impl State {
                         Effect::Moved(moved) => self.same_move(moved, &mut own, &enemies, &scanned),
                         Effect::Attacked(shot) => {
                             fixed != Some(shot.target) && self.spotted(&own, &scanned, shot.at)
+                        }
+                        // Everyone it hit must stand there as they did.
+                        Effect::Bombarded(fired) => {
+                            let hit = |id| fired.hits.iter().any(|hit| hit.target == id);
+                            !hit(actions[skipped].actor)
+                                && !fixed.is_some_and(hit)
+                                && self.ground_spotted(&own, &scanned, fired.at)
+                                && self.same_hits(fired, &own)
                         }
                         // The limit of the target counts, and so does the way to it.
                         Effect::Repaired(repaired) => {
@@ -163,6 +183,14 @@ impl State {
                         enemies.remove(&shot.target);
                     }
                 }
+                Effect::Bombarded(fired) => {
+                    for hit in fired.hits.iter().filter(|hit| hit.health_left == 0) {
+                        if hit.seen.has(group.player) {
+                            enemies.remove(&hit.target);
+                        }
+                        own.remove(&hit.target);
+                    }
+                }
                 Effect::Scanned(tiles) => scanned.extend(tiles),
                 Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) => {}
             }
@@ -183,6 +211,45 @@ impl State {
             };
             at.is_some_and(|at| self.detects_from(actor.kind, at, tile))
         })
+    }
+
+    /// The same for the ground of a tile.
+    fn ground_spotted(
+        &self,
+        own: &BTreeMap<ActorId, Tile>,
+        scanned: &BTreeSet<Tile>,
+        tile: Tile,
+    ) -> bool {
+        let player = self.group().player;
+        let (data, board) = (&self.setup.data, self.known_board(player));
+        let sees = |kind, from| sees_tile(data, board, self.sight(kind), from, tile);
+        let mut units = own.iter();
+        let mut actors = self.now.actors.values();
+        scanned.contains(&tile)
+            || units.any(|(id, &at)| self.actor(*id).is_some_and(|it| sees(it.kind, at)))
+            || actors.any(|it| {
+                it.kind.is_building()
+                    && it.owner == Some(player)
+                    && it.works()
+                    && sees(it.kind, it.tile)
+            })
+    }
+
+    /// Whether the player's own units in a blast are the ones it hit.
+    fn same_hits(&self, fired: &Bombarded, own: &BTreeMap<ActorId, Tile>) -> bool {
+        let data = &self.setup.data;
+        let radius = data.weapon(fired.weapon).blast.expect("an area weapon");
+        let mut hit = fired.hits.iter();
+        let mut own = own
+            .iter()
+            .filter(|(_, tile)| tile.distance(fired.at) <= radius);
+        own.all(|(&id, &tile)| hit.clone().any(|hit| (hit.target, hit.at) == (id, tile)))
+            && hit.all(|hit| {
+                hit.owner != self.group().player || hit.kind.is_building() || {
+                    let mut own = own.clone();
+                    own.any(|(&id, &tile)| (hit.target, hit.at) == (id, tile))
+                }
+            })
     }
 
     /// Whether a move stops on the same tile and sights the same enemies on the same steps.

@@ -20,6 +20,8 @@ const AIM: f32 = 0.5;
 const SHOT: f32 = 1.5;
 /// Extra time when the target is destroyed.
 const DESTROYED: f32 = 1.;
+/// How long a shell flies before it falls on an area.
+const FLIGHT: f32 = 0.7;
 const SHORT: f32 = 0.5;
 /// A sighting or contact holds the move this long unless the player goes on.
 pub const PAUSE: f32 = 5.;
@@ -64,8 +66,19 @@ pub struct Piece {
 pub struct Burst {
     pub at: Spot,
     pub weapon: WeaponId,
+    /// The impact of an area weapon, which tears up the tiles around it too.
+    pub wide: bool,
     /// What was hit and whose it was, if that destroyed it.
     pub killed: Option<(Kind, Option<PlayerId>)>,
+}
+
+/// A shell on its way, for the board to draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flight {
+    pub from: Spot,
+    pub to: Spot,
+    pub weapon: WeaponId,
+    pub seconds: f32,
 }
 
 /// Something small to see and hear that is no weapon.
@@ -97,6 +110,7 @@ pub enum Signal {
     /// Something worth following happens here.
     Look(Spot),
     Burst(Burst),
+    Flight(Flight),
     Puff(Spot, Puff),
     /// A line in the notices.
     Note(ShownEvent),
@@ -116,6 +130,7 @@ enum Beat {
     Place(Handle, Box<Piece>),
     Remove(Handle),
     Shot(view::SeenShot),
+    Blast(view::SeenBlast),
     Note(ShownEvent),
     Forecast(Forecast),
     Rest(Handle, bool),
@@ -416,6 +431,10 @@ impl Playback {
                     self.beats.push_back(Beat::Shot(shot));
                     self.beats.push_back(Beat::Note(note));
                 }
+                ShownEvent::Blast(blast) => {
+                    self.beats.push_back(Beat::Blast(blast));
+                    self.beats.push_back(Beat::Note(note));
+                }
                 ShownEvent::Spotted { seen, health, .. } => {
                     let piece = Piece::seen(&seen, health, false);
                     self.beats
@@ -498,7 +517,7 @@ impl Playback {
         signals.retain(|signal| {
             index += 1;
             let old = matches!(signal, Signal::Look(_)) && Some(index - 1) != look;
-            !old && !matches!(signal, Signal::Burst(_))
+            !old && !matches!(signal, Signal::Burst(_) | Signal::Flight(_))
         });
         signals
     }
@@ -629,6 +648,7 @@ impl Playback {
                         signals.push(Signal::Burst(Burst {
                             at: spot(seen.tile),
                             weapon: shot.weapon,
+                            wide: false,
                             killed: (left == 0).then_some((seen.kind, seen.owner)),
                         }));
                     }
@@ -646,6 +666,74 @@ impl Playback {
                 } else {
                     SHOT
                 }
+            }
+            Beat::Blast(blast) => {
+                let from = blast.shooter.map(|seen| spot(seen.tile));
+                let first = blast.hits.first().map(|(seen, ..)| seen.tile);
+                let at = blast.at.or(first).map(spot);
+                if begins && let Some(place) = at.or(from) {
+                    signals.push(Signal::Look(place));
+                }
+                if let (Some(seen), Some(from), Some(at)) = (blast.shooter, from, at)
+                    && let Some(piece) = self.pieces.get_mut(&seen.actor)
+                {
+                    piece.aim = Some(angle(from, at));
+                }
+                if before < AIM && self.time >= AIM {
+                    if let Some(seen) = blast.shooter {
+                        let kept = self.pieces.entry(seen.actor);
+                        let piece = kept.or_insert_with(|| Piece::seen(&seen, None, false));
+                        piece.shots += 1;
+                        piece.weapon = Some(blast.weapon);
+                    }
+                    if let (Some(from), Some(to)) = (from, blast.at.map(spot)) {
+                        signals.push(Signal::Flight(Flight {
+                            from,
+                            to,
+                            weapon: blast.weapon,
+                            seconds: FLIGHT,
+                        }));
+                    }
+                }
+                let lands = AIM + FLIGHT;
+                if before < lands && self.time >= lands {
+                    let burst = |tile, wide, killed| {
+                        Signal::Burst(Burst {
+                            at: spot(tile),
+                            weapon: blast.weapon,
+                            wide,
+                            killed,
+                        })
+                    };
+                    if let Some(at) = blast.at {
+                        signals.push(burst(at, true, None));
+                    }
+                    for (seen, _, left) in &blast.hits {
+                        if let Some(piece) = self.pieces.get_mut(&seen.actor) {
+                            piece.health = Some(*left);
+                            if *left > 0 {
+                                piece.act = (piece.act.0 + 1, "Hit");
+                            }
+                        }
+                        if *left == 0 {
+                            signals.push(burst(seen.tile, false, Some((seen.kind, seen.owner))));
+                        } else if blast.at.is_none() {
+                            signals.push(burst(seen.tile, false, None));
+                        }
+                    }
+                }
+                let mut killed = false;
+                let gone = (self.time - lands) / DESTROYED;
+                for (seen, ..) in blast.hits.iter().filter(|(.., left)| *left == 0) {
+                    killed = true;
+                    if let Some(piece) = self.pieces.get_mut(&seen.actor) {
+                        piece.left = (1. - gone).clamp(0., 1.);
+                    }
+                    if self.time >= SHOT + FLIGHT + DESTROYED {
+                        self.pieces.remove(&seen.actor);
+                    }
+                }
+                SHOT + FLIGHT + if killed { DESTROYED } else { 0. }
             }
             Beat::Place(actor, mut piece) => {
                 if let Some(old) = self.pieces.get(&actor) {

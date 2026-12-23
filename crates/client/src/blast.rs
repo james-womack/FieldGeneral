@@ -99,6 +99,11 @@ enum Way {
     Scorch,
     /// One short flash.
     Flash,
+    /// From its place to another in an arc.
+    Fly {
+        to: Vec3,
+        high: f32,
+    },
 }
 
 /// Changes a material's color over time, for one explosion.
@@ -333,6 +338,18 @@ impl Blaster<'_, '_, '_> {
             .entity(bit)
             .insert(place.with_scale(Vec3::ZERO));
         self.fume(&self.smoke.muzzle, place.with_scale(Vec3::splat(size)), 1.3);
+    }
+
+    /// A shell or rocket on its way, with smoke behind it. Speed 1 flies high.
+    pub fn shell_flight(&mut self, from: Vec3, to: Vec3, high: f32, seconds: f32) {
+        let kit = self.kit;
+        let from = from + Vec3::Y * 0.4;
+        let way = Way::Fly {
+            to,
+            high: high * (0.8 + from.distance(to) * 0.22),
+        };
+        let shell = self.add(&kit.ball, &kit.burnt, (from, 0.12, seconds), way, 0.);
+        self.smolder(shell, from, seconds + WISP);
     }
 
     /// The hit of a weapon.
@@ -779,6 +796,16 @@ pub fn live(
             Way::Scorch => {
                 place.rotation = Quat::from_rotation_x(-PI / 2.);
                 place.scale = Vec3::splat(size * (age * 9.).min(1.));
+            }
+            Way::Fly { to, high } => {
+                let up = Vec3::Y * high * 4. * part * (1. - part);
+                place.translation = bit.place.lerp(to, part) + up;
+                place.scale = Vec3::splat(size);
+                if let Some(ember) = bit.ember
+                    && let Ok((_, _, mut from, _)) = fumes.get_mut(ember)
+                {
+                    from.translation = place.translation;
+                }
             }
             Way::Flash => {
                 place.scale = Vec3::splat(size * (part * PI).sin().max(0.));

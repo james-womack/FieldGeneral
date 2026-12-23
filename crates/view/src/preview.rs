@@ -6,9 +6,9 @@ use alloc::{collections::BTreeSet, vec::Vec};
 use rules::{
     actor::{Kind, Opening},
     board::Tile,
-    combat::{AttackLimit, sees_tile, shot},
+    combat::{AttackLimit, Body, aim, sees_tile, shot, splash},
     command::{GroupOrder, Handle},
-    data::Data,
+    data::{Building, Data},
     economy::{capacity, full_health},
     numbers::{Quarters, delay},
     route::{Occupant, Route, RouteError, Walker},
@@ -17,7 +17,8 @@ use rules::{
 use crate::{
     Other, Own, View,
     orders::{
-        attacks, body, can_scan, can_upgrade, claims, jobs, moves, orderable, repairable, unit,
+        attacks, body, bombards, can_scan, can_upgrade, claims, jobs, moves, orderable, repairable,
+        unit,
     },
 };
 
@@ -199,6 +200,19 @@ pub fn targets(data: &Data, view: &View, own: &Own) -> Vec<Handle> {
             _ => None,
         })
         .collect();
+    let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
+    let weapons = weapons.iter().map(|&weapon| data.weapon(weapon));
+    for weapon in weapons.filter(|weapon| weapon.blast.is_some()) {
+        for other in view.others.iter().filter(|other| other.in_sight) {
+            let hurts = body(data, other).is_some_and(|body| {
+                splash(data, &view.board, weapon, body, other.tile, other.tile) > 0
+            });
+            if hurts && aim(data, &view.board, weapon, own.tile, other.tile).is_ok() {
+                found.push(other.actor);
+            }
+        }
+    }
+    found.sort_unstable();
     found.dedup();
     found
 }
@@ -243,11 +257,61 @@ pub fn attack(
     }
 }
 
+/// What a blast would do to one thing in sight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BlastHit {
+    pub target: Handle,
+    pub own: bool,
+    pub damage: u32,
+    pub before: u32,
+    pub after: u32,
+    pub full: u32,
+}
+
+/// Everything in sight, your own too, that an area weapon would hit around this tile. Someone
+/// hidden there is never hinted at.
+pub fn blast(data: &Data, view: &View, own: &Own, weapon: usize, at: Tile) -> Vec<BlastHit> {
+    let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
+    let weapon = weapons.get(weapon).map(|&weapon| data.weapon(weapon));
+    let Some((weapon, radius)) = weapon.and_then(|it| Some((it, it.blast?))) else {
+        return Vec::new();
+    };
+    let hit = |target, own, kind, tile: Tile, body, before: u32| {
+        if tile.distance(at) > radius {
+            return None;
+        }
+        let damage = splash(data, &view.board, weapon, body, at, tile);
+        (damage > 0).then_some(BlastHit {
+            target,
+            own,
+            damage,
+            before,
+            after: before.saturating_sub(damage),
+            full: full_health(data, kind)?,
+        })
+    };
+    let mine = view.own.iter().filter_map(|it| {
+        let body = match it.kind {
+            Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
+            Kind::Building(Building::Hq) => return None,
+            Kind::Building(_) => Body::Building,
+        };
+        hit(it.actor, true, it.kind, it.tile, body, it.health?)
+    });
+    let others = view.others.iter().filter(|other| other.in_sight);
+    let others = others.filter_map(|it| {
+        let body = body(data, it)?;
+        hit(it.actor, false, it.kind, it.tile, body, it.health?)
+    });
+    others.chain(mine).collect()
+}
+
 /// Whether a member seems able to do anything now, apart from canceling orders.
 pub fn has_use(data: &Data, view: &View, own: &Own) -> bool {
     !moves(data, view, own).is_empty()
         || !jobs(data, view, own).is_empty()
         || !attacks(data, view, own).is_empty()
+        || !bombards(data, view, own).is_empty()
         || !orderable(data, view, own).is_empty()
         || claims(view, own)
         || can_upgrade(data, view, own)

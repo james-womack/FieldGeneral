@@ -189,7 +189,23 @@ impl Terrain {
 }
 
 /// Units a match can hold so far. The map editor offers the same ones.
-pub const READY_UNITS: [&str; 3] = ["infantry", "engineer", "tank"];
+pub const READY_UNITS: [&str; 15] = [
+    "infantry",
+    "engineer",
+    "machine_gunner",
+    "rocket_man",
+    "sniper",
+    "mortar",
+    "humvee",
+    "armored_personnel_carrier",
+    "tank",
+    "battle_tank",
+    "artillery",
+    "howitzer",
+    "anti_air_machine_gunner",
+    "l2l_rockets",
+    "long_range_l2l_rockets",
+];
 
 /// Position in [`Data::units`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

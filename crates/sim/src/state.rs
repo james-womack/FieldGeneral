@@ -15,7 +15,7 @@ use rules::{
 };
 
 use crate::{
-    event::{Attacked, Event, EventKind, Moved, Repaired},
+    event::{Attacked, Bombarded, Event, EventKind, Moved, Repaired},
     fingerprint::Fingerprint,
     setup::Setup,
 };
@@ -259,6 +259,7 @@ pub(crate) struct Action {
 pub(crate) enum Effect {
     Moved(Moved),
     Attacked(Attacked),
+    Bombarded(Bombarded),
     /// Work on the actor's tile that commits at the end of the group, with what was paid now.
     Work {
         job: Job<ActorId>,

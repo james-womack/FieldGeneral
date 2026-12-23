@@ -58,6 +58,8 @@ pub enum ShownEvent {
         parts: Vec<Vec<Tile>>,
     },
     Shot(SeenShot),
+    /// An area attack, yours or not.
+    Blast(SeenBlast),
     /// Your own order to capture, build, clear or demolish. It takes effect when the turn ends.
     WorkOrdered {
         action: ActionNumber,
@@ -231,6 +233,17 @@ pub struct SeenShot {
     pub weapon: WeaponId,
     /// The target, its damage and the health it has left.
     pub target: Option<(Seen, u32, u32)>,
+}
+
+/// An area attack, with only what the viewer saw of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenBlast {
+    pub shooter: Option<Seen>,
+    pub weapon: WeaponId,
+    /// Where it fell, if that ground was in sight.
+    pub at: Option<Tile>,
+    /// Everything seen to be hit, with the damage and the health left.
+    pub hits: Vec<(Seen, u32, u32)>,
 }
 
 /// Why Rest ended by itself.

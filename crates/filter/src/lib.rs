@@ -16,10 +16,12 @@ use rules::{
     command::{ActionNumber, ActorId, Command, Handle, Job, PlayerId},
     data::Building,
 };
-use sim::{Attacked, ClosedBy, Event, EventKind, Moved, Repaired, SightChange, State, WakeCause};
+use sim::{
+    Attacked, Bombarded, ClosedBy, Event, EventKind, Moved, Repaired, SightChange, State, WakeCause,
+};
 use view::{
-    Activation, DrawOffer, Entry, Forecast, Other, Own, Seen, SeenShot, Shown, ShownEvent,
-    ShownStep, Standing, Turn, Undelivered, View, Woken,
+    Activation, DrawOffer, Entry, Forecast, Other, Own, Seen, SeenBlast, SeenShot, Shown,
+    ShownEvent, ShownStep, Standing, Turn, Undelivered, View, Woken,
 };
 
 /// One player's side of the filter. The session keeps one for every seat.
@@ -206,8 +208,10 @@ impl Viewer {
             }
             EventKind::Moved(moved) if moved.player == me => self.own_move(moved),
             EventKind::Attacked(shot) if shot.player == me => self.shot(shot, true, true),
+            EventKind::Bombarded(fired) if fired.player == me => self.blast(fired)?,
             EventKind::Moved(Moved { action, .. })
-            | EventKind::Attacked(Attacked { action, .. }) => {
+            | EventKind::Attacked(Attacked { action, .. })
+            | EventKind::Bombarded(Bombarded { action, .. }) => {
                 self.held.insert(*action, event.clone());
                 return None;
             }
@@ -540,6 +544,7 @@ impl Viewer {
                     }
                     self.shot(&shot, shooter, target)
                 }
+                EventKind::Bombarded(fired) => self.blast(&fired)?,
                 EventKind::Repaired(repaired) if repaired.seen.has(me) => self.repaired(&repaired),
                 _ => return None,
             },
@@ -679,6 +684,35 @@ impl Viewer {
             weapon: shot.weapon,
             target,
         })
+    }
+
+    /// What this player saw of an area attack. Their own hits on someone hidden stay unknown.
+    fn blast(&mut self, fired: &Bombarded) -> Option<ShownEvent> {
+        let (me, own) = (self.player, fired.player == self.player);
+        let shooter = (own || fired.shooter_seen.has(me)).then(|| {
+            let owner = Some(fired.player);
+            self.seen(fired.shooter, owner, fired.shooter_kind, fired.from)
+        });
+        let at = (own || fired.at_seen.has(me)).then_some(fired.at);
+        let mut hits = Vec::new();
+        for hit in fired.hits.iter().filter(|hit| hit.seen.has(me)) {
+            let seen = self.seen(hit.target, Some(hit.owner), hit.kind, hit.at);
+            if hit.health_left == 0 {
+                self.forecast.remove(seen.actor);
+                let frozen = &mut self.forecast.frozen;
+                frozen.retain(|(building, _)| *building != seen.actor);
+            }
+            hits.push((seen, hit.damage, hit.health_left));
+        }
+        if shooter.is_none() && at.is_none() && hits.is_empty() {
+            return None;
+        }
+        Some(ShownEvent::Blast(SeenBlast {
+            shooter,
+            weapon: fired.weapon,
+            at,
+            hits,
+        }))
     }
 
     fn sight(&mut self, actor: ActorId, change: SightChange) -> ShownEvent {

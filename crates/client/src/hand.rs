@@ -4,6 +4,7 @@
 use rules::{
     actor::{Kind, Opening},
     board::{Direction, Tile},
+    combat::aim,
     command::{GroupOrder, Handle, Job, OrderNumber, Reason},
     data::{Ability, Building, Data, UnitId},
     economy::{ground_fits, makes},
@@ -12,7 +13,7 @@ use rules::{
 use view::{
     Other, Own, View,
     orders::{self, ready},
-    preview::{self, AttackPreview, MovePreview, NoAttack, has_use},
+    preview::{self, AttackPreview, BlastHit, MovePreview, NoAttack, has_use, visible_tiles},
 };
 
 /// Something the selected unit or building can do besides moving and attacking.
@@ -129,14 +130,21 @@ pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)>
     found
 }
 
+/// What an attack that waits for a second press aims at, and with which weapon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aim {
+    At(Handle, usize),
+    Ground(Tile, usize),
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hand {
     pub selected: Option<Handle>,
     pub pointed: Option<Tile>,
     /// Tiles the next move goes through first.
     pub waypoints: Vec<Tile>,
-    /// The target of an attack that waits for a second press.
-    pub held: Option<Handle>,
+    /// An attack that waits for a second press.
+    pub held: Option<Aim>,
     /// A deed that waits for a second press.
     pub asked: Option<Deed>,
     /// How often the player asked for something else to do at the pointed tile.
@@ -150,6 +158,12 @@ pub enum Preview {
     Move(MovePreview),
     NoMove(RouteError),
     Attack(Handle, AttackPreview),
+    /// An area weapon fires at a tile, with everything in sight that it hits.
+    Blast {
+        weapon: usize,
+        at: Tile,
+        hits: Vec<BlastHit>,
+    },
     NoAttack(Handle, NoAttack),
     /// The selected unit has nothing left to do with this target.
     Finished,
@@ -218,7 +232,10 @@ impl Hand {
                 || view.others.iter().any(|other| other.actor == *actor)
         };
         self.selected = self.selected.filter(exists);
-        self.held = self.held.filter(exists);
+        self.held = self.held.filter(|aim| match aim {
+            Aim::At(target, _) => exists(target),
+            Aim::Ground(..) => true,
+        });
         self.asked = None;
     }
 
@@ -291,9 +308,38 @@ impl Hand {
             }
         }
         attacks.sort_by_key(|(_, found)| std::cmp::Reverse(found.damage));
+        let (mut blasts, mut wide) = (Vec::new(), Vec::new());
+        let weapons = match own.kind {
+            Kind::Unit(unit) => &data.unit_values(unit).weapons[..],
+            Kind::Building(_) => &[],
+        };
+        for (weapon, &id) in weapons.iter().enumerate() {
+            let values = data.weapon(id);
+            if values.blast.is_none() || !visible_tiles(data, view).contains(&tile) {
+                continue;
+            }
+            match aim(data, &view.board, values, own.tile, tile) {
+                Ok(()) => {
+                    let hits = preview::blast(data, view, own, weapon, tile);
+                    let good = hits.iter().any(|hit| !hit.own);
+                    let blast = Preview::Blast {
+                        weapon,
+                        at: tile,
+                        hits,
+                    };
+                    if good { &mut blasts } else { &mut wide }.push(blast);
+                }
+                Err(why) if attacks.is_empty() => {
+                    let why = NoAttack::Limit(why);
+                    limit = unit.map(|enemy| Preview::NoAttack(enemy.actor, why));
+                }
+                Err(_) => {}
+            }
+        }
         let mut options: Vec<_> = attacks
             .into_iter()
             .map(|(enemy, found)| Preview::Attack(enemy, found))
+            .chain(blasts)
             .collect();
         let mut through = self.waypoints.clone();
         through.push(tile);
@@ -304,6 +350,8 @@ impl Hand {
             let at = if takes { 0 } else { options.len() };
             options.insert(at, Preview::Move(found));
         }
+        // Firing at nobody is allowed, but hardly ever meant.
+        options.extend(wide);
         if options.is_empty() {
             let far = || preview::blocked(data, view, own, tile).map(Preview::NoMove);
             options.extend(limit.or_else(far));
@@ -321,7 +369,8 @@ impl Hand {
         }
         match self.preview(data, view) {
             Some(Preview::Attack(target, found)) => {
-                if self.held.replace(target) != Some(target) {
+                let aim = Aim::At(target, found.weapon);
+                if self.held.replace(aim) != Some(aim) {
                     return None;
                 }
                 self.held = None;
@@ -329,6 +378,18 @@ impl Hand {
                     actor: self.selected?,
                     weapon: found.weapon,
                     target,
+                })
+            }
+            Some(Preview::Blast { weapon, at, .. }) => {
+                let aim = Aim::Ground(at, weapon);
+                if self.held.replace(aim) != Some(aim) {
+                    return None;
+                }
+                self.held = None;
+                Some(GroupOrder::Bombard {
+                    actor: self.selected?,
+                    weapon,
+                    at,
                 })
             }
             Some(Preview::Move(found)) => {
@@ -522,7 +583,7 @@ mod tests {
         let order = press(&mut hand, &data, &view, 3, 1);
         assert!(matches!(order, Some(GroupOrder::Move { route, .. }) if route.len() == 2));
         assert_eq!(press(&mut hand, &data, &view, 4, 0), None);
-        assert_eq!(hand.held, Some(Handle(2)));
+        assert_eq!(hand.held, Some(Aim::At(Handle(2), 0)));
         let order = press(&mut hand, &data, &view, 4, 0);
         assert!(matches!(
             order,
@@ -543,7 +604,7 @@ mod tests {
         hand.select(Some(Handle(1)));
         assert_eq!(press(&mut hand, &data, &view, 4, 0), None);
         assert_eq!(press(&mut hand, &data, &view, 3, 1), None);
-        assert_eq!(hand.held, Some(Handle(4)));
+        assert_eq!(hand.held, Some(Aim::At(Handle(4), 0)));
         assert_eq!(press(&mut hand, &data, &view, 4, 0), None);
     }
 

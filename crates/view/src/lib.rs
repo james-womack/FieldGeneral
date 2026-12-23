@@ -11,7 +11,7 @@ pub mod message;
 pub mod orders;
 pub mod preview;
 
-pub use event::{Seen, SeenShot, Shown, ShownEvent, ShownStep, Woken};
+pub use event::{Seen, SeenBlast, SeenShot, Shown, ShownEvent, ShownStep, Woken};
 pub use forecast::{Entry, Forecast};
 
 use alloc::vec::Vec;

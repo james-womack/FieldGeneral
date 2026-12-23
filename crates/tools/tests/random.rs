@@ -74,6 +74,6 @@ fn twenty_matches_give_the_stored_fingerprint() {
     let found = Fingerprint::of(&ends).to_string();
     assert_eq!(
         found,
-        "898081cc6b4c0a75103c0a114bdb85f56a30051293da4a613ab4fb974a83826f"
+        "0b15bdeebe51489e10bf9327945069d454a1c0ca9a6bcd3d14c7b6bf54c5ea98"
     );
 }

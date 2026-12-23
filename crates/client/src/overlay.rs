@@ -10,9 +10,14 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use rules::board::{Board, Tile};
+use rules::{
+    actor::Kind,
+    board::{Board, Tile},
+    combat::blast_tiles,
+    command::GroupOrder,
+};
 use view::{
-    orders::moves,
+    orders::{bombards, moves},
     preview::{targets, visible_tiles},
 };
 
@@ -20,7 +25,7 @@ use crate::{
     bench::Bench,
     board::around,
     desk::{Desk, Screen},
-    hand::Preview,
+    hand::{Aim, Preview},
     land::Land,
     menu::Menu,
 };
@@ -40,6 +45,9 @@ pub struct Marks {
     selected: Option<Tile>,
     pointed: Option<Tile>,
     targets: BTreeSet<Tile>,
+    /// What the pointed blast would cover, and all tiles where the weapon can aim.
+    blast: BTreeSet<Tile>,
+    range: BTreeSet<Tile>,
     held: Option<Tile>,
     /// Where something happened that was not played.
     results: BTreeSet<Tile>,
@@ -78,6 +86,13 @@ impl Marks {
             selected: one(self.selected),
             pointed: one(self.pointed),
             targets: some(&self.targets),
+            blast: some(&self.blast),
+            // Its outline depends on the neighbors in other parts.
+            range: if self.range.iter().any(here) {
+                self.range.clone()
+            } else {
+                BTreeSet::new()
+            },
             held: one(self.held),
             results: some(&self.results),
             aim: some(&self.aim),
@@ -114,7 +129,10 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
         unseen: all.filter(|tile| !seen.contains(tile)).collect(),
         pointed: hand.pointed,
         waypoints: hand.waypoints.clone(),
-        held: hand.held.and_then(place),
+        held: hand.held.and_then(|aim| match aim {
+            Aim::At(target, _) => place(target),
+            Aim::Ground(tile, _) => Some(tile),
+        }),
         results: screen
             .marks
             .iter()
@@ -132,11 +150,30 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
         let tiles = moves(data, view, own).into_iter();
         marks.reach = tiles.map(|(tile, _)| tile).collect();
         hits = targets(data, view, own);
+        let aims = bombards(data, view, own).into_iter();
+        marks.range = aims
+            .filter_map(|order| match order {
+                GroupOrder::Bombard { at, .. } => Some(at),
+                _ => None,
+            })
+            .collect();
     }
-    if let Some(Preview::Move(found)) = hand.preview(data, view) {
-        marks.route.extend(own);
-        marks.route.extend(&found.route);
-        hits = found.in_range;
+    match hand.preview(data, view) {
+        Some(Preview::Move(found)) => {
+            marks.route.extend(own);
+            marks.route.extend(&found.route);
+            hits = found.in_range;
+            // The range moves along with the unit.
+            marks.range.clear();
+        }
+        Some(Preview::Blast { weapon, at, .. }) => {
+            if let Some(Kind::Unit(unit)) = hand.own(view).map(|own| own.kind) {
+                let weapon = data.unit_values(unit).weapons[weapon];
+                let radius = data.weapon(weapon).blast.unwrap_or(0);
+                marks.blast = blast_tiles(&view.board, radius, at).collect();
+            }
+        }
+        _ => {}
     }
     marks.targets = hits.into_iter().filter_map(place).collect();
     marks
@@ -323,6 +360,27 @@ fn paint(marks: &Marks, corner: Tile, wide: usize, high: usize) -> Vec<u8> {
             let dot = x % 8 < 2 && y % 8 < 2 && edge(x, y) > 2;
             let blue = if dot { 0.75 } else { 0.2 };
             Some([0.45, 0.78, 1., blue])
+        });
+    }
+    for &tile in &marks.blast {
+        canvas.tile(tile, |x, y| {
+            let strong = if edge(x, y) < 2 { 0.7 } else { 0.32 };
+            Some([1., 0.42, 0.12, strong])
+        });
+    }
+    for &tile in &marks.range {
+        let open = |x: Option<u8>, y: Option<u8>| {
+            let next = x.zip(y).map(|(x, y)| Tile::new(x, y));
+            next.is_none_or(|next| !marks.range.contains(&next))
+        };
+        let (left, right) = (tile.x.checked_sub(1), tile.x.checked_add(1));
+        let (up, down) = (tile.y.checked_sub(1), tile.y.checked_add(1));
+        let (left, right) = (open(left, Some(tile.y)), open(right, Some(tile.y)));
+        let (up, down) = (open(Some(tile.x), up), open(Some(tile.x), down));
+        canvas.tile(tile, |x, y| {
+            let last = SIDE - 3;
+            let on = left && x < 3 || right && x >= last || up && y < 3 || down && y >= last;
+            on.then_some([1., 0.35, 0.2, 0.8])
         });
     }
     for &tile in &marks.targets {

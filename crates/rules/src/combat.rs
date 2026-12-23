@@ -22,6 +22,8 @@ pub struct Line {
     pub corners: u32,
     /// Rock in the way, or on both sides of a corner.
     pub blocked: bool,
+    /// Separate stretches of that rock.
+    pub barriers: u32,
 }
 
 /// What stands on a tile and rises into a level line.
@@ -52,6 +54,7 @@ pub fn line(data: &Data, board: &Board, from: Tile, to: Tile) -> Line {
     let mut at = from;
     // Borders crossed so far in each direction. Border number n lies (2n + 1) / 2 tiles out.
     let (mut columns, mut rows) = (0, 0);
+    let mut in_rock = false;
     loop {
         let order = match (columns < across, rows < down) {
             (false, false) => break,
@@ -66,7 +69,11 @@ pub fn line(data: &Data, board: &Board, from: Tile, to: Tile) -> Line {
             ];
             let rocks = flanks.map(|tile| obstacle(data, board, tile) == Obstacle::Rock);
             match rocks {
-                [true, true] => found.blocked = true,
+                [true, true] => {
+                    found.blocked = true;
+                    found.barriers += u32::from(!in_rock);
+                    in_rock = true;
+                }
                 [false, false] => {}
                 _ => found.corners += 1,
             }
@@ -80,11 +87,16 @@ pub fn line(data: &Data, board: &Board, from: Tile, to: Tile) -> Line {
             rows += 1;
         }
         if at != to {
-            match obstacle(data, board, at) {
+            let what = obstacle(data, board, at);
+            match what {
                 Obstacle::None => {}
                 Obstacle::Trees => found.trees += 1,
-                Obstacle::Rock => found.blocked = true,
+                Obstacle::Rock => {
+                    found.blocked = true;
+                    found.barriers += u32::from(!in_rock);
+                }
             }
+            in_rock = what == Obstacle::Rock;
         }
     }
     found
@@ -112,6 +124,10 @@ pub fn detects(data: &Data, board: &Board, sight: u32, from: Tile, to: Tile) -> 
 pub enum AttackLimit {
     /// The weapon cannot aim at anything on the ground.
     WrongTarget,
+    /// It hits an area, so it aims at a tile and not at someone.
+    Area,
+    /// It hits only what it aims at.
+    NoArea,
     OutOfRange,
     /// Rock stands in the way.
     Blocked,
@@ -160,6 +176,9 @@ pub fn shot(
     from: Tile,
     to: Tile,
 ) -> Result<u32, AttackLimit> {
+    if weapon.blast.is_some() {
+        return Err(AttackLimit::Area);
+    }
     if !weapon.targets.contains(&Target::Ground) {
         return Err(AttackLimit::WrongTarget);
     }
@@ -188,4 +207,55 @@ pub fn shot(
         0 => Err(AttackLimit::Immune),
         damage => Ok(damage),
     }
+}
+
+/// Every tile a blast around a tile covers.
+pub fn blast_tiles(board: &Board, radius: u32, center: Tile) -> impl Iterator<Item = Tile> {
+    let tiles = board.tiles().map(|(tile, _)| tile);
+    tiles.filter(move |tile| tile.distance(center) <= radius)
+}
+
+/// Whether an area weapon can aim at a tile from here, whoever stands there.
+pub fn aim(
+    data: &Data,
+    board: &Board,
+    weapon: &Weapon,
+    from: Tile,
+    at: Tile,
+) -> Result<(), AttackLimit> {
+    if weapon.blast.is_none() {
+        return Err(AttackLimit::NoArea);
+    }
+    let in_range = (weapon.range.min..=weapon.range.max).contains(&from.distance(at));
+    if board.terrain(at).is_none() || !in_range {
+        return Err(AttackLimit::OutOfRange);
+    }
+    if weapon.fire == Fire::Direct && line(data, board, from, at).blocked {
+        return Err(AttackLimit::Blocked);
+    }
+    Ok(())
+}
+
+/// Damage of a blast to something on a tile it covers: by type and armor, half for each stretch of
+/// rock between the impact and it, less its cover, rounded once.
+pub fn splash(
+    data: &Data,
+    board: &Board,
+    weapon: &Weapon,
+    target: Body<'_>,
+    center: Tile,
+    tile: Tile,
+) -> u32 {
+    if !weapon.targets.contains(&Target::Ground) {
+        return 0;
+    }
+    let mut damage = data.typed_damage(weapon, target.armor());
+    for _ in 0..line(data, board, center, tile).barriers {
+        damage = damage.times(Fraction::new(1, 2));
+    }
+    let cover = match target {
+        Body::Unit(unit) => cover(data, board, unit, tile, weapon.fire),
+        Body::Building => 0,
+    };
+    round_damage(damage.times(Fraction::percent(100_u32.saturating_sub(cover))))
 }
