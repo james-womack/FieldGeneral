@@ -106,7 +106,7 @@ impl Suggested {
         let ready = |unit: &&str| READY_UNITS.contains(unit);
         Self::ALL
             .into_iter()
-            .filter(move |start| start.units().iter().all(|unit| ready(unit)))
+            .filter(move |start| start.units().iter().all(ready))
     }
 
     /// Besides the HQ.
