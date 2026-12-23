@@ -293,17 +293,19 @@ pub fn take(
         let id = model_id(kind, &info.data);
         let scale = cast.sheet(id).map_or(1., |sheet| sheet.scale);
         let stand = Transform::from_translation(floor).with_rotation(Quat::from_rotation_y(-0.6));
-        let model = commands.spawn((
-            Puppet::new(id, paint).on_layer(STUDIO),
-            stand.with_scale(Vec3::splat(scale)),
-        ));
-        let model = model.id();
         let mut shape = Shape::default();
         // A road runs the way the unit looks.
         let around = |_: i32, z: i32| {
             let beside = terrain == Terrain::Road && z != 0;
             Some(land::name(if beside { Terrain::Plains } else { terrain }))
         };
+        let top = Vec3::Y * land.height(&around, 0., 0.);
+        let on_top = Transform::from_translation(floor + top).with_rotation(stand.rotation);
+        let model = commands.spawn((
+            Puppet::new(id, paint).on_layer(STUDIO),
+            on_top.with_scale(Vec3::splat(scale)),
+        ));
+        let model = model.id();
         for x in -LAND..=LAND {
             for z in -LAND..=LAND {
                 land.tile(&mut shape, (x, z), &around);
@@ -325,7 +327,7 @@ pub fn take(
                 unlit: true,
                 ..default()
             })),
-            Transform::from_translation(floor + Vec3::Y * 0.012),
+            Transform::from_translation(floor + top + Vec3::Y * 0.012),
             RenderLayers::layer(STUDIO),
         ));
         let shadow = dark.id();

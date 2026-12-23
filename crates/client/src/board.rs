@@ -114,6 +114,11 @@ pub fn setup(
     });
 }
 
+/// A place on the ground. Whoever stands on a mountain is on top of it.
+pub fn spot(land: &Land, board: &rules::board::Board, at: Spot) -> Vec3 {
+    world(at) + Vec3::Y * land.height(&around(board), at.0, at.1)
+}
+
 fn world(at: Spot) -> Vec3 {
     Vec3::new(at.0, 0., at.1)
 }
@@ -213,6 +218,7 @@ pub fn model_id(kind: Kind, data: &Data) -> &str {
 pub fn models(
     desk: Res<Desk>,
     time: Res<Time>,
+    land: Res<Land>,
     cast: Res<Cast>,
     mut look: ResMut<Look>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -228,6 +234,7 @@ pub fn models(
         return;
     };
     let pieces = &screen.play.pieces;
+    let ground = |at: Spot| spot(&land, &screen.known.board, at);
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
     let hq_at = |at: Spot| pieces.values().any(|it| it.kind == Kind::Hq && it.at == at);
@@ -249,7 +256,12 @@ pub fn models(
             None => piece.aim.unwrap_or(piece.facing),
         };
         model.facing = toward(model.facing, ahead, turn);
-        *place = stand(piece, model.facing, hq_at(piece.at).then_some(hq));
+        *place = stand(
+            ground(piece.at),
+            piece,
+            model.facing,
+            hq_at(piece.at).then_some(hq),
+        );
         if let Some(mut turret) = turret.and_then(|it| turrets.get_mut(it).ok()) {
             let aim = piece.aim.unwrap_or(piece.facing) - model.facing;
             model.aim = toward(model.aim, aim, turn);
@@ -278,7 +290,7 @@ pub fn models(
             model.shots = piece.shots;
             puppet.once = Some("Fire");
             let way = piece.aim.unwrap_or(piece.facing);
-            let front = world(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
+            let front = ground(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
             flash(&mut commands, &look, front, 0.28, 0.14);
         }
     }
@@ -299,7 +311,12 @@ pub fn models(
                 .clone(),
             None => look.nobody.clone(),
         };
-        let place = stand(piece, piece.facing, hq_at(piece.at).then_some(hq));
+        let place = stand(
+            ground(piece.at),
+            piece,
+            piece.facing,
+            hq_at(piece.at).then_some(hq),
+        );
         let root = commands.spawn((place, Visibility::default())).id();
         // Flat and gray, so nobody takes a memory for a unit (12.22). Buildings stay in place, so
         // theirs is a gray model.
@@ -354,14 +371,14 @@ fn toward(from: f32, to: f32, share: f32) -> f32 {
 }
 
 /// With `on`, the unit shares its tile with that building and stands on its free place.
-fn stand(piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform {
+fn stand(at: Vec3, piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform {
     if piece.kind == Kind::Hq {
-        return Transform::from_translation(world(piece.at));
+        return Transform::from_translation(at);
     }
     let (aside, scale) = on.map_or((Vec3::ZERO, 1.), |sheet| {
         (Vec3::from(sheet.stand) * sheet.scale, sheet.stand_scale)
     });
-    Transform::from_translation(world(piece.at) + aside)
+    Transform::from_translation(at + aside)
         .with_rotation(Quat::from_rotation_y(-facing))
         .with_scale(Vec3::splat(scale))
 }
@@ -383,6 +400,7 @@ fn flash(commands: &mut Commands, look: &Look, at: Vec3, size: f32, length: f32)
 pub fn effects(
     time: Res<Time>,
     mut desk: ResMut<Desk>,
+    land: Res<Land>,
     look: Res<Look>,
     mut flashes: Query<(Entity, &mut Flash, &mut Transform)>,
     mut commands: Commands,
@@ -390,7 +408,7 @@ pub fn effects(
     let covered = desk.screen.is_none();
     if let Some(screen) = desk.screen.as_mut().filter(|it| !it.bursts.is_empty()) {
         for burst in std::mem::take(&mut screen.bursts) {
-            let at = world(burst.at) + Vec3::Y * 0.2;
+            let at = spot(&land, &screen.known.board, burst.at) + Vec3::Y * 0.2;
             let (size, length) = if burst.big { (0.95, 0.7) } else { (0.42, 0.25) };
             flash(&mut commands, &look, at, size, length);
         }

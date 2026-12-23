@@ -60,6 +60,9 @@ struct Piece {
     weight: f32,
     /// How many quarter turns it may take.
     turns: u32,
+    /// Height of the ground in the middle, where a unit stands.
+    #[serde(default)]
+    stand: f32,
 }
 
 #[derive(Deserialize)]
@@ -194,6 +197,12 @@ pub fn wet(land: Option<Name>) -> bool {
     land.is_none_or(|it| it == WATER || it == BRIDGE)
 }
 
+/// The share of a tile's height this far from its middle.
+fn climb(away: f32) -> f32 {
+    let down = ((away - 0.18) / 0.32).clamp(0., 1.);
+    1. - down * down * (3. - 2. * down)
+}
+
 fn quarter(turns: usize) -> Quat {
     Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * turns as f32)
 }
@@ -201,6 +210,19 @@ fn quarter(turns: usize) -> Quat {
 impl Land {
     pub fn ready(&self) -> bool {
         !self.parts.is_empty()
+    }
+
+    /// How high whoever stands or passes here is. The borders of all tiles are level, so on the way
+    /// to the next tile it goes down and up again.
+    pub fn height(&self, at: &dyn Fn(i32, i32) -> Option<Name>, x: f32, z: f32) -> f32 {
+        let tile = (x.round() as i32, z.round() as i32);
+        let Some(land) = at(tile.0, tile.1) else {
+            return 0.;
+        };
+        let ground = self.list.of("ground", land);
+        let piece = pick(&ground, chance(tile.0, tile.1, 61));
+        let away = (x - tile.0 as f32).abs().max((z - tile.1 as f32).abs());
+        piece.map_or(0., |piece| piece.stand * climb(away))
     }
 
     /// Lays one tile. `at` tells the land around it, with nothing beyond the edge.
@@ -346,6 +368,16 @@ mod tests {
             assert!(!list.joined("path", "Road", sides).is_empty(), "{sides:?}");
             assert!(!list.joined("water", WATER, sides).is_empty(), "{sides:?}");
         }
+    }
+
+    #[test]
+    fn the_way_between_tiles_has_no_steps() {
+        assert_eq!((climb(0.), climb(0.1), climb(0.5)), (1., 1., 0.));
+        let way: Vec<f32> = (0..=50).map(|step| climb(step as f32 / 100.)).collect();
+        assert!(
+            way.windows(2)
+                .all(|two| two[0] >= two[1] && two[0] - two[1] < 0.06)
+        );
     }
 
     #[test]

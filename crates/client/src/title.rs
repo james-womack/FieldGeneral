@@ -18,7 +18,7 @@ use crate::{
     cast::{Cast, Puppet, cloud},
     land::Land,
     menu::{Menu, Page},
-    scenery::{LAKE, ROAD, ROUND, cartridge, chance, muzzle_flash, river, stretch, width},
+    scenery::{LAKE, ROAD, ROUND, cartridge, chance, look, muzzle_flash, river, stretch, width},
     settings::Settings,
     water::{self, Water},
 };
@@ -286,6 +286,21 @@ pub fn setup(
             ));
         }
     }
+    // Lookouts on the mountains, and more men in the woods than anyone sees at first.
+    for (ground, ids) in [
+        ("Mountain", ["sniper", "infantry"]),
+        ("Forest", ["rocket_man", "tank"]),
+    ] {
+        let tiles = (-9..9).flat_map(|z| (0..ROUND).map(move |x| (x, z)));
+        let tiles = tiles.filter(|&(x, z)| look(x, z) == Some(ground));
+        for (index, (x, z)) in tiles.step_by(7).enumerate() {
+            commands.spawn((
+                ChildOf(stage),
+                Puppet::new(ids[index % 2], own.clone()),
+                Part::Post(Vec2::new(x as f32, z as f32), -1.),
+            ));
+        }
+    }
     // Two ships patrol the lake.
     let lake = Vec2::new(LAKE as f32, river(LAKE) as f32);
     for (id, from, to, late) in [
@@ -548,6 +563,7 @@ pub fn play(
     window: Single<&Window, With<PrimaryWindow>>,
     logo: Query<(&ComputedNode, &UiGlobalTransform), With<Logo>>,
     cast: Res<Cast>,
+    land: Res<Land>,
     mut reel: ResMut<Reel>,
     mut cameras: Query<&mut Camera>,
     mut eye: Single<&mut Transform, (With<Gliding>, Without<Part>)>,
@@ -605,6 +621,9 @@ pub fn play(
             place.scale *= sheet.scale;
             if sheet.domain == "sea" {
                 place.translation.y = water::LEVEL;
+            } else if let Part::Post(..) | Part::Runner(..) = part {
+                let at = place.translation;
+                place.translation.y = land.height(&look, at.x, at.z);
             }
         }
         match *part {

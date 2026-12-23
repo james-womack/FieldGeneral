@@ -30,12 +30,13 @@ use view::{
 };
 
 use crate::{
-    board::shade,
+    board::{shade, spot},
     camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, why},
     focus::Focus,
     hand::Preview,
     input::{Action, OnPad, Pressed, key},
+    land::Land,
     menu::{Choice, Line, Menu, Page, speed_name},
     playback::{PAUSE, PAUSE_BUTTON},
     portrait::{Portraits, land_under},
@@ -2104,6 +2105,7 @@ pub fn labels(
     art: Res<Art>,
     words: Res<Words>,
     scale: Res<UiScale>,
+    land: Res<Land>,
     camera: Single<(&Camera, &GlobalTransform), With<Gliding>>,
     mut labels: Query<(Entity, &Label, &mut Node)>,
     mut commands: Commands,
@@ -2139,7 +2141,8 @@ pub fn labels(
             };
             // Above the bunker, clear of a unit on the same tile.
             let aside = if piece.kind == Kind::Hq { 0.35 } else { 0. };
-            let top = Vec3::new(piece.at.0 - aside, height, piece.at.1 - aside);
+            let ground = spot(&land, &screen.known.board, piece.at);
+            let top = ground + Vec3::new(-aside, height, -aside);
             if let Ok(place) = camera.world_to_viewport(transform, top) {
                 let mark = Mark {
                     side: side(info, piece.owner),

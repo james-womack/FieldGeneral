@@ -371,7 +371,7 @@ pub fn outskirts(board: &Board) -> Mesh {
 pub const ROUND: i32 = 48;
 /// The road the column drives along.
 pub const ROAD: i32 = 2;
-const DEEP: i32 = 30;
+pub const DEEP: i32 = 30;
 
 /// The middle of the river on the map behind the menu.
 pub fn river(x: i32) -> i32 {
@@ -388,39 +388,41 @@ pub fn width(x: i32) -> i32 {
 /// The middle of the lake.
 pub const LAKE: i32 = 27;
 
-/// One stretch of the map behind the menu, with the surface of its water. Copies fit together along
-/// x. It shows every terrain there is.
-pub fn stretch(land: &Land) -> (Mesh, Mesh) {
-    let mut shape = Shape::default();
+/// The land on the map behind the menu. It shows every terrain there is.
+pub fn look(x: i32, z: i32) -> Option<Name> {
     let near = |x: i32, z: i32, salt, size: f32| {
         let round = Some(ROUND / size as i32);
         soft(x as f32 / size, z as f32 / size, salt, round)
     };
-    let look = |x: i32, z: i32| -> Option<Name> {
-        let x = x.rem_euclid(ROUND);
-        // Tiles beyond the water, from 1.
-        let bank = (z - river(x)).abs() - width(x);
-        let lake = width(x) > 2;
-        let road = z == ROAD || (x == 12 && z > ROAD) || (x == 37 && z < ROAD);
-        // Open ground where the column drives and the lines fight.
-        let open = bank <= 4 || (z - ROAD).abs() <= 1;
-        let village = (x - 14).abs() <= 3 && (5..10).contains(&z);
-        Some(match () {
-            () if (x - LAKE - 2).abs() + (z - river(LAKE) + 1).abs() == 0 => "Beach",
-            () if road && bank <= 0 => BRIDGE,
-            () if bank <= 0 => WATER,
-            () if road => "Road",
-            () if lake && bank == 1 => "Beach",
-            () if bank <= 2 && near(x, z, 27, 4.) > 0.62 => "Swamp",
-            () if near(x, z, 20, 8.) > 0.62 => "Desert",
-            () if open => "Plains",
-            () if village && chance(x, z, 21) < 0.7 => "Urban",
-            () if near(x, z, 24, 6.) > 0.52 => "Forest",
-            () if near(x, z, 25, 6.) > 0.72 => "Mountain",
-            () if near(x, z, 25, 6.) > 0.6 => "Hill",
-            () => "Plains",
-        })
-    };
+    let x = x.rem_euclid(ROUND);
+    // Tiles beyond the water, from 1.
+    let bank = (z - river(x)).abs() - width(x);
+    let lake = width(x) > 2;
+    let road = z == ROAD || (x == 12 && z > ROAD) || (x == 37 && z < ROAD);
+    // Open ground where the column drives and the lines fight.
+    let open = bank <= 4 || (z - ROAD).abs() <= 1;
+    let village = (x - 14).abs() <= 3 && (5..10).contains(&z);
+    Some(match () {
+        () if (x - LAKE - 2).abs() + (z - river(LAKE) + 1).abs() == 0 => "Beach",
+        () if road && bank <= 0 => BRIDGE,
+        () if bank <= 0 => WATER,
+        () if road => "Road",
+        () if lake && bank == 1 => "Beach",
+        () if bank <= 2 && near(x, z, 27, 4.) > 0.62 => "Swamp",
+        () if near(x, z, 20, 8.) > 0.62 => "Desert",
+        () if open => "Plains",
+        () if village && chance(x, z, 21) < 0.7 => "Urban",
+        () if near(x, z, 24, 6.) > 0.52 => "Forest",
+        () if near(x, z, 25, 6.) > 0.72 => "Mountain",
+        () if near(x, z, 25, 6.) > 0.6 => "Hill",
+        () => "Plains",
+    })
+}
+
+/// One stretch of the map behind the menu, with the surface of its water. Copies fit together along
+/// x.
+pub fn stretch(land: &Land) -> (Mesh, Mesh) {
+    let mut shape = Shape::default();
     for z in -DEEP..DEEP {
         for x in 0..ROUND {
             land.tile(&mut shape, (x, z), &look);
