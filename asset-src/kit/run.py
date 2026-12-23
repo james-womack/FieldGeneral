@@ -12,7 +12,9 @@ here = Path(__file__).resolve().parent
 ident = sys.argv[sys.argv.index('--') + 1]
 folder = here.parent / ident
 sys.path.insert(0, str(here))
-runpy.run_path(str(folder / 'scripts' / 'build.py'))
+# Units with a detailed reference model keep it and get a second blend for the game.
+game = folder / 'scripts' / 'build_game.py'
+runpy.run_path(str(game if game.exists() else folder / 'scripts' / 'build.py'))
 (folder / 'art').mkdir(exist_ok=True)
 bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'art' / f'{ident}.blend'), compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(folder / 'art' / (f'{ident}-game.blend' if game.exists() else f'{ident}.blend')), compress=True)

@@ -164,3 +164,47 @@ def cab_glass(to, front, sides=(), c='Canopy'):
     for pts in sides:
         plate('Window seal', to, pts, .015, 'Graphite', (0, 1, 0), grow=.05, m=True)
         plate('Window', to, pts, .035, c, (0, 1, 0), m=True)
+
+
+def truck(axles, r, y=1.2, length=(2.7, -2.7), w=.42, high=1.05, hub='Sage', wide=1.2):
+    """A ladder frame on wheels with mudguards. `axles` are their x places from front to back."""
+    names = ('Wheels 1', 'Wheels 2', 'Wheels 3', 'Wheels 4')
+    for name, x in zip(names, axles):
+        axle(name, x, r, y, w, hub)
+        cyl('Axle', 'Base', (x, -y, r), (x, y, r), .1, 'Steel', n=6)
+    mid, long = (length[0] + length[1]) / 2, length[0] - length[1]
+    box('Frame', 'Hull', (mid, 0, high - .16), (long, 1.0, .3), 'Graphite', .04, g=1)
+    return names[:len(axles)]
+
+
+def mudguard(x0, x1, y, z, w=.5, c='Olive'):
+    side('Mudguard', 'Hull', [(x0, z - .34), (x0 - .14, z), (x1 + .14, z), (x1, z - .34), (x1 + .1, z - .34), (x1 + .22, z - .09), (x0 - .22, z - .09), (x0 - .1, z - .34)], y - w / 2, y + w / 2, c, 0, m=True)
+
+
+def cab_box(x0, x1, z0, z1, half, c='Olive', slope=.3, top=.9, split=True):
+    """A cab over the front axle from x1 forward to x0, with windshield, side windows and lamps."""
+    mid = z0 + (z1 - z0) * .48
+    side('Cab', 'Hull', [(x0, z0), (x0 + .04, mid), (x0 - slope, z1), (x1, z1), (x1, z0)], -half, half, c, .07, narrow=[1, 1, top, top, 1])
+
+    def front(y, k):
+        """A point on the windshield, k from its lower to its upper edge."""
+        return (x0 + .04 - (slope + .04) * k, y * (1 - (1 - top) * k), mid + (z1 - mid) * k)
+    panes = ((.05, half * .9), (-half * .9, -.05)) if split else ((-half * .9, half * .9),)
+    cab_glass('Hull', [[front(a, .12), front(b, .12), front(b, .84), front(a, .84)] for a, b in panes])
+    deep = x0 - slope - x1
+
+    def flank(x, k):
+        return (x, half * (1 - (1 - top) * k), mid + (z1 - mid) * k)
+    cab_glass('Hull', [], [[flank(x0 - slope * .5 - .08, .1), flank(x1 + deep * .3, .1), flank(x1 + deep * .3, .8), flank(x0 - slope - .06, .8)]])
+    lamp('Hull', (x0, half * .72, z0 + .24), .12)
+    box('Bumper', 'Hull', (x0 + .03, 0, z0 - .02), (.2, half * 2 + .06, .26), 'Graphite', .03, g=1)
+    box('Grille', 'Hull', (x0 + .02, 0, z0 + .32), (.06, half * .9, .26), 'Graphite', 0)
+    for s in (1, -1):
+        box('Mirror', 'Hull', (x0 - .1, s * (half + .16), mid + .22), (.06, .14, .34), 'Graphite', 0)
+    return mid
+
+
+def raised(rows):
+    """Outriggers: (node, seconds, offsets)."""
+    for name, times, offsets in rows:
+        keys(name, times, loc=offsets)

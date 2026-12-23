@@ -111,7 +111,7 @@ def main():
     info['states'] = {c['name']: [n for n in c['owns'] if pivots[n]['role'] == 'state'] for c in clips if any(pivots[n]['role'] == 'state' for n in c['owns'])}
     info['roles'] = {n: pivots[n]['role'] for n in pivots if pivots[n] is not root}
     folder = Path(bpy.data.filepath).resolve().parents[1]
-    out = folder / 'assets' / 'models' / f"{info['id']}.glb"
+    out = folder / 'assets' / 'models' / Path(bpy.data.filepath).with_suffix('.glb').name
     out.parent.mkdir(parents=True, exist_ok=True)
     glb.write(model, str(out), rigid=info.pop('rigid', None))
 

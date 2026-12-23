@@ -249,6 +249,8 @@ def main():
         for e in entries:
             if not wanted or e['id'] in wanted:
                 own = 'abrams/assets/models/abrams-game.glb' if e['id'] == 'tank' else f"{e['id']}/assets/models/{e['id']}.glb"
+                if e['id'] == 'howitzer':
+                    own = 'howitzer/assets/models/howitzer-game.glb'
                 bad += check(e, ROOT / 'asset-src' / own)
     sys.exit(f'{bad} problems' if bad else print('ok'))
 

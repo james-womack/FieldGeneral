@@ -2,10 +2,11 @@
 from kit import *
 
 
-def borrow(path, place):
+def borrow(path, place, tilted=()):
     """Copy meshes into the current model. `place` lists (words, pivot, color, bevel): the first row whose
     words start the name of an object decides. A pivot of None leaves the object out, a color of None keeps
-    its own material, and bevel says what the game version keeps (see `mesh`)."""
+    its own material, and bevel says what the game version keeps (see `mesh`). `tilted` lists (pivot,
+    center, degrees) of parts that were modeled raised: they are laid level first."""
     stores = (bpy.data.meshes, bpy.data.materials, bpy.data.actions, bpy.data.images, bpy.data.cameras, bpy.data.lights)
     before = [set(store) for store in stores]
     with bpy.data.libraries.load(path) as (there, here):
@@ -26,6 +27,10 @@ def borrow(path, place):
             continue
         data = ob.data
         points = [ob.matrix_world @ v.co for v in data.vertices]
+        for name, at, degrees in tilted:
+            if row[1] == name:
+                turn = Matrix.Rotation(math.radians(degrees), 3, 'Y')
+                points = [turn @ (p - Vector(at)) + Vector(at) for p in points]
         faces = [tuple(p.vertices) for p in data.polygons]
         look = ob.material_slots[0].material.name.split('.')[0]
         look = row[2] or SAME.get(look, look)

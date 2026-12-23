@@ -77,6 +77,9 @@ def pivot(name, to='', at=(0, 0, 0), role='clip', tilt=0):
     """A moving node. Role: clip (animated), aim (turned by the game), state (kept between clips)
     or fixed (a marker such as a muzzle). `tilt` raises an aim pivot at rest, by degrees. Its parts are
     still modeled level."""
+    taken = bpy.data.objects.get(name)
+    if taken:
+        taken.name = name + ' part'
     ob = bpy.data.objects.new(name, None)
     ob.empty_display_size = .3
     ob.empty_display_type = 'ARROWS'
