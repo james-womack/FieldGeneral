@@ -117,9 +117,14 @@ Follow the [factory](factory/art/factory-bevy.png). A building fills one tile an
 Follow the [sample board](terrain/art/terrain-bevy.png). The ground stays calmer and paler than units and never uses a team color.
 
 - Make at least four looks for open ground and two for connected pieces. Vary soft patches and small dressing, not the base color. Every border keeps the plain color at height zero, so any two tiles join.
-- Tell terrains apart by brightness as well as color, and by one shape each: trees, pools, dunes, knolls, peaks, roofs.
-- Keep the middle flat. A vehicle covers the middle strip in either direction, so tall things stand only in the corners, about 0.38 from the middle, and stay below half a tile. Overlays of the game lie at 0.015.
-- Use fewer than 200 triangles for open ground and 800 for forest, mountain and city. Hills, swamps and shores may go to 320.
+- Tell terrains apart by brightness as well as color, and by one shape each: trees, pools, dunes, mounds, peaks, roofs.
+- Judge every size beside a unit. An infantryman stands 0.68 tiles tall and a tank 0.35 to 0.6, so a tree is 0.8 to 1.3 tall, a cottage about 0.45, a block up to 0.9 and a lamp 0.5.
+- Keep the middle level and free. A vehicle covers the middle strip in either direction, so tall things stand near the corners, about 0.37 from the middle. Overlays of the game lie at 0.015 on flat land.
+- **Forest.** A unit hides among the trees: they cover part of it from every diagonal, but its owner still finds it. Leave an uneven clearing about 0.55 wide, put the tallest trees in the corners and lower ones along the sides. Crowns reach up to 0.12 over the edge, so tiles read as one wood. Variants differ in kind, such as conifers, birches, giants or a fallen trunk, and trees in one tile differ in height, width, lean and green.
+- **Mountain.** The tile rises from zero at its border over ridges, gullies and scree to a small summit 0.55 to 0.8 high, where a foot unit stands. Rock rises higher, up to about 1.15, on at most two sides. Snow lies only on that rock.
+- **Hill.** The same with soft slopes, a rounded top 0.18 to 0.28 high and a round foot.
+- Within 0.2 of the middle, the ground of hills and mountains stays within 0.03 of one height. The manifest gives it as [`stand`](README.md#terrain).
+- Use fewer than 200 triangles for open ground, 450 for a hill or beach, 800 for a city, 900 for a mountain, 1,400 for a forest and 160 for a single tree. Swamps and shores may go to 320.
 - Slopes and shores stay inside or right at the edge of their tile and flatten toward its corners, so neighbors join.
 
 ## Rig and animate

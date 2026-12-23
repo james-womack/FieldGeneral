@@ -1,6 +1,6 @@
 #!/bin/sh
 # Save pictures of models from Bevy without opening a window: pictures.sh <kind> <folder> <id>…
-# Kinds: teams, clips, zoom, family, board. {id} in the folder stands for the id of the model.
+# Kinds: teams, clips, zoom, family, board, land. {id} in the folder stands for the id of the model.
 set -eu
 folder=$(dirname "$0")/../viewer
 nice -n 15 cargo build -q -j 8 --locked --manifest-path "$folder/Cargo.toml"

@@ -12,7 +12,7 @@ use bevy::{
 
 use crate::{
     Actor, Catalog, Entry, Rig,
-    board::{Land, Patch, SAMPLE},
+    board::{self, Land, Patch, SAMPLE},
     guest,
 };
 
@@ -233,11 +233,31 @@ pub fn step(
         return;
     }
     job.wait = 1;
-    if job.kind == "board" {
-        // Here the names are seeds.
-        let patch = Patch {
-            seed: job.ids[job.next].parse().expect("a seed"),
-            ..SAMPLE
+    if job.kind == "board" || job.kind == "land" {
+        // Here the names are seeds, or views as <name>-<seed>-<quarter turns of the camera>.
+        let mut words = job.ids[job.next].split('-');
+        let (patch, units, eye, aim) = if job.kind == "board" {
+            let seed = words.next().and_then(|it| it.parse().ok());
+            let patch = Patch {
+                seed: seed.expect("a seed"),
+                ..SAMPLE
+            };
+            let aim = Vec3::new(0.7, 0., 0.7);
+            (patch, &BOARD[..], Vec3::new(12.5, 15., 12.5), aim)
+        } else {
+            let name = words.next().expect("a view");
+            let mut number = || words.next().and_then(|it| it.parse::<u32>().ok());
+            let (seed, turn) = (number().unwrap_or(1), number().unwrap_or(0));
+            let (patch, units) = board::close(name, seed);
+            // As high above the ground as the camera of the game.
+            let (pitch, yaw) = (52f32.to_radians(), (45. + 90. * turn as f32).to_radians());
+            let way = Vec3::new(
+                yaw.sin() * pitch.cos(),
+                pitch.sin(),
+                yaw.cos() * pitch.cos(),
+            );
+            let far = 3. + 2.6 * patch.middle().length();
+            (patch, units, way * far, Vec3::Y * 0.2)
         };
         job.target = images.add(target(UVec2::new(1500, 1000)));
         commands.spawn((
@@ -249,9 +269,9 @@ pub fn step(
                 ..default()
             }),
             RenderTarget::Image(job.target.clone().into()),
-            Transform::from_xyz(12.5, 15., 12.5).looking_at(Vec3::new(0.7, 0., 0.7), Vec3::Y),
+            Transform::from_translation(eye).looking_at(aim, Vec3::Y),
         ));
-        for (n, &(id, x, z, turn)) in BOARD.iter().enumerate() {
+        for (n, &(id, x, z, turn)) in units.iter().enumerate() {
             let Some(index) = catalog.index(id) else {
                 continue;
             };

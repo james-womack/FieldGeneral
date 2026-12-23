@@ -27,7 +27,7 @@ asset-src/scripts/pictures.sh zoom /tmp/look submarine
 
 `rebuild.sh terrain` writes `terrain.ron` as well. The tank has its own `abrams/scripts/rebuild_game.sh`. A folder with `scripts/build_game.py` keeps its reference blend and gets a second one, `art/<id>-game.blend`.
 
-`check.py` cannot judge looks. Look at the four kinds of picture: `teams` (two teams), `clips` (eight moments of every clip), `zoom` (match size from all four diagonals in four colors, beside the Abrams) and `family` (all given models on one sheet). `board` takes seeds instead of names and lays out a patch of 12 × 12 tiles.
+`check.py` cannot judge looks. Look at the four kinds of picture: `teams` (two teams), `clips` (eight moments of every clip), `zoom` (match size from all four diagonals in four colors, beside the Abrams) and `family` (all given models on one sheet). `board` takes seeds instead of names and lays out a patch of 12 × 12 tiles. `land` shows terrain beside units from the angle of the game's camera: `woods`, `peaks` and `hills` show every look in order, and `wood`, `range`, `mix` and `low` a small landscape, optionally with a seed and a quarter turn of the camera, as in `range-2-1`.
 
 ### The kit
 
@@ -118,7 +118,8 @@ Clips fall into layers. Nodes that hold a state (`Stance` and `Gear` of aircraft
 | `pieces.sides` | Edges the piece joins at rest: +X, +Z, −X, −Z. Turn it in quarter turns until they fit |
 | `pieces.weight` | How often to pick it among those that fit |
 | `pieces.turns` | 4 when any quarter turn looks right, else 1 |
+| `pieces.stand` | Only for `ground`: height of the ground in the middle of the tile, where a unit stands. 0 for flat land |
 | `props.scale` | Smallest and largest scale of a loose prop |
-| `scatter` | Per terrain, the fewest and most props on a tile and the weight of each |
+| `scatter` | Per terrain, the fewest and most props on a tile and the weight of each. Hills and mountains have none, as their slopes would bury them |
 
-Pick by a hash of the tile and the map, so that a map always looks the same. Place props in a ring near the edge, 0.36 to 0.45 from the middle, clear of units.
+Pick by a hash of the tile and the map, so that a map always looks the same. Place props in a ring near the edge, 0.36 to 0.45 from the middle, clear of units. The single trees `pine-1` to `pine-4`, `leaf-1` to `leaf-4`, `birch-1` and `birch-2` are not in `scatter`. They are for the land around the board.

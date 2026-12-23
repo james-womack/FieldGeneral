@@ -21,6 +21,9 @@ pub struct Piece {
     weight: f32,
     /// How many quarter turns look right, 4 for open ground.
     turns: u32,
+    /// Height of the ground in the middle, where a unit stands.
+    #[serde(default)]
+    stand: f32,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +58,8 @@ pub struct Patch {
     pub ground: &'static [&'static str],
     pub heights: &'static [&'static str],
     pub seed: u32,
+    /// Show the looks of a terrain in order, on every second tile, instead of random ones.
+    pub parade: bool,
 }
 
 #[derive(Resource)]
@@ -98,12 +103,32 @@ impl Patch {
         ) / 2.
     }
 
+    /// The look of open ground and its quarter turns.
+    fn pick<'a>(&self, land: &'a Land, name: &str, x: i32, z: i32) -> Option<(&'a Piece, usize)> {
+        let fits = land.pieces.iter();
+        let fits = fits.filter(|it| it.kind == "ground" && it.terrain == name);
+        let fits: Vec<_> = fits.map(|it| (it, it.weight)).collect();
+        if self.parade && name != "Plains" {
+            let at = (x / 2 + z / 2 * (self.ground[0].len() as i32 / 2 + 1)) as usize;
+            return Some((fits[at % fits.len()].0, 0));
+        }
+        let piece = pick(&fits, chance(self, x, z, 1))?;
+        let turn = if piece.turns == 4 {
+            chance(self, x, z, 2) * 4.
+        } else {
+            0.
+        };
+        Some((piece, turn as usize))
+    }
+
     /// The ground at a tile, measured from the middle of the patch.
     pub fn place(&self, land: &Land, x: i32, z: i32) -> Vec3 {
         let mut y = self.level(x, z).unwrap_or(0) as f32 * land.level;
         if self.terrain(x, z) == Some("Water") {
             y += land.water;
         }
+        let ground = self.terrain(x, z).and_then(|it| self.pick(land, it, x, z));
+        y += ground.map_or(0., |it| it.0.stand);
         let middle = self.middle();
         Vec3::new(x as f32 - middle.x, y, z as f32 - middle.y)
     }
@@ -221,7 +246,12 @@ pub fn lay(
         };
         for (x, z) in (0..height).flat_map(|z| (0..width).map(move |x| (x, z))) {
             let own = patch.terrain(x, z).expect("inside");
-            let at = Transform::from_translation(patch.place(&land, x, z));
+            let mut at = Transform::from_translation(patch.place(&land, x, z));
+            // Pieces start at the level of the tile, not where its unit stands.
+            at.translation.y = patch.level(x, z).unwrap_or(0) as f32 * land.level;
+            if own == "Water" {
+                at.translation.y += land.water;
+            }
             let luck = |salt: u32| chance(patch, x, z, salt);
             let side = |test: &dyn Fn(&str) -> bool| {
                 WAYS.map(|(dx, dz)| patch.terrain(x + dx, z + dz).is_none_or(test))
@@ -268,8 +298,8 @@ pub fn lay(
                 continue;
             }
             let base = under(x, z).expect("inside");
-            let ground = find("ground", base, [false; 4], luck(1), luck(2))
-                .or_else(|| find("ground", "Plains", [false; 4], luck(1), luck(2)));
+            let ground = patch.pick(&land, base, x, z);
+            let ground = ground.or_else(|| patch.pick(&land, "Plains", x, z));
             if let Some((piece, turn)) = ground {
                 spawn(&piece.file, &piece.mesh, at.with_rotation(quarter(turn)));
             }
@@ -366,4 +396,89 @@ pub const SAMPLE: Patch = Patch {
         "000000000000",
     ],
     seed: 1,
+    parade: false,
 };
+
+type Units = &'static [(&'static str, i32, i32, f32)];
+
+/// Views from the angle of the game, to judge the land beside units.
+pub fn close(name: &str, seed: u32) -> (Patch, Units) {
+    let (ground, units): (&[&str], Units) = match name {
+        "wood" => (
+            &["ppppp", "pfffp", "pfffp", "pfffp", "ppppp"],
+            &[
+                ("tank", 2, 2, 0.),
+                ("infantry", 1, 2, 0.),
+                ("sniper", 3, 1, 1.),
+                ("infantry", 4, 4, 0.),
+            ],
+        ),
+        "range" => (
+            &["pppp", "pmmp", "pmmp", "pmmp", "pppp"],
+            &[
+                ("infantry", 1, 1, 0.),
+                ("rocket_man", 2, 2, 0.),
+                ("sniper", 1, 3, 3.),
+                ("infantry", 0, 4, 0.),
+            ],
+        ),
+        "mix" => (
+            &["pffmmh", "ffmmhh", "pfhmhp", "uuphhp", "uurpsb", "pprddw"],
+            &[
+                ("tank", 1, 1, 0.),
+                ("infantry", 3, 1, 0.),
+                ("battle_tank", 4, 1, 0.),
+                ("infantry", 0, 3, 0.),
+                ("mortar", 4, 3, 0.),
+                ("tank", 2, 4, 1.),
+                ("humvee", 1, 4, 0.),
+                ("infantry", 4, 4, 0.),
+                ("infantry", 3, 5, 0.),
+            ],
+        ),
+        "low" => (
+            &["ubusus", "uubbss", "ddrbsw", "dd=www", "dprbbb"],
+            &[
+                ("infantry", 0, 0, 0.),
+                ("tank", 1, 1, 0.),
+                ("infantry", 3, 1, 0.),
+                ("infantry", 5, 1, 0.),
+                ("humvee", 2, 3, 1.),
+                ("infantry", 0, 3, 0.),
+                ("infantry", 4, 4, 0.),
+            ],
+        ),
+        "woods" => (
+            &["fpfpf", "ppppp", "fpfpf", "ppppp", "fpfpf"],
+            &[
+                ("infantry", 0, 0, 0.),
+                ("tank", 2, 0, 0.),
+                ("infantry", 2, 4, 0.),
+            ],
+        ),
+        "peaks" => (
+            &["mpmpmpm", "ppppppp", "mpmpmpm"],
+            &[
+                ("infantry", 0, 0, 0.),
+                ("infantry", 4, 0, 0.),
+                ("mortar", 2, 2, 0.),
+            ],
+        ),
+        "hills" => (
+            &["hphphph", "ppppppp", "hphphph"],
+            &[
+                ("tank", 0, 0, 0.),
+                ("infantry", 4, 0, 0.),
+                ("humvee", 2, 2, 0.),
+            ],
+        ),
+        _ => panic!("no view {name}"),
+    };
+    let patch = Patch {
+        ground,
+        heights: &[],
+        seed,
+        parade: ["woods", "peaks", "hills"].contains(&name),
+    };
+    (patch, units)
+}

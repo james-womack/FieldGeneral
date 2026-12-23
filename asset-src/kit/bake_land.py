@@ -81,7 +81,8 @@ def manifest(info, pieces):
         if p['kind'] != 'prop':
             sides = ', '.join('true' if v else 'false' for v in p.get('sides', (0, 0, 0, 0)))
             out.append(f'        (mesh: "{p["mesh"]}", file: "models/terrain/{p["file"]}.glb", terrain: "{p["terrain"]}", kind: "{p["kind"]}", '
-                       f'sides: ({sides}), weight: {float(p["weight"])}, turns: {p["turns"]}),')
+                       f'sides: ({sides}), weight: {float(p["weight"])}, turns: {p["turns"]}'
+                       + (f', stand: {float(p.get("stand", 0))}' if p['kind'] == 'ground' else '') + '),')
     out += ['    ],', '    props: [']
     for p in pieces:
         if p['kind'] == 'prop':
