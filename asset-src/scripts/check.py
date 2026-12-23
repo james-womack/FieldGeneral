@@ -235,6 +235,62 @@ def check(entry, folder):
     return len(problems)
 
 
+TILES = {'Forest': 800, 'Urban': 800, 'Mountain': 800, 'Water': 320, 'Hill': 320, 'Swamp': 320}
+
+
+def check_land():
+    """Pieces of the board: files, triangles, borders that join, variants, and names used by the scatter lists."""
+    text = (MODELS / 'terrain.ron').read_text()
+    problems, files, borders, kinds, most = [], {}, {}, {}, {}
+    row = r'\(mesh: "([^"]+)", file: "([^"]+)", terrain: "(\w*)", kind: "(\w+)", sides: \(([^)]*)\), weight: ([\d.]+), turns: (\d)\)'
+    pieces = re.findall(row, text)
+    props = re.findall(r'\(mesh: "([^"]+)", file: "([^"]+)", scale:', text)
+    for name, file, *rest in pieces + props:
+        g = files.setdefault(file, Glb(ROOT / 'assets' / file))
+        if name not in g.names:
+            problems.append(f'{file} has no {name}')
+            continue
+        part = g.doc['meshes'][g.nodes[g.names.index(name)]['mesh']]['primitives']
+        if len(part) != 1:
+            problems.append(f'{name} has {len(part)} parts')
+        places, colors = g.read(part[0]['attributes']['POSITION']), g.read(part[0]['attributes']['COLOR_0'])
+        count = g.doc['accessors'][part[0]['indices']]['count'] // 3
+        terrain, kind = rest[:2] if rest else ('', 'prop')
+        most[terrain or kind] = max(count, most.get(terrain or kind, 0))
+        if count > TILES.get(terrain, 200):
+            problems.append(f'{name} has {count} triangles')
+        if kind == 'ground':
+            kinds[terrain] = kinds.get(terrain, 0) + 1
+            edge = [(round(p[1], 4), c) for p, c in zip(places, colors) if max(abs(p[0]), abs(p[2])) > .4999 and p[1] < .002]
+            borders.setdefault(terrain, set()).update(c for _, c in edge)
+            if any(z for z, _ in edge):
+                problems.append(f'{name} is not level at its border')
+        if kind == 'water':
+            for k, joined in enumerate(rest[2].split(', ')):
+                way, across = ((0, 1), (2, 1), (0, -1), (2, -1))[k], 2 if k % 2 == 0 else 0
+                for p in places:
+                    if abs(p[way[0]] * way[1] - .5) < 1e-4 and abs(p[across]) < .2 and abs(p[1] - (0 if joined == 'true' else .07)) > .001:
+                        problems.append(f'{name} does not join on side {k}')
+                        break
+        if kind in ('ground', 'path', 'water', 'deck') and max(max(abs(p[0]), abs(p[2])) for p in places) > .5 + (.12 if terrain in ('Forest', 'Urban', 'Beach', 'Swamp', 'Hill', 'Mountain') else .02):
+            problems.append(f'{name} leaves its tile')
+        if kind == 'ground' and any(p[1] > .06 and abs(p[0]) < .17 and abs(p[2]) < .17 for p in places):
+            problems.append(f'{name} has something in the middle')
+    for terrain, colors in borders.items():
+        if len(colors) > 1:
+            problems.append(f'the tiles of {terrain} have {len(colors)} border colors')
+        if kinds[terrain] < 4:
+            problems.append(f'{terrain} has only {kinds[terrain]} variants')
+    known = {name for name, _ in props}
+    scatter = re.findall(r'\("([\w-]+)", [\d.]+\)', text)
+    problems += [f'scatter names an unknown {name}' for name in sorted(set(scatter) - known)]
+    problems += [f'{file} is {g.size} bytes' for file, g in files.items() if g.size > LIMITS['bytes']]
+    print(f'terrain: {len(pieces)} pieces, {len(props)} props, {sum(g.size for g in files.values()) // 1000} kB, most triangles', most)
+    for p in problems:
+        print('    PROBLEM', p)
+    return len(problems)
+
+
 def main():
     wanted = sys.argv[1:]
     bad = 0
@@ -255,6 +311,8 @@ def main():
                 if e['id'] == 'howitzer':
                     own = 'howitzer/assets/models/howitzer-game.glb'
                 bad += check(e, ROOT / 'asset-src' / own)
+    if not wanted or 'terrain' in wanted:
+        bad += check_land()
     sys.exit(f'{bad} problems' if bad else print('ok'))
 
 

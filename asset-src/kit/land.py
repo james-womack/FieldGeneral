@@ -9,8 +9,8 @@ SWATCH.update({
     'Asphalt': '737981', 'Asphalt dark': '646A72', 'Asphalt light': '81878F', 'Gravel': 'B7B19C', 'Line': 'E9E4D0',
     'Forest floor': '7E935F', 'Forest dark': '6F8553', 'Pine': '55754D', 'Pine light': '658657', 'Leaf': '6C8B52', 'Leaf light': '7F9E60', 'Bark': '7D6650',
     'Swamp': '8F9069', 'Swamp dark': '7D815C', 'Bog': '5F7B72', 'Bog light': '769086', 'Reed': 'B6AE72', 'Lily': '8FB076',
-    'Hill': 'A3A56C', 'Hill light': 'B9B983', 'Hill dark': '8E9159', 'Rock': '9C978C', 'Rock light': 'B4AFA3', 'Rock dark': '837E75', 'Snow': 'E6E6E0',
-    'Mountain': 'A39D91', 'Earth': 'A58E6A', 'Earth dark': '8E7958', 'Earth light': 'BBA47E',
+    'Hill': 'A3A56C', 'Hill light': 'CDC78F', 'Hill dark': '7F844D', 'Rock': '918B80', 'Rock light': 'ABA598', 'Rock dark': '777268', 'Snow': 'F4F6F4',
+    'Mountain': '8F8A80', 'Earth': 'A58E6A', 'Earth dark': '8E7958', 'Earth light': 'BBA47E',
     'Pavement': 'C2BEB4', 'Pavement light': 'CFCBC2', 'Street': '9A9C9E', 'Wall': 'D8CFBC', 'Wall grey': 'B9BBB8', 'Tile roof': 'A8765F', 'Slate roof': '7D8791', 'Pane': '5C6F7E',
     'Water': '5F9DB4', 'Water light': '78B2C4', 'Water dark': '528FA8', 'Foam': 'D3E6E4', 'Shallow': '8CC2C4', 'Petal': 'F3E3A0', 'Petal pink': 'DDB6B0', 'Cactus': '7E9C6A', 'Log': 'A48A6C',
 })
@@ -153,7 +153,7 @@ def pine(to, x, y, h, c='Pine'):
     cyl('Trunk', to, (x, y, 0), (x, y, h * .25), h * .055, 'Bark', n=5)
     turn = S['spread'].uniform(0, 1)
     for z0, z1, q, shade in ((.16, .62, 1, c), (.42, .84, .76, c), (.66, 1, .5, c + ' light')):
-        lathe('Needles', to, (x, y, h * z0), (0, 0, 1), [(0, r * q), (h * (z1 - z0), .004)], shade, n=7, turn=turn, angle=10)
+        lathe('Needles', to, (x, y, h * z0), (0, 0, 1), [(0, r * q), (h * (z1 - z0), .004)], shade, n=6, turn=turn, angle=10)
 
 
 def tree(to, x, y, h, c='Leaf'):
@@ -163,7 +163,7 @@ def tree(to, x, y, h, c='Leaf'):
     for dx, dy, z, q, shade in ((0, 0, .62, 1, c), (.5, .25, .5, .62, c), (-.2, -.45, .74, .66, c + ' light')):
         a = ran.uniform(0, 6)
         px, py = dx * math.cos(a) - dy * math.sin(a), dx * math.sin(a) + dy * math.cos(a)
-        ball('Leaves', to, (x + px * r, y + py * r, h * z), (r * q, r * q, r * q * .85), shade, n=7, rows=4, angle=10)
+        ball('Leaves', to, (x + px * r, y + py * r, h * z), (r * q, r * q, r * q * .85), shade, n=6, rows=3, angle=10)
 
 
 def bush(to, x, y, r, c='Leaf', z=0.):
