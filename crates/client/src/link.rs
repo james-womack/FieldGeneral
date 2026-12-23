@@ -318,7 +318,10 @@ impl Hosting {
         if !taken(&name) {
             return name;
         }
-        let short: String = name.chars().take(net::NAME_LENGTH - 2).collect();
+        // "Player 1" goes on with "Player 2", and "Ann" with "Ann 2".
+        let numbered = name.trim_end_matches(|letter: char| letter.is_ascii_digit());
+        let stem = if numbered.ends_with(' ') { numbered } else { &name };
+        let short: String = stem.chars().take(net::NAME_LENGTH - 2).collect();
         let others = (2..).map(|number| format!("{} {number}", short.trim_end()));
         others
             .into_iter()
