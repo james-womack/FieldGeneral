@@ -35,6 +35,8 @@ pub struct Marks {
     pointed: Option<Tile>,
     targets: BTreeSet<Tile>,
     held: Option<Tile>,
+    /// Where something happened that was not played.
+    results: BTreeSet<Tile>,
 }
 
 #[derive(Component)]
@@ -56,6 +58,11 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
         pointed: hand.pointed,
         waypoints: hand.waypoints.clone(),
         held: hand.held.and_then(place),
+        results: screen
+            .marks
+            .iter()
+            .map(|((x, y), _)| Tile::new(x.round() as u8, y.round() as u8))
+            .collect(),
         ..Marks::default()
     };
     let own = hand.own(view).map(|own| own.tile);
@@ -199,6 +206,12 @@ fn paint(marks: &Marks) -> Vec<u8> {
             let frame = edge(x, y) < 5;
             let strong = if frame { 1. } else { 0.55 };
             (frame || line).then_some([1., 0.15, 0.1, strong])
+        });
+    }
+    for &tile in &marks.results {
+        // Two frames, one inside the other.
+        canvas.tile(tile, |x, y| {
+            matches!(edge(x, y), 2 | 3 | 7 | 8).then_some([1., 0.6, 0.15, 0.95])
         });
     }
     if let Some(tile) = marks.pointed {

@@ -1,7 +1,9 @@
 //! Named game actions between the devices and the game (13.44). Nothing else reads a key.
 
+use std::f32::consts::FRAC_PI_4;
+
 use bevy::{
-    input::mouse::AccumulatedMouseScroll,
+    input::{keyboard::KeyboardInput, mouse::AccumulatedMouseScroll},
     picking::{hover::HoverMap, pointer::PointerId},
     prelude::*,
     window::PrimaryWindow,
@@ -11,12 +13,18 @@ use rules::command::{ActionNumber, Handle};
 use crate::{
     camera::{Rig, ground, tile_at},
     desk::Desk,
+    focus::Focus,
+    menu::{Choice, Menu},
+    settings::Settings,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Message)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
-    /// Press the pointed tile, or **Ready** on a covered screen.
+    /// Press the focused button, or else the pointed tile.
     Confirm,
+    /// Press the pointed tile.
+    Press,
+    Ready,
     Cancel,
     Next,
     Previous,
@@ -38,8 +46,21 @@ pub enum Action {
     Select(Handle),
     OpenStack(Handle),
     Look(f32, f32),
-    Quit,
+    Menu,
+    /// Moves between the board and the buttons.
+    Panels,
+    Speed,
+    CloseSince,
+    Choose(Choice),
 }
+
+/// Actions of this frame, in order.
+#[derive(Default, Resource)]
+pub struct Pressed(pub Vec<Action>);
+
+/// Whether the player last used a gamepad, for the names on the buttons.
+#[derive(Default, Resource, PartialEq)]
+pub struct OnPad(pub bool);
 
 const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::Enter, Action::Confirm, "Enter"),
@@ -53,6 +74,9 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::KeyR, Action::Rest, "R"),
     (KeyCode::KeyF, Action::Waypoint, "F"),
     (KeyCode::KeyI, Action::Inspect, "I"),
+    (KeyCode::KeyV, Action::Speed, "V"),
+    (KeyCode::KeyG, Action::Panels, "G"),
+    (KeyCode::KeyM, Action::Menu, "M"),
     (KeyCode::Space, Action::GoOn, "Space"),
     (KeyCode::KeyZ, Action::TurnLeft, "Z"),
     (KeyCode::KeyX, Action::TurnRight, "X"),
@@ -61,18 +85,72 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::ArrowDown, Action::Cursor(2), "Down"),
     (KeyCode::ArrowLeft, Action::Cursor(3), "Left"),
 ];
+const PAD: &[(GamepadButton, Action, &str)] = &[
+    (GamepadButton::South, Action::Confirm, "A"),
+    (GamepadButton::East, Action::Cancel, "B"),
+    (GamepadButton::RightTrigger, Action::Next, "RB"),
+    (GamepadButton::LeftTrigger, Action::Previous, "LB"),
+    (GamepadButton::North, Action::Panels, "Y"),
+    (GamepadButton::Select, Action::End, "View"),
+    (GamepadButton::Start, Action::Menu, "Menu"),
+    (GamepadButton::RightThumb, Action::TurnRight, "right stick"),
+    (GamepadButton::LeftThumb, Action::Inspect, "left stick"),
+    (GamepadButton::DPadUp, Action::Cursor(0), "Up"),
+    (GamepadButton::DPadRight, Action::Cursor(1), "Right"),
+    (GamepadButton::DPadDown, Action::Cursor(2), "Down"),
+    (GamepadButton::DPadLeft, Action::Cursor(3), "Left"),
+];
+const PAD_UNDO: GamepadButton = GamepadButton::West;
+const DEAD: f32 = 0.5;
+/// Seconds until a held direction repeats, and between repeats.
+const FIRST: f32 = 0.35;
+const REPEAT: f32 = 0.12;
 const UNDO: KeyCode = KeyCode::KeyU;
 /// Holding undo this long opens the list instead.
 const HOLD: f32 = 0.4;
 const EDGE: f32 = 2.;
 
-/// The key to show on a button.
-pub fn key(action: Action) -> Option<&'static str> {
-    if action == Action::Undo {
-        return Some("U");
+/// The key or gamepad button to show on a button.
+pub fn key(action: Action, pad: bool) -> Option<&'static str> {
+    // Skipping and going on are on the main button there, as nothing else can be done meanwhile.
+    match (action, pad) {
+        (Action::Undo, false) => return Some("U"),
+        (Action::Undo, true) => return Some("X"),
+        (Action::GoOn, true) => return Some("A"),
+        (Action::Ready, false) => return Some("Enter"),
+        (Action::Ready, true) => return Some("A"),
+        _ => {}
     }
-    let found = KEYS.iter().find(|(_, other, _)| *other == action);
-    found.map(|(.., name)| *name)
+    if pad {
+        PAD.iter()
+            .find(|(_, other, _)| *other == action)
+            .map(|it| it.2)
+    } else {
+        KEYS.iter()
+            .find(|(_, other, _)| *other == action)
+            .map(|it| it.2)
+    }
+}
+
+/// A button that does something else when held.
+#[derive(Default)]
+pub struct Hold(Option<f32>);
+
+impl Hold {
+    fn undo(&mut self, pressed: bool, held: bool, time: f32) -> Option<Action> {
+        if pressed {
+            self.0 = Some(0.);
+        }
+        let past = self.0.as_mut()?;
+        *past += time;
+        let action = match (*past >= HOLD, held) {
+            (true, _) => Action::UndoList,
+            (_, false) => Action::Undo,
+            _ => return None,
+        };
+        self.0 = None;
+        Some(action)
+    }
 }
 
 #[derive(Default)]
@@ -86,27 +164,42 @@ pub struct Drag {
 pub fn read_keys(
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
+    mut typed: MessageReader<KeyboardInput>,
     mut rig: ResMut<Rig>,
-    mut undo: Local<Option<f32>>,
-    mut actions: MessageWriter<Action>,
+    mut menu: ResMut<Menu>,
+    mut settings: ResMut<Settings>,
+    mut undo: Local<Hold>,
+    mut pad: ResMut<OnPad>,
+    mut pressed: ResMut<Pressed>,
 ) {
+    if keys.get_just_pressed().next().is_some() {
+        pad.set_if_neq(OnPad(false));
+    }
+    if menu.editing.is_some() {
+        for key in typed.read().filter(|key| key.state.is_pressed()) {
+            match (key.key_code, &key.text) {
+                (KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Escape | KeyCode::Tab, _) => {
+                    menu.editing = None;
+                }
+                (KeyCode::Backspace, _) => menu.erase(&mut settings),
+                (_, Some(text)) => menu.write(text, &mut settings),
+                _ => {}
+            }
+        }
+        return;
+    }
+    typed.clear();
     for (code, action, _) in KEYS {
         if keys.just_pressed(*code) {
-            actions.write(*action);
+            pressed.0.push(*action);
         }
     }
-    if keys.just_pressed(UNDO) {
-        *undo = Some(0.);
-    }
-    if let Some(held) = &mut *undo {
-        *held += time.delta_secs();
-        if *held >= HOLD {
-            actions.write(Action::UndoList);
-            *undo = None;
-        } else if !keys.pressed(UNDO) {
-            actions.write(Action::Undo);
-            *undo = None;
-        }
+    let held = keys.pressed(UNDO);
+    pressed
+        .0
+        .extend(undo.undo(keys.just_pressed(UNDO), held, time.delta_secs()));
+    if menu.page.is_some() {
+        return;
     }
     let axis = |more, less| f32::from(keys.pressed(more)) - f32::from(keys.pressed(less));
     let way = Vec2::new(
@@ -122,6 +215,95 @@ pub fn read_keys(
     }
 }
 
+/// The way a stick points, as a direction of the arrows. The board stands on a corner, so there
+/// each quarter of the stick is one direction of the map.
+fn stick_way(stick: Vec2, board: bool) -> Option<i32> {
+    if stick.length() < DEAD {
+        return None;
+    }
+    let way = if board {
+        Vec2::from_angle(FRAC_PI_4).rotate(stick)
+    } else {
+        stick
+    };
+    Some(match (way.x.abs() > way.y.abs(), way.x > 0., way.y > 0.) {
+        (false, _, true) => 0,
+        (true, true, _) => 1,
+        (false, _, false) => 2,
+        (true, false, _) => 3,
+    })
+}
+
+pub fn read_pad(
+    pads: Query<&Gamepad>,
+    time: Res<Time>,
+    focus: Res<Focus>,
+    mut rig: ResMut<Rig>,
+    mut menu: ResMut<Menu>,
+    mut settings: ResMut<Settings>,
+    mut undo: Local<Hold>,
+    mut stick: Local<Option<(i32, f32)>>,
+    mut on_pad: ResMut<OnPad>,
+    mut pressed: ResMut<Pressed>,
+) {
+    let time = time.delta_secs();
+    let any = |button| pads.iter().any(|pad| pad.pressed(button));
+    let new = |button| pads.iter().any(|pad| pad.just_pressed(button));
+    let before = pressed.0.len();
+    for (button, action, _) in PAD {
+        if new(*button) {
+            pressed.0.push(*action);
+        }
+    }
+    let undone = undo.undo(new(PAD_UNDO), any(PAD_UNDO), time);
+    pressed.0.extend(undone);
+    // Whichever stick is pushed furthest, so either of two gamepads works.
+    let furthest = |stick: fn(&Gamepad) -> Vec2| {
+        let all = pads.iter().map(stick);
+        all.max_by(|a, b| a.length().total_cmp(&b.length()))
+            .unwrap_or_default()
+    };
+    let left = furthest(Gamepad::left_stick);
+    match (stick_way(left, !focus.on), &mut *stick) {
+        (None, held) => *held = None,
+        (Some(way), Some((last, wait))) if *last == way => {
+            *wait -= time;
+            if *wait <= 0. {
+                *wait += REPEAT;
+                pressed.0.push(Action::Cursor(way));
+            }
+        }
+        (Some(way), held) => {
+            *held = Some((way, FIRST));
+            pressed.0.push(Action::Cursor(way));
+        }
+    }
+    let right = furthest(Gamepad::right_stick);
+    let zoom =
+        f32::from(any(GamepadButton::LeftTrigger2)) - f32::from(any(GamepadButton::RightTrigger2));
+    if pressed.0.len() > before || right.length() > 0.2 || zoom != 0. {
+        on_pad.set_if_neq(OnPad(true));
+    }
+    if menu.editing.is_some() {
+        for action in pressed.0.drain(before..) {
+            match action {
+                Action::Cursor(way) => menu.spell(way, &mut settings),
+                Action::Confirm | Action::Cancel | Action::Menu => menu.editing = None,
+                _ => {}
+            }
+        }
+        return;
+    }
+    if menu.page.is_none() {
+        if right.length() > 0.2 {
+            rig.pan(right * time * 0.8);
+        }
+        if zoom != 0. {
+            rig.zoom((zoom * time * 1.5).exp(), None);
+        }
+    }
+}
+
 pub fn read_mouse(
     buttons: Res<ButtonInput<MouseButton>>,
     time: Res<Time>,
@@ -134,7 +316,8 @@ pub fn read_mouse(
     mut desk: ResMut<Desk>,
     mut last: Local<Option<Vec2>>,
     mut drag: Local<Drag>,
-    mut actions: MessageWriter<Action>,
+    mut on_pad: ResMut<OnPad>,
+    mut pressed: ResMut<Pressed>,
 ) {
     let on_panel = hover
         .get(&PointerId::Mouse)
@@ -142,6 +325,9 @@ pub fn read_mouse(
     let place = window.cursor_position();
     let moved = place != *last;
     *last = place;
+    if moved || buttons.get_just_pressed().next().is_some() {
+        on_pad.set_if_neq(OnPad(false));
+    }
     let Some(screen) = &mut desk.screen else {
         *drag = Drag::default();
         return;
@@ -165,7 +351,7 @@ pub fn read_mouse(
         rig.zoom((-scroll.delta.y.clamp(-3., 3.) * 0.12).exp(), point);
     }
     if buttons.just_pressed(MouseButton::Right) && !on_panel {
-        actions.write(Action::Cancel);
+        pressed.0.push(Action::Cancel);
     }
     // A press that moves the map is no press on a tile.
     if buttons.just_pressed(MouseButton::Left) && !on_panel {
@@ -197,8 +383,49 @@ pub fn read_mouse(
     }
     if !buttons.pressed(MouseButton::Left) {
         if !drag.moved {
-            actions.write(Action::Confirm);
+            pressed.0.push(Action::Press);
         }
         drag.from = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stick_follows_the_board_and_the_menus() {
+        let ways = |board| {
+            let all = [(0.7, 0.7), (0.7, -0.7), (-0.7, -0.7), (-0.7, 0.7)];
+            all.map(|(x, y)| stick_way(Vec2::new(x, y), board).unwrap())
+        };
+        // Map directions lie on the diagonals of the screen, north to the upper right.
+        assert_eq!(ways(true), [0, 1, 2, 3]);
+        assert_eq!(stick_way(Vec2::Y, false), Some(0));
+        assert_eq!(stick_way(Vec2::X, false), Some(1));
+        assert_eq!(stick_way(Vec2::new(0.2, 0.2), true), None);
+    }
+
+    #[test]
+    fn every_action_of_a_turn_has_a_key_and_a_way_on_the_gamepad() {
+        for action in [
+            Action::Next,
+            Action::Undo,
+            Action::End,
+            Action::Menu,
+            Action::Panels,
+        ] {
+            assert!(key(action, false).is_some() && key(action, true).is_some());
+        }
+    }
+
+    #[test]
+    fn holding_undo_opens_the_list() {
+        let mut hold = Hold::default();
+        assert_eq!(hold.undo(true, true, 0.1), None);
+        assert_eq!(hold.undo(false, false, 0.1), Some(Action::Undo));
+        assert_eq!(hold.undo(true, true, 0.1), None);
+        assert_eq!(hold.undo(false, true, 0.4), Some(Action::UndoList));
+        assert_eq!(hold.undo(false, false, 0.1), None);
     }
 }

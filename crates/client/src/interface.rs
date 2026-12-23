@@ -7,10 +7,11 @@ use std::collections::BTreeMap;
 
 use bevy::{
     asset::RenderAssetUsages,
+    input::mouse::AccumulatedMouseScroll,
     picking::hover::Hovered,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
-    ui::Pressed,
+    ui::{Pressed as Down, UiGlobalTransform},
     ui_widgets::{Activate, ActivateOnPress, Button},
     window::PrimaryWindow,
 };
@@ -31,10 +32,13 @@ use view::{
 use crate::{
     board::shade,
     camera::Rig,
-    desk::{Desk, Screen, kind_name, why},
+    desk::{Desk, Note, Screen, kind_name, why},
+    focus::Focus,
     hand::Preview,
-    input::{Action, key},
+    input::{Action, OnPad, Pressed, key},
+    menu::{Choice, Line, Menu, speed_name},
     playback::{PAUSE, PAUSE_BUTTON},
+    settings::{Settings, Speed},
     text::{Text as Words, fill},
 };
 
@@ -56,7 +60,7 @@ pub struct Compass;
 
 /// What a button does.
 #[derive(Component, Clone, Copy)]
-pub struct Does(Action);
+pub struct Does(pub Action);
 
 #[derive(Component, Clone, Copy, PartialEq)]
 pub enum Panel {
@@ -66,6 +70,7 @@ pub enum Panel {
     Card,
     Corner,
     Cover,
+    Menu,
 }
 
 /// A mark over one unit.
@@ -81,6 +86,7 @@ pub struct Art {
     font: Handle<Font>,
     bold: Handle<Font>,
     emblems: [Handle<Image>; 4],
+    pad: bool,
 }
 
 pub fn setup(
@@ -93,6 +99,7 @@ pub fn setup(
         font: server.load("fonts/NotoSans-Regular.ttf"),
         bold: server.load("fonts/NotoSans-Bold.ttf"),
         emblems: Side::ALL.map(|side| images.add(emblem(side))),
+        pad: false,
     });
     let at = |panel, node| (panel, node, Pickable::IGNORE);
     let row = |justify| Node {
@@ -197,6 +204,17 @@ pub fn setup(
         children![(needle, Pickable::IGNORE, children![arrow, letter])],
     ));
     commands.spawn((
+        Panel::Menu,
+        GlobalZIndex(20),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent_of(100.),
+            height: percent_of(100.),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
+    commands.spawn((
         Panel::Cover,
         GlobalZIndex(10),
         Node {
@@ -209,9 +227,109 @@ pub fn setup(
     ));
 }
 
+/// The page of a menu, which scrolls when it is longer than the window.
+#[derive(Component)]
+pub struct Scroll;
+
+pub fn menu(
+    menu: Res<Menu>,
+    settings: Res<Settings>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    mut last: Local<Last<(bool, Vec<Line>)>>,
+) {
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    let now = (menu.covers(), menu.lines(&settings, &words));
+    rebuild(
+        &art,
+        &panels,
+        &mut commands,
+        Panel::Menu,
+        &mut last,
+        now,
+        |parts, (covers, lines)| {
+            if lines.is_empty() {
+                return;
+            }
+            let page = Node {
+                width: percent_of(100.),
+                height: percent_of(100.),
+                overflow: Overflow::scroll_y(),
+                ..default()
+            };
+            let list = Node {
+                margin: UiRect::all(Val::Auto),
+                padding: UiRect::all(px(16)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                flex_shrink: 0.,
+                row_gap: px(9),
+                border_radius: BorderRadius::all(px(10)),
+                ..default()
+            };
+            let back = BackgroundColor(if *covers { BACK } else { BACK.with_alpha(0.35) });
+            let list_back = BackgroundColor(if *covers { Color::NONE } else { PANEL });
+            parts.spawn((Scroll, page, back)).with_children(|parts| {
+                parts.spawn((list, list_back)).with_children(|parts| {
+                    for line in lines {
+                        pen.menu_line(parts, line);
+                    }
+                });
+            });
+        },
+    );
+}
+
+/// Keeps the focused button in sight, and lets the wheel scroll.
+pub fn scroll(
+    focus: Res<Focus>,
+    wheel: Res<AccumulatedMouseScroll>,
+    buttons: Query<(&Does, &UiGlobalTransform)>,
+    pages: Query<(&mut ScrollPosition, &ComputedNode), With<Scroll>>,
+) {
+    for (mut position, page) in pages {
+        let scale = page.inverse_scale_factor;
+        let height = page.size.y;
+        let most = (page.content_size.y - height).max(0.) * scale;
+        let mut wanted = position.y - wheel.delta.y * 40.;
+        let at = buttons.iter().find(|(does, _)| Some(does.0) == focus.at);
+        if let Some((_, at)) = at.filter(|_| focus.is_changed() && wheel.delta.y == 0.) {
+            let edge = 60. / scale;
+            let over =
+                (at.translation.y - (height - edge)).max(0.) + (at.translation.y - edge).min(0.);
+            wanted += over * scale;
+            // The first button also shows the title above it.
+            let first = buttons
+                .iter()
+                .all(|(_, other)| other.translation.y >= at.translation.y - 1.);
+            if first {
+                wanted = 0.;
+            }
+        }
+        let wanted = wanted.clamp(0., most);
+        if (position.y - wanted).abs() > 0.5 {
+            position.y = wanted;
+        }
+    }
+}
+
+/// Names on buttons follow the device that was used last.
+pub fn device(pad: Res<OnPad>, mut art: ResMut<Art>) {
+    if art.pad != pad.0 {
+        art.pad = pad.0;
+    }
+}
+
 fn percent_of(value: f32) -> Val {
     Val::Percent(value)
 }
+
+const BACK: Color = Color::srgb(0.045, 0.06, 0.085);
 
 /// Four shapes that differ without their color.
 fn emblem(side: Side) -> Image {
@@ -288,15 +406,15 @@ pub fn compass(rig: Res<Rig>, mut compass: Single<&mut UiTransform, With<Compass
     }
 }
 
-pub fn pressed(on: On<Activate>, buttons: Query<&Does>, mut actions: MessageWriter<Action>) {
+pub fn pressed(on: On<Activate>, buttons: Query<&Does>, mut pressed: ResMut<Pressed>) {
     if let Ok(does) = buttons.get(on.entity) {
-        actions.write(does.0);
+        pressed.0.push(does.0);
     }
 }
 
 pub fn colors(
     mut buttons: Query<
-        (&Hovered, Has<Pressed>, &mut BackgroundColor),
+        (&Hovered, Has<Down>, &mut BackgroundColor),
         (With<Does>, With<Button>, Without<Entry>),
     >,
 ) {
@@ -370,6 +488,85 @@ impl Pen<'_> {
         ));
     }
 
+    fn menu_line(&self, parts: &mut Parts, line: &Line) {
+        match line {
+            Line::Title(text) => self.bold(parts, text, 32., WHITE),
+            Line::Text(text) => self.write(parts, text, 15., SOFT),
+            Line::Alarm(text) => self.bold(parts, text, 15., ALARM),
+            Line::Button(text, choice) => {
+                self.button(parts, text, choice.map(Action::Choose), true);
+            }
+            Line::Setting {
+                label,
+                value,
+                color,
+                choice,
+            } => self.setting(parts, label, value, *color, false, *choice),
+            Line::Input {
+                label,
+                value,
+                editing,
+                choice,
+            } => {
+                let value = if *editing {
+                    format!("{value}_")
+                } else {
+                    value.clone()
+                };
+                self.setting(parts, label, &value, None, *editing, *choice);
+            }
+        }
+    }
+
+    /// A label and its value, which a press changes.
+    fn setting(
+        &self,
+        parts: &mut Parts,
+        label: &str,
+        value: &str,
+        color: Option<Side>,
+        editing: bool,
+        choice: Choice,
+    ) {
+        let row = Node {
+            width: px(460),
+            max_width: percent_of(100.),
+            padding: UiRect::axes(px(12), px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(6)),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        };
+        parts
+            .spawn((
+                row,
+                Button,
+                ActivateOnPress,
+                Hovered::default(),
+                Does(Action::Choose(choice)),
+                BackgroundColor(BUTTON),
+                BorderColor::all(if editing { WARM } else { EDGE }),
+            ))
+            .with_children(|parts| {
+                self.write(parts, label, 15., SOFT);
+                let right = Node {
+                    column_gap: px(8),
+                    align_items: AlignItems::Center,
+                    ..default()
+                };
+                parts
+                    .spawn((right, Pickable::IGNORE))
+                    .with_children(|parts| {
+                        if color.is_some() {
+                            self.emblem(parts, color, 18.);
+                        }
+                        self.bold(parts, value, 15., WHITE);
+                    });
+            });
+    }
+
     fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
         let size = if strong { 18. } else { 15. };
         let node = (
@@ -384,7 +581,7 @@ impl Pen<'_> {
             BorderColor::all(if strong { WARM } else { EDGE }),
         );
         let color = if action.is_some() { WHITE } else { FAINT };
-        let hint = action.and_then(key);
+        let hint = action.and_then(|action| key(action, self.art.pad));
         let label = |parts: &mut Parts| {
             self.bold(parts, text, size, color);
             if let Some(hint) = hint {
@@ -436,15 +633,20 @@ fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
     )
 }
 
+/// What a panel shows, and whether its buttons name a gamepad's.
+type Last<T> = Option<(T, bool)>;
+
 /// Builds a panel again if what it shows has changed.
 fn rebuild<T: PartialEq>(
+    art: &Art,
     panels: &Query<(Entity, &Panel)>,
     commands: &mut Commands,
     which: Panel,
-    last: &mut Option<T>,
+    last: &mut Last<T>,
     now: T,
     build: impl FnOnce(&mut Parts, &T),
 ) {
+    let now = (now, art.pad);
     if last.as_ref() == Some(&now) {
         return;
     }
@@ -453,7 +655,7 @@ fn rebuild<T: PartialEq>(
     };
     let mut panel = commands.entity(entity);
     panel.despawn_related::<Children>();
-    panel.with_children(|parts| build(parts, &now));
+    panel.with_children(|parts| build(parts, &now.0));
     *last = Some(now);
 }
 
@@ -478,7 +680,7 @@ pub fn top(
     mut commands: Commands,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut last: Local<Option<(Vec<Stack>, f32)>>,
+    mut last: Local<Last<(Vec<Stack>, f32)>>,
 ) {
     let mut stacks = Vec::new();
     if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
@@ -518,6 +720,7 @@ pub fn top(
     let room = (width - beside_timeline(width) - 16.).min(width * 0.75);
     let now = (stacks, room);
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Top,
@@ -615,14 +818,18 @@ pub fn timer(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Option<Option<TimerPanel>>>,
+    mut last: Local<Last<Option<TimerPanel>>>,
 ) {
     let text = &words.words;
     let now = desk.screen.as_ref().map(|screen| {
         let mine = screen.known.turn.is_some() && !screen.watching();
         let seconds = desk.seconds();
         TimerPanel {
-            state: if mine { &text.your_turn } else { &text.waiting }.clone(),
+            state: match (mine, screen.catching_up()) {
+                (true, _) => text.your_turn.clone(),
+                (_, true) => text.since_title.clone(),
+                _ => text.waiting.clone(),
+            },
             time: match (mine, seconds) {
                 (true, Some(left)) => format!("{}:{:02}", left / 60, left % 60),
                 (true, None) => text.no_timer.clone(),
@@ -634,7 +841,11 @@ pub fn timer(
                 .forecast
                 .ticks_left
                 .map(|left| fill(&text.ticks_left, &[&left])),
-            alarm: desk.away.then(|| text.connection_lost.clone()),
+            alarm: match (desk.lost, desk.away) {
+                (true, _) => Some(text.host_lost.clone()),
+                (_, true) => Some(text.connection_lost.clone()),
+                _ => None,
+            },
         }
     });
     let pen = Pen {
@@ -642,6 +853,7 @@ pub fn timer(
         words: &words,
     };
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Timer,
@@ -667,6 +879,7 @@ pub fn timer(
                 if let Some(alarm) = &now.alarm {
                     pen.bold(parts, alarm, 15., ALARM);
                 }
+                pen.button(parts, &text.menu, Some(Action::Menu), false);
             });
         },
     );
@@ -678,24 +891,44 @@ pub fn notes(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Option<Vec<(String, Option<(f32, f32)>, bool)>>>,
+    mut last: Local<Last<(bool, Vec<(String, Option<(f32, f32)>, bool)>)>>,
 ) {
-    let notes = desk.screen.iter().flat_map(|screen| &screen.notes);
-    let now = notes
-        .map(|note| (note.text.clone(), note.at, note.alarm))
-        .collect();
+    let screen = desk.screen.as_ref();
+    let since = screen.is_some_and(|screen| screen.since_open);
+    let notes: Vec<&Note> = match (screen, since) {
+        (Some(screen), true) => screen.since.iter().collect(),
+        (Some(screen), false) => screen.notes.iter().collect(),
+        _ => Vec::new(),
+    };
+    let notes = notes.into_iter();
+    let now = (
+        since,
+        notes
+            .map(|note| (note.text.clone(), note.at, note.alarm))
+            .collect(),
+    );
     let pen = Pen {
         art: &art,
         words: &words,
     };
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Notes,
         &mut last,
         now,
-        |parts, now| {
-            for (said, at, alarm) in now {
+        |parts, (since, notes)| {
+            if *since {
+                let (mut head, back, edge) = panel(false);
+                head.column_gap = px(12);
+                parts.spawn((head, back, edge)).with_children(|parts| {
+                    pen.bold(parts, &words.words.since_title, 15., WHITE);
+                    let close = Some(Action::CloseSince);
+                    pen.button(parts, &words.words.close, close, false);
+                });
+            }
+            for (said, at, alarm) in notes {
                 let (mut node, back, _) = panel(false);
                 node.padding = UiRect::axes(px(10), px(5));
                 let edge = BorderColor::all(if *alarm { ALARM } else { EDGE });
@@ -729,6 +962,10 @@ pub struct Card {
     rest: Option<bool>,
     /// Continue or Skip, and whether it can be pressed yet.
     go_on: Option<(bool, bool)>,
+    /// How fast it is watched.
+    speed: Option<Speed>,
+    /// Only for a gamepad, where the tile cursor stays while the button is reached.
+    waypoint: bool,
 }
 
 fn points(value: Quarters) -> String {
@@ -838,6 +1075,8 @@ fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) 
     card.lines = lines;
     if screen.ready() && pointed.is_none() {
         card.preview = preview_lines(screen, data, words);
+        let found = screen.hand.preview(data, view);
+        card.waypoint = matches!(found, Some(Preview::Move(_)));
     }
     card
 }
@@ -863,11 +1102,10 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
                 [&found.ap_cost, &found.ap_left, &left, &found.delay];
             let mut lines = vec![(fill(&text.move_preview, &values), false)];
             if !found.in_range.is_empty() {
-                let mut others = view.others.iter();
                 let names: Vec<&str> = found
                     .in_range
                     .iter()
-                    .filter_map(|actor| others.find(|it| it.actor == *actor))
+                    .filter_map(|actor| view.others.iter().find(|it| it.actor == *actor))
                     .map(|other| kind_name(words, other.kind))
                     .collect();
                 lines.push((fill(&text.move_targets, &[&names.join(", ")]), false));
@@ -927,27 +1165,36 @@ pub fn card(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     entries: Query<(&Entry, &Hovered)>,
+    focus: Res<Focus>,
+    settings: Res<Settings>,
     mut commands: Commands,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut last: Local<Option<Card>>,
+    mut last: Local<Last<Card>>,
 ) {
-    let pointed = entries.iter().find(|(_, hovered)| hovered.0);
+    // Whatever a mouse shows by pointing, the focus shows as well.
+    let focused = match focus.at {
+        Some(Action::Select(actor)) => Some(actor),
+        _ => None,
+    };
+    let hovered = entries.iter().find(|(_, hovered)| hovered.0);
+    let pointed = hovered.map(|(entry, _)| entry.0).or(focused);
     let mut now = match (&desk.screen, &desk.info) {
-        (Some(screen), Some(info)) => {
-            card_of(screen, info, &words, pointed.map(|(entry, _)| entry.0))
-        }
+        (Some(screen), Some(info)) => card_of(screen, info, &words, pointed),
         _ => Card::default(),
     };
     let width = window.width() / scale.0;
     let (left, right, _) = beside(width);
     now.room = width - left - right;
+    now.speed = matches!(now.go_on, Some((false, _))).then_some(settings.speed);
+    now.waypoint &= art.pad;
     let text = &words.words;
     let pen = Pen {
         art: &art,
         words: &words,
     };
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Card,
@@ -966,7 +1213,18 @@ pub fn card(
                 .with_children(|parts| {
                     if let Some((paused, can)) = now.go_on {
                         let label = if paused { &text.go_on } else { &text.skip };
-                        pen.button(parts, label, can.then_some(Action::GoOn), true);
+                        let row = Node {
+                            column_gap: px(8),
+                            align_items: AlignItems::Center,
+                            ..default()
+                        };
+                        parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+                            pen.button(parts, label, can.then_some(Action::GoOn), true);
+                            if let Some(speed) = now.speed {
+                                let label = fill(&text.speed_button, &[&speed_name(speed, &words)]);
+                                pen.button(parts, &label, Some(Action::Speed), false);
+                            }
+                        });
                     }
                     if now.title.is_empty() {
                         return;
@@ -1020,6 +1278,9 @@ pub fn card(
                                     pen.write(parts, line, 14., if *strong { WARM } else { WHITE });
                                 }
                             });
+                        if now.waypoint {
+                            pen.button(parts, &text.waypoint, Some(Action::Waypoint), false);
+                        }
                         if now.capture {
                             pen.button(parts, &text.capture, Some(Action::Capture), true);
                         }
@@ -1049,7 +1310,7 @@ pub fn corner(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Option<Option<Corner>>>,
+    mut last: Local<Last<Option<Corner>>>,
 ) {
     let text = &words.words;
     let now = match (&desk.screen, &desk.info) {
@@ -1063,6 +1324,7 @@ pub fn corner(
         words: &words,
     };
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Corner,
@@ -1154,7 +1416,7 @@ pub fn cover(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Option<Cover>>,
+    mut last: Local<Last<Cover>>,
 ) {
     let text = &words.words;
     let who = |player: PlayerId| {
@@ -1162,11 +1424,7 @@ pub fn cover(
         let person = &info.players[player.index()];
         Some((person.name.clone(), person.color))
     };
-    let result = desk.over.or_else(|| {
-        let screen = desk.screen.as_ref().filter(|screen| !screen.watching())?;
-        screen.known.outcome
-    });
-    let now = if let Some(outcome) = result {
+    let now = if let Some(outcome) = desk.result() {
         let (winner, reason) = match outcome {
             Outcome::Won { winner, by } => (
                 who(winner),
@@ -1191,6 +1449,7 @@ pub fn cover(
         words: &words,
     };
     rebuild(
+        &art,
         &panels,
         &mut commands,
         Panel::Cover,
@@ -1209,7 +1468,7 @@ pub fn cover(
                 row_gap: px(18),
                 ..default()
             };
-            let back = BackgroundColor(Color::srgb(0.045, 0.06, 0.085));
+            let back = BackgroundColor(BACK);
             parts.spawn((full, back)).with_children(|parts| match now {
                 Cover::Nothing => {}
                 Cover::Wait => pen.bold(parts, &text.wait_title, 30., SOFT),
@@ -1217,7 +1476,8 @@ pub fn cover(
                     pen.emblem(parts, Some(*side), 60.);
                     pen.bold(parts, &fill(&text.ready_title, &[name]), 34., WHITE);
                     pen.write(parts, &text.ready_note, 17., SOFT);
-                    pen.button(parts, &text.ready, Some(Action::Confirm), true);
+                    pen.button(parts, &text.ready, Some(Action::Ready), true);
+                    pen.button(parts, &text.menu, Some(Action::Menu), false);
                 }
                 Cover::Over(winner, reason) => {
                     if let Some((name, side)) = winner {
@@ -1225,7 +1485,8 @@ pub fn cover(
                         pen.bold(parts, &fill(&text.over_won, &[name]), 38., WHITE);
                     }
                     pen.write(parts, reason, 20., SOFT);
-                    pen.button(parts, &text.quit, Some(Action::Quit), true);
+                    let leave = Some(Action::Choose(Choice::Leave));
+                    pen.button(parts, &text.menu_leave, leave, true);
                 }
             });
         },

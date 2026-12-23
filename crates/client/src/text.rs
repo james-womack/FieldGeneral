@@ -14,7 +14,7 @@ macro_rules! words {
 }
 
 words! {
-    title north player hq neutral ready_title ready_note ready wait_title
+    title north hq neutral ready_title ready_note ready wait_title
     end end_unused undo undo_list undo_nothing next capture rest wake skip go_on
     your_turn waiting connection_lost no_timer ticks_left
     health ap points remaining frozen speed sight weapon last_seen resting skipped attacked
@@ -29,6 +29,19 @@ words! {
     note_occupied note_occupying note_released note_woke_hit note_woke_seen note_skipped
     note_eliminated note_timer
     over_won over_hq over_units over_nobody over_limit quit key_note
+    menu_continue menu_shared menu_network menu_saves menu_back menu_map
+    menu_west menu_east menu_color menu_your_color menu_their_color menu_timer
+    menu_pace menu_base menu_bonus menu_seconds menu_limit menu_ticks
+    menu_off menu_names menu_start menu_save menu_save_bad menu_network_note
+    menu_name menu_host menu_address menu_join menu_host_note menu_guest_here
+    menu_guest_away menu_side menu_side_west menu_side_east menu_joining menu_joined
+    menu_paused menu_open menu_saved menu_leave_host menu_leave_guest menu_leave
+    menu_not_saved menu_not_opened menu_speed menu_text_size menu refusal_version
+    refusal_name refusal_full refusal_started failed_address failed_answer failed_port
+    speed_normal speed_fast speed_instant speed_button color_blue color_red
+    color_green color_purple pace_fast pace_standard pace_slow pace_custom
+    ago_now ago_minutes ago_hours ago_days since_title close
+    waypoint host_lost
 }
 
 #[derive(Debug, Resource)]

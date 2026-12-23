@@ -4,12 +4,15 @@
 mod board;
 mod camera;
 mod desk;
+mod focus;
 mod hand;
 mod input;
 mod interface;
 mod link;
+mod menu;
 mod overlay;
 mod playback;
+mod settings;
 mod text;
 
 use std::{env, path::PathBuf};
@@ -18,35 +21,37 @@ use bevy::{
     prelude::*,
     window::{PrimaryWindow, WindowResolution},
 };
-use rules::command::{GroupOrder, PlayerId};
-use session::{Session, new_name, skirmish};
-use view::message::{Color as Side, FromDevice, Person, Timer};
+use rules::command::GroupOrder;
+use view::message::FromDevice;
 
 use crate::{
     camera::Rig,
     desk::Desk,
-    input::Action,
-    link::{Link, data_folder},
-    text::{Text as Words, fill},
+    focus::Focus,
+    input::{Action, OnPad, Pressed},
+    link::{Link, News, data_folder},
+    menu::Menu,
+    settings::Settings,
+    text::Text as Words,
 };
 
 const HELP: &str = "\
 field-general [options]
-  --data <folder>     keep saves here instead of the usual place
+    --data <folder>     keep saves and settings here instead of the usual place
   --size <w>x<h>      size of the window
   --text-size <n>     size of text and panels in percent, 80 to 200";
 
 struct Options {
     data: PathBuf,
     size: (u32, u32),
-    text_size: f32,
+    text_size: Option<u32>,
 }
 
 fn options() -> Option<Options> {
     let mut found = Options {
         data: data_folder(),
         size: (1600, 900),
-        text_size: 100.,
+        text_size: None,
     };
     let mut words = env::args().skip(1);
     while let Some(word) = words.next() {
@@ -58,8 +63,8 @@ fn options() -> Option<Options> {
                 found.size = (width.parse().ok()?, height.parse().ok()?);
             }
             "--text-size" => {
-                let size: f32 = value.parse().ok()?;
-                found.text_size = Some(size).filter(|size| (80. ..=200.).contains(size))?;
+                let size = value.parse().ok().filter(|size| (80..=200).contains(size));
+                found.text_size = Some(size?);
             }
             _ => return None,
         }
@@ -83,7 +88,9 @@ fn main() {
         std::process::exit(1);
     };
     let words = Words::load();
-    let link = Link::start(new_match(&words, &options));
+    let mut settings = Settings::load(&options.data);
+    settings.text_size = options.text_size.unwrap_or(settings.text_size);
+
     let window = Window {
         title: words.words.title.clone(),
         resolution: WindowResolution::new(options.size.0, options.size.1),
@@ -102,20 +109,27 @@ fn main() {
                 }),
         )
         .insert_resource(ClearColor(Color::srgb(0.045, 0.06, 0.085)))
-        .insert_resource(UiScale(options.text_size / 100.))
         .insert_resource(words)
-        .insert_resource(link)
+        .insert_resource(settings)
+        .insert_resource(Menu::new(options.data.clone()))
+        .insert_resource(Folder(options.data))
+        .init_resource::<UiScale>()
+        .init_resource::<Link>()
+        .init_resource::<Focus>()
+        .init_resource::<OnPad>()
+        .init_resource::<Pressed>()
         .init_resource::<Desk>()
         .init_resource::<Rig>()
-        .add_message::<Action>()
         .add_observer(interface::pressed)
         .add_systems(Startup, (camera::setup, board::setup, interface::setup))
         .add_systems(
             Update,
             (
                 receive,
-                (input::read_keys, input::read_mouse),
+                (input::read_keys, input::read_pad, input::read_mouse).chain(),
+                focus::steer,
                 act,
+                remember,
                 play,
                 (
                     camera::glide,
@@ -126,12 +140,14 @@ fn main() {
                     overlay::draw,
                 ),
                 (
+                    interface::device,
                     interface::top,
                     interface::timer,
                     interface::notes,
                     interface::card,
                     interface::corner,
                     interface::cover,
+                    (interface::menu, interface::scroll, focus::show).chain(),
                     (interface::compass, interface::arrange),
                     interface::colors,
                 ),
@@ -147,28 +163,43 @@ fn main() {
         .run();
 }
 
-/// The lobby will choose all of this.
-fn new_match(words: &Words, options: &Options) -> Session {
-    let person = |number: u8, color| Person {
-        name: fill(&words.words.player, &[&number]),
-        color,
-    };
-    let start = skirmish::crossroads(
-        [person(1, Side::Blue), person(2, Side::Red)],
-        Some(Timer::STANDARD),
-        None,
-        vec![vec![PlayerId(0), PlayerId(1)]],
-    );
-    let mut session = Session::start(start).expect("the built-in match is legal");
-    if let Err(error) = session.save_in(&options.data.join("saves"), &new_name()) {
-        eprintln!("this match cannot be saved: {error}");
+#[derive(Resource)]
+struct Folder(PathBuf);
+
+/// Keeps the settings whenever one has changed, but not every letter while typing.
+fn remember(
+    settings: Res<Settings>,
+    menu: Res<Menu>,
+    folder: Res<Folder>,
+    mut scale: ResMut<UiScale>,
+    mut last: Local<Option<Settings>>,
+) {
+    if menu.editing.is_some() || last.as_ref() == Some(&*settings) {
+        return;
     }
-    session
+    scale.0 = settings.text_size as f32 / 100.;
+    if last.is_some()
+        && let Err(error) = settings.save(&folder.0)
+    {
+        warn!("the settings could not be saved: {error}");
+    }
+    *last = Some(settings.clone());
 }
 
-fn receive(link: Res<Link>, words: Res<Words>, mut desk: ResMut<Desk>, mut rig: ResMut<Rig>) {
-    for message in link.receive() {
-        desk.receive(message, &words, &mut rig);
+fn receive(
+    words: Res<Words>,
+    mut link: ResMut<Link>,
+    mut menu: ResMut<Menu>,
+    mut desk: ResMut<Desk>,
+    mut rig: ResMut<Rig>,
+) {
+    for news in link.receive() {
+        if let News::Device(message) = news {
+            menu.begun();
+            desk.receive(message, &words, &mut rig);
+        } else {
+            menu.news(news, &mut desk, &mut link, &words);
+        }
     }
 }
 
@@ -176,11 +207,12 @@ fn play(
     time: Res<Time>,
     link: Res<Link>,
     words: Res<Words>,
+    settings: Res<Settings>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut desk: ResMut<Desk>,
     mut rig: ResMut<Rig>,
 ) {
-    desk.pass(time.delta_secs(), 1., &words, &link);
+    desk.pass(time.delta_secs(), settings.speed, &words, &link);
     if let Some(look) = desk.screen.as_mut().and_then(|screen| screen.look.take()) {
         let shown = rig.shows(look.at, window.width() / window.height().max(1.));
         if !shown || !look.if_hidden && !rig.fits() {
@@ -190,23 +222,47 @@ fn play(
 }
 
 fn act(
-    mut actions: MessageReader<Action>,
-    link: Res<Link>,
+    mut pressed: ResMut<Pressed>,
+    mut link: ResMut<Link>,
+    mut menu: ResMut<Menu>,
+    mut settings: ResMut<Settings>,
     words: Res<Words>,
     mut desk: ResMut<Desk>,
     mut rig: ResMut<Rig>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    for &action in actions.read() {
-        if action == Action::Quit {
-            exit.write(AppExit::Success);
+    for action in std::mem::take(&mut pressed.0) {
+        // Menus and choices that belong to no player come first.
+        match action {
+            Action::Choose(choice) => {
+                menu.choose(choice, &mut settings, &mut desk, &mut link, &words);
+                if menu.quit {
+                    exit.write(AppExit::Success);
+                }
+                continue;
+            }
+            Action::Speed => {
+                settings.speed = settings.speed.next();
+                continue;
+            }
+            Action::Cancel | Action::Menu if menu.page.is_some() => {
+                menu.back(&mut desk, &mut link, &words);
+                continue;
+            }
+            Action::Menu => {
+                menu.open(&mut desk, &rig, &link);
+                continue;
+            }
+            _ if menu.page.is_some() || desk.result().is_some() => continue,
+            _ => {}
         }
+
         let Some(info) = &desk.info else {
             continue;
         };
         let data = info.data.clone();
         if let Some(Some(player)) = desk.cover {
-            if action == Action::Confirm {
+            if action == Action::Ready {
                 link.send(FromDevice::Ready(player));
             }
             continue;
@@ -217,14 +273,17 @@ fn act(
         let view = &screen.known;
         let mut order = None;
         match action {
-            Action::Confirm if screen.play.must_pause() => {}
-            Action::Confirm if screen.watching() => desk.go_on(&words, &link),
-            Action::Confirm => order = screen.hand.press(&data, view),
+            // Without a mouse one button both goes on and gives orders. A click on the board could
+            // be meant for a tile.
+            Action::Confirm if screen.play.pause().is_some() => desk.go_on_in_time(&words, &link),
+            Action::Confirm | Action::Press if screen.play.must_pause() => {}
+            Action::Confirm | Action::Press if screen.watching() => desk.go_on(&words, &link),
+            Action::Confirm | Action::Press => order = screen.hand.press(&data, view),
             Action::Cancel => {
-                if screen.undo_open {
-                    screen.undo_open = false;
-                } else {
-                    screen.hand.cancel();
+                if screen.since_open || screen.undo_open {
+                    (screen.since_open, screen.undo_open) = (false, false);
+                } else if !screen.hand.cancel() {
+                    menu.open(&mut desk, &rig, &link);
                 }
             }
             Action::Next | Action::Previous => {
@@ -257,10 +316,7 @@ fn act(
             }
             Action::Inspect => screen.hand.inspect(view),
             Action::GoOn => {
-                let early = |left| left > playback::PAUSE - playback::PAUSE_BUTTON;
-                if !screen.play.pause().is_some_and(early) {
-                    desk.go_on(&words, &link);
-                }
+                desk.go_on_in_time(&words, &link);
             }
             Action::TurnLeft => rig.turn -= 1,
             Action::TurnRight => rig.turn += 1,
@@ -285,7 +341,8 @@ fn act(
                 screen.stack = (!open).then_some(first);
             }
             Action::Look(x, y) => rig.look((x, y)),
-            Action::Quit => {}
+            Action::CloseSince => screen.since_open = false,
+            Action::Ready | Action::Menu | Action::Panels | Action::Speed | Action::Choose(_) => {}
         }
         if let Some(order) = order {
             desk.order(order, &words, &link);

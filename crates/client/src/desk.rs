@@ -16,12 +16,15 @@ use crate::{
     camera::Rig,
     hand::Hand,
     link::Link,
-    playback::{Burst, Playback, Signal, Spot},
+    playback::{Burst, PAUSE, PAUSE_BUTTON, Playback, Signal, Spot},
+    settings::Speed,
     text::{Text, fill},
 };
 
 const NOTE_TIME: f32 = 12.;
 const MOST_NOTES: usize = 6;
+const MOST_SINCE: usize = 10;
+const MARK_TIME: f32 = 3.;
 
 #[derive(Default, Resource)]
 pub struct Desk {
@@ -34,9 +37,14 @@ pub struct Desk {
     since: f32,
     /// The match waits for another device.
     pub away: bool,
+    /// This device lost the host and is trying again.
+    pub lost: bool,
     pub over: Option<Outcome>,
     /// Camera and selection of each player, which come back with them (12.37).
     kept: BTreeMap<PlayerId, (Rig, Option<Handle>)>,
+    /// The screen behind the menu, with what is still to be played. Only its own player gets it
+    /// back.
+    paused: Option<Screen>,
 }
 
 /// Everything one player may see. Covering the device drops it whole.
@@ -54,9 +62,16 @@ pub struct Screen {
     pub look: Option<Look>,
     /// The last group for which the session was told that playback is over.
     told: Option<GroupNumber>,
+    /// Some of what is being watched was not played.
+    skipped: bool,
     pub undo_open: bool,
     /// The opened stack of the timeline.
     pub stack: Option<Handle>,
+    /// Notices of what was watched, for **Since your last turn**.
+    pub since: Vec<Note>,
+    pub since_open: bool,
+    /// Tiles where a skipped event happened, with the seconds they stay marked.
+    pub marks: Vec<(Spot, f32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -82,6 +97,9 @@ impl Desk {
                 // Gone from memory before the next name is known to the screen.
                 self.put_away(rig);
                 self.cover = Some(next);
+                // Nobody else may be on this device while it is kept.
+                let you = |screen: &Screen| Some(screen.known.you);
+                self.paused = self.paused.take().filter(|it| you(it) == next);
             }
             ToDevice::Show {
                 before,
@@ -90,6 +108,16 @@ impl Desk {
             } => {
                 self.put_away(rig);
                 self.cover = None;
+                let paused = self.paused.take();
+                if let Some(mut screen) = paused.filter(|it| it.continues(&now, &events)) {
+                    if let Some((kept, _)) = self.kept.remove(&now.you) {
+                        *rig = kept;
+                    }
+                    // The clock and playback go on where they stopped.
+                    screen.look = None;
+                    self.screen = Some(screen);
+                    return;
+                }
                 let mut screen = Screen::new(*before);
                 if let Some((kept, selected)) = self.kept.remove(&now.you) {
                     *rig = kept;
@@ -124,6 +152,16 @@ impl Desk {
         }
     }
 
+    /// The menu covers the board. What was still playing waits for the same player.
+    pub fn pause(&mut self, rig: &Rig) {
+        if let Some(screen) = self.screen.take() {
+            let kept = (rig.clone(), screen.hand.selected);
+            self.kept.insert(screen.known.you, kept);
+            self.paused = Some(screen);
+            (self.cover, self.clock) = (Some(None), None);
+        }
+    }
+
     fn put_away(&mut self, rig: &Rig) {
         self.clock = None;
         if let Some(screen) = self.screen.take() {
@@ -138,6 +176,14 @@ impl Desk {
         }
     }
 
+    /// The result, once everything before it has been watched.
+    pub fn result(&self) -> Option<Outcome> {
+        self.over.or_else(|| {
+            let screen = self.screen.as_ref().filter(|screen| !screen.watching())?;
+            screen.known.outcome
+        })
+    }
+
     /// Whole seconds left, rounded so that it never shows more than the session has.
     pub fn seconds(&self) -> Option<u32> {
         let clock = self.clock?;
@@ -145,7 +191,7 @@ impl Desk {
         Some((clock.left? as f32 - used).max(0.) as u32 / 1000)
     }
 
-    pub fn pass(&mut self, seconds: f32, speed: f32, text: &Text, link: &Link) {
+    pub fn pass(&mut self, seconds: f32, speed: Speed, text: &Text, link: &Link) {
         self.since += seconds * 1000.;
         let Self { info, screen, .. } = self;
         let (Some(info), Some(screen)) = (info, screen) else {
@@ -155,9 +201,29 @@ impl Desk {
             note.age += seconds;
         }
         screen.notes.retain(|note| note.age < NOTE_TIME);
-        let signals = screen.play.play(seconds, speed);
+        for (_, left) in &mut screen.marks {
+            *left -= seconds;
+        }
+        screen.marks.retain(|(_, left)| *left > 0.);
+        // Only what needs no input can be faster.
+        let signals = match (screen.watching(), speed) {
+            (true, Speed::Instant) => {
+                screen.skipped = true;
+                screen.play.skip(false)
+            }
+            (true, speed) => screen.play.play(seconds, speed.factor()),
+            (false, _) => screen.play.play(seconds, 1.),
+        };
         screen.take(signals, info, text, link);
         screen.finish(info, link);
+    }
+
+    /// The same, unless a pause has only just begun (12.33).
+    pub fn go_on_in_time(&mut self, text: &Text, link: &Link) {
+        let pause = self.screen.as_ref().and_then(|screen| screen.play.pause());
+        if pause.is_none_or(|left| left <= PAUSE - PAUSE_BUTTON) {
+            self.go_on(text, link);
+        }
     }
 
     /// Ends a pause, or skips what is being watched.
@@ -169,7 +235,10 @@ impl Desk {
         let paused = screen.play.pause().is_some();
         let signals = match paused {
             true => screen.play.go_on(),
-            false => screen.play.skip(screen.next.is_none()),
+            false => {
+                screen.skipped = screen.watching();
+                screen.play.skip(screen.next.is_none())
+            }
         };
         screen.take(signals, info, text, link);
         screen.finish(info, link);
@@ -215,9 +284,18 @@ impl Screen {
             bursts: Vec::new(),
             look: None,
             told: None,
+            skipped: false,
             undo_open: false,
             stack: None,
+            since: Vec::new(),
+            since_open: false,
+            marks: Vec::new(),
         }
+    }
+
+    /// Whether this screen, put aside by the menu, still leads to what is known now.
+    fn continues(&self, now: &View, events: &[Shown]) -> bool {
+        events.is_empty() && self.next.as_ref().unwrap_or(&self.known) == now
     }
 
     /// Whether orders can be given now.
@@ -230,8 +308,18 @@ impl Screen {
         self.next.is_some()
     }
 
+    /// Whether the player's own turn begins after what they are watching.
+    pub fn catching_up(&self) -> bool {
+        let next = self.next.as_ref();
+        next.is_some_and(|next| next.turn.is_some())
+    }
+
     /// Plays events before the panels change.
     fn watch(&mut self, events: Vec<Shown>, now: View) {
+        if self.next.is_none() {
+            self.since.clear();
+            (self.since_open, self.skipped) = (false, false);
+        }
         self.play.add(events, &now);
         self.next = Some(now);
     }
@@ -267,6 +355,10 @@ impl Screen {
             self.known = next;
             self.hand.refresh(&self.known);
             (self.undo_open, self.stack) = (false, None);
+            if std::mem::take(&mut self.skipped) && !self.since.is_empty() {
+                self.since_open = true;
+                self.notes.clear();
+            }
         }
         self.play.settle(&self.known);
         let group = self.known.turn.as_ref().map(|turn| turn.group);
@@ -301,6 +393,19 @@ impl Screen {
                 Signal::Note(event) => {
                     if let Some((said, actor, alarm)) = self.describe(&event, info, text) {
                         let at = actor.and_then(|actor| self.place(actor));
+                        if self.watching() {
+                            if self.skipped {
+                                self.marks.extend(at.map(|at| (at, MARK_TIME)));
+                            }
+                            self.since.push(Note {
+                                text: said.clone(),
+                                at,
+                                alarm,
+                                age: 0.,
+                            });
+                            let extra = self.since.len().saturating_sub(MOST_SINCE);
+                            self.since.drain(..extra);
+                        }
                         self.note(said, at, alarm);
                     }
                 }
