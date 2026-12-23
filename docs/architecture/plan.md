@@ -67,11 +67,16 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 **Risk test first**
 - Draw 480 simple units. Make one [game version](client.md#asset-pipeline) of the Abrams and draw 200 of it. **Passes** on 2026-12-22 on the development computer, at 710 and 275 frames a second. On its weak built-in graphics the results were 112 and 50. The [minimum computer](delivery.md#performance-targets) is still to be tested. See the [drawing test](../../examples/drawing/README.md).
 
-**Accept**
-- Two people finish a match from either side on mouse and keyboard and on a gamepad.
-- Closing the program at any moment never takes back a permanent action.
-- The next player never sees the last player's private information.
-- Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests.
+**Accept**, results on 2026-12-22, Linux only. The stage is built and waits for the tests by people.
+
+| Test | Result |
+| --- | --- |
+| Two people finish a match from either side on mouse and keyboard and on a gamepad | **Waits for two people.** A scripted match with real mouse and keyboard input reached HQ capture, with one side only ending turns. A virtual gamepad went through the menus, moves, undo, pause and End |
+| Closing the program at any moment never takes back a permanent action | Passes. 1,000 random matches stopped and loaded again, a test that kills the program while it saves, and the game itself killed and continued |
+| The next player never sees the last player's private information | Passes in the hidden twin tests with HQ capture and saves, and in pictures of the handoff, pause and timeout. Two people should still try it |
+| Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests | **Waits for two computers.** Joining, a dropped connection, joining again and leaving work between two windows on one computer. The twin tests pass |
+
+**Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish). Infantry and HQs are simple shapes until their models are ready.
 
 ## Stage 3 — Basic editor
 

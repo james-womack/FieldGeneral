@@ -24,6 +24,21 @@ Show reachable tiles, path cost, target preview and the visible initiative list.
 
 **Exit test** — Finish a match from either side without developer controls.
 
+**Play it** — Run `cargo run --release --locked -p client`. Every button shows its key or gamepad button.
+
+| | Mouse and keyboard | Gamepad |
+| --- | --- | --- |
+| Select, then preview, then press again to act | Click, or arrows and Enter | D-pad or left stick and A |
+| Cancel | Right click or Escape | B |
+| Next unit | Tab | RB |
+| Undo, or hold for the list | U | X |
+| End turn | E | View |
+| Reach the other buttons | G | Y |
+| Menu | M | Menu |
+| Move, turn and zoom the camera | Drag or screen edge, Z and X, wheel | Right stick, press it, LT and RT |
+
+For two computers, one hosts under **Two computers on one network** and the other enters its local address. The host's firewall must allow TCP port 47620.
+
 ## 3. Build the basic map editor
 
 Use the same versioned map format as the match loader, starting with the first prototype map. Paint terrain, place HQs and starting units, assign owners, undo edits and launch a local test match. Validate bounds, legal placement and player starts. Save and reload without changing the map.

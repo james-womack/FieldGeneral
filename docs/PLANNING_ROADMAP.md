@@ -24,4 +24,5 @@ Open the relevant round for its decisions, dependencies and remaining work. Each
 
 ## Next, when requested
 
-1. [Stage 2](architecture/plan.md#stage-2--small-3d-match) of implementation, the small 3D match. [Stage 0](architecture/plan.md#stage-0--setup) and [stage 1](architecture/plan.md#stage-1--turn-order) are complete, except Windows checks, which wait for the end of [stage 3](architecture/plan.md#stage-3--basic-editor)
+1. Tests by people for [stage 2](architecture/plan.md#stage-2--small-3d-match), the small 3D match, which is built. [Stage 0](architecture/plan.md#stage-0--setup) and [stage 1](architecture/plan.md#stage-1--turn-order) are complete. Windows checks for all three wait for the end of stage 3
+2. [Stage 3](architecture/plan.md#stage-3--basic-editor), the basic editor
