@@ -151,6 +151,27 @@ def corners(k, count=4):
     return out[:count]
 
 
+def palm(to, x, y, h):
+    """A bent trunk with broad fronds, leaning toward the middle."""
+    spots = [Vector((x - .1 * t * t * h, y - .08 * t * t * h, h * t)) for t in (0, .35, .7, 1)]
+    for i, (a, b) in enumerate(zip(spots, spots[1:])):
+        cyl('Palm', to, a, b, .034 - .006 * i, 'Bark', r2=.028 - .005 * i, n=6)
+    top = spots[-1]
+    for i in range(8):
+        a = i * math.pi / 4 + .2
+        u, long = Vector((math.cos(a), math.sin(a), 0)), (.27, .22)[i % 2]
+        v = Vector((-u.y, u.x, 0)) * .045
+        ridge = [top + u * long * t + Vector((0, 0, z)) for t, z in ((0, .01), (.45, .07), (.8, .01), (1.05, -.09))]
+        down = Vector((0, 0, .028))
+        points = [ridge[0], ridge[1] - v - down, ridge[1], ridge[1] + v - down, ridge[2] - v * .8 - down, ridge[2], ridge[2] + v * .8 - down, ridge[3]]
+        faces = [(0, 1, 2), (0, 2, 3), (1, 4, 5, 2), (2, 5, 6, 3), (4, 7, 5), (5, 7, 6)]
+        colors = [tint('Oak', .85)] + [tint('Leaf light', q) for q in (.85, 1.1, .85, .9, 1.15, .9, 1.1)]
+        sheet('Frond', to, points + points, faces + [tuple(n + 8 for n in f[::-1]) for f in faces], colors + [shade(c, .7) for c in colors], flat=True)
+    for i in range(3):
+        a = i * 2.1
+        ball('Coconut', to, top + Vector((math.cos(a) * .035, math.sin(a) * .035, -.025)), .024, 'Bark', n=5, rows=3)
+
+
 def beach(to, k):
     for i in range(2 + k % 2):
         y0, half, bend = -.3 + i * .28 + ran.uniform(-.04, .04), ran.uniform(.2, .36), ran.uniform(.015, .04)
@@ -160,17 +181,10 @@ def beach(to, k):
         x, y = .33, -.3
         flat(to, [(x + math.cos(a * math.pi / 5) * (.045 if a % 2 else .018), y + math.sin(a * math.pi / 5) * (.045 if a % 2 else .018)) for a in range(10)], 'Petal pink', .006)
     if k == 3:
-        stone(to, .39, .36, .06, 'Rock light')
-        stone(to, .32, .41, .035, 'Rock light')
+        boulder(to, .38, .36, .11)
+        boulder(to, .25, .42, .06)
     if k == 4:  # One leaning palm in a corner.
-        base, top = Vector((.42, .42, 0)), Vector((.36, .37, .34))
-        cyl('Palm', to, base, (base + top) / 2 + Vector((.02, .02, 0)), .02, 'Bark', r2=.016, n=5)
-        cyl('Palm', to, (base + top) / 2 + Vector((.02, .02, 0)), top, .016, 'Bark', r2=.012, n=5)
-        for a in range(6):
-            u = Vector((math.cos(a * 1.047), math.sin(a * 1.047), 0))
-            v = Vector((-u.y, u.x, 0)) * .024
-            mid, end = top + u * .075 + Vector((0, 0, .03)), top + u * .15 - Vector((0, 0, .03))
-            mesh('Palm leaf', to, [top, mid - v, mid + v, end, top - Vector((0, 0, .008)), mid - Vector((0, 0, .012))], [(0, 1, 2), (1, 3, 2), (4, 2, 5), (4, 5, 1), (5, 2, 3), (5, 3, 1)], 'Leaf light' if a % 2 else 'Leaf', angle=10)
+        palm(to, .39, .39, .86)
 
 
 open_ground('beach', 'Beach', 5, 'Beach', 'Beach light', 'Beach wet', beach, weights=(4, 3, 4, 2, 1))
@@ -189,108 +203,255 @@ def swamp(to, k):
         for q in range(2):
             a = ran.uniform(0, 6)
             flat(to, blob(x + math.cos(a) * r * .6, y + math.sin(a) * r * .6, .022, n=6, wobble=.1), 'Lily', .009)
-        blades(to, sx * .41, sy * .41, 4, .15, 'Reed', w=.009, lean=.25, spread=.04)
-        blades(to, sx * .43, sy * .34, 3, .1, 'Grass', w=.012, lean=.4, spread=.03)
+        blades(to, sx * .41, sy * .41, 5, .26, 'Reed', w=.012, lean=.25, spread=.04)
+        blades(to, sx * .43, sy * .34, 3, .16, 'Grass', w=.015, lean=.4, spread=.04)
     if k in (1, 3):  # A dead tree.
         x, y = (-.41, .4) if k == 1 else (.4, -.41)
-        cyl('Dead tree', to, (x, y, 0), (x * .96, y, .24), .026, 'Bark', r2=.012, n=5)
-        cyl('Dead branch', to, (x * .97, y, .14), (x * .78, y * .92, .23), .011, 'Bark', r2=.004, n=4)
-        cyl('Dead branch', to, (x * .96, y, .2), (x * 1.08, y * 1.05, .3), .009, 'Bark', r2=.004, n=4)
+        cyl('Dead tree', to, (x, y, 0), (x * .95, y, .62), .042, 'Bark', r2=.016, n=6)
+        for z, dx, dy, up, r in ((.3, -.2, -.1, .17, .018), (.42, .1, .16, .2, .015), (.52, -.12, .1, .2, .012)):
+            sx, sy = (1 if x > 0 else -1), (1 if y > 0 else -1)
+            cyl('Dead branch', to, (x * .97, y, z), (x * .97 + dx * sx, y + dy * sy * .6, z + up), r, 'Bark', r2=.004, n=4)
     if k == 2:
-        cyl('Log', to, (.2, -.42, .02), (.42, -.36, .025), .026, 'Log', n=6)
+        lay_log(to, (.12, -.43, .04), (.46, -.3, .045), .042)
 
 
 open_ground('swamp', 'Swamp', 5, 'Swamp', 'Lily', 'Swamp dark', swamp, n=5)
 
 
+def turned(points, k):
+    """Places after k quarter turns, so that variants do not line up."""
+    a = (k % 4) * math.pi / 2
+    return [(x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)) for x, y in points]
+
+
+# Trees stand around an uneven clearing. The tallest are in the corners: seen from a diagonal, a tree there covers
+# the feet of a unit in the middle but not its head.
+ROUND = [(.36, .35), (-.34, .37), (-.37, -.35), (.35, -.36), (.42, .05), (-.03, .42), (-.41, -.02), (.05, -.41), (.41, .19), (-.19, .41), (-.41, -.2), (.18, -.41)]
+
+
+def grove(to, rows):
+    """Trees as (place in ROUND, kind, height), a little off their places."""
+    for i, kind, h in rows:
+        x, y = ROUND[i]
+        x, y = x + ran.uniform(-.025, .025), y + ran.uniform(-.025, .025)
+        room = .60 - max(abs(x), abs(y))
+        if kind in ('Pine', 'Fir'):
+            conifer(to, x, y, h, kind, width=min(.27, room / h / 1.1), tiers=4 if h > .75 else 3, n=6 if h > .75 else 5)
+        elif kind == 'Birch':
+            birch(to, x, y, h, lean=(-x * .15, -y * .15) if h < .9 else (0, 0))
+        else:
+            broadleaf(to, x, y, h, kind, width=min(.3, room / h / 1.32), lobes=3 if h > .75 else 2)
+
+
+def undergrowth(to, k, count):
+    for i in range(count):
+        a, r = 2.4 * i + k * 1.1, ran.uniform(.2, .33)
+        x, y = math.cos(a) * r, math.sin(a) * r
+        if i % 3 == 0:
+            bush(to, x, y, ran.uniform(.045, .065), ('Oak', 'Moss')[i % 2])
+        else:
+            blades(to, x, y, 4, ran.uniform(.07, .12), ('Grass', 'Grass light')[i % 2], w=.013, spread=.03)
+
+
+WOODS = [
+    # Dense conifers.
+    [(0, 'Pine', 1.12), (1, 'Fir', 1.24), (2, 'Pine', 1.02), (3, 'Fir', 1.14), (4, 'Fir', .82), (5, 'Pine', .9), (6, 'Pine', .78), (7, 'Fir', .86), (8, 'Pine', .56), (10, 'Fir', .6)],
+    # Broad-leaved.
+    [(0, 'Oak', 1.02), (1, 'Leaf', .92), (2, 'Oak', 1.1), (3, 'Leaf', 1.0), (4, 'Leaf', .72), (5, 'Oak', .8), (7, 'Oak', .7)],
+    # Mixed.
+    [(0, 'Fir', 1.2), (1, 'Oak', .98), (2, 'Pine', 1.08), (3, 'Leaf', .92), (4, 'Oak', .74), (5, 'Pine', .84), (6, 'Fir', .9), (7, 'Pine', .7), (11, 'Fir', .5)],
+    # A few giants.
+    [(0, 'Fir', 1.32), (2, 'Fir', 1.28), (3, 'Oak', 1.16), (5, 'Pine', .6), (6, 'Fir', .7), (1, 'Pine', .8), (4, 'Leaf', .58)],
+    # Young growth around one older tree.
+    [(0, 'Pine', .8), (1, 'Pine', 1.05), (2, 'Leaf', .82), (3, 'Fir', .92), (4, 'Pine', .62), (5, 'Fir', .56), (6, 'Pine', .68), (7, 'Pine', .6), (8, 'Fir', .44), (9, 'Pine', .46), (10, 'Fir', .5), (11, 'Pine', .42)],
+    # A fallen trunk.
+    [(0, 'Oak', 1.04), (1, 'Pine', 1.14), (2, 'Fir', 1.0), (4, 'Pine', .82), (5, 'Leaf', .74), (6, 'Pine', .74)],
+    # Rocks.
+    [(0, 'Pine', 1.16), (1, 'Fir', .96), (3, 'Pine', 1.08), (4, 'Fir', .78), (5, 'Pine', .86), (7, 'Fir', .7), (9, 'Pine', .52)],
+    # Birches.
+    [(0, 'Birch', 1.04), (1, 'Birch', .94), (2, 'Birch', 1.1), (3, 'Birch', .98), (4, 'Birch', .84), (6, 'Birch', .9), (7, 'Birch', .8), (5, 'Birch', .76)],
+    # Birches with dark firs.
+    [(0, 'Birch', 1.1), (1, 'Fir', 1.2), (2, 'Birch', 1.0), (3, 'Fir', 1.02), (4, 'Fir', .72), (5, 'Birch', .86), (6, 'Fir', .8), (7, 'Birch', .82)],
+]
+
+
 def forest(to, k):
-    """Trees in the corners, brush along the edges."""
-    for i, (sx, sy) in enumerate(corners(k, (4, 3, 4, 3, 4, 2)[k])):
-        x, y = sx * ran.uniform(.37, .41), sy * ran.uniform(.37, .41)
-        big = ran.uniform(.36, .5)
-        if (i + k) % 3:
-            pine(to, x, y, big, 'Pine')
-            if i < 3:
-                pine(to, x - sx * .02, y - sy * ran.uniform(.12, .15), big * .62, 'Pine')
-        else:
-            tree(to, x, y, big * .9)
-            if i < 3:
-                bush(to, x - sx * .13, y + sy * .01, .042, 'Leaf')
-    if k in (1, 3, 5):
-        sx, sy = corners(k)[3]
-        cyl('Log', to, (sx * .28, sy * .42, .022), (sx * .44, sy * .34, .026), .026, 'Log', n=6)
-        cyl('Stump', to, (sx * .41, sy * .22, 0), (sx * .41, sy * .22, .045), .032, 'Bark', r2=.027, n=6)
-        stone(to, sx * .26, sy * .36, .03)
+    grove(to, WOODS[k])
+    undergrowth(to, k, (4, 6, 4, 9, 4, 5, 5, 6, 5)[k])
+    if k == 5:
+        lay_log(to, (.17, -.42, .045), (.46, -.18, .05), .045)
+        cyl('Stump', to, (.42, -.43, 0), (.42, -.43, .1), .06, 'Bark', r2=.05, n=7)
+        cyl('Stump top', to, (.42, -.43, .1), (.42, -.43, .104), .042, 'Log', n=7)
+    if k == 6:
+        for x, y, r in ((-.37, -.38, .15), (-.24, -.42, .08), (-.43, -.21, .09), (.33, .24, .06)):
+            boulder(to, x, y, r)
+    if k == 3:
+        boulder(to, -.3, .3, .05, 'Rock', light='Moss')
 
 
-open_ground('forest', 'Forest', 6, 'Forest floor', 'Plains dark', 'Forest dark', forest, weights=(4, 4, 4, 3, 3, 1), n=6)
+ran.seed(41)
+open_ground('forest', 'Forest', 9, 'Forest floor', 'Moss', 'Forest dark', forest, weights=(4, 4, 5, 2, 2, 2, 2, 2, 2), n=5)
 
 
-def rolling(file, terrain, count, base, light, dark, tops, extra, n=8):
-    """Ground with knolls near its corners and a level middle."""
-    for k in range(count):
-        to = piece(file, f'{file}-{k + 1}', terrain=terrain, kind='ground', weight=(4, 4, 3, 3, 2)[k], turns=4)
-        rise, spots = [], [(ran.uniform(-.2, .2), ran.uniform(-.2, .2), .25, dark, .5)]
-        for i, (sx, sy) in enumerate(corners(k, tops[k % len(tops)])):
-            x, y = sx * ran.uniform(.3, .34), sy * ran.uniform(.3, .34)
-            rise.append((x, y, ran.uniform(.21, .26), ran.uniform(.12, .17)))
-            spots += [(x + .05, y + .05, .17, light, .95), (x - .09, y - .1, .12, dark, .7)]
-        ground(to, base, spots, n=n, rise=rise)
-        extra(to, k, rise)
+def reach(x, y, spurs, power, seed):
+    """Distance from the middle, strength of the spur in this direction, and the distance to the foot. The foot is
+    uneven and round, and only spurs run out into the corners of the tile."""
+    r = max(math.hypot(x, y), 1e-6)
+    a = math.atan2(y, x)
+    spur = min(1, sum(k * max(0, math.cos(a - math.radians(at))) ** power for at, k in spurs))
+    foot = .475 + .025 * math.sin(3 * a + seed) + .17 * spur
+    return r, spur, min(foot, .499 / max(abs(x) / r, abs(y) / r))
 
 
-def hill(to, k, rise):
-    for i, (x, y, r, h) in enumerate(rise):
-        if (i + k) % 2:
-            stone(to, x * 1.1, y * 1.1, .035, 'Rock light', z=h * .55)
-        else:
-            blades(to, x, y, 5, .06, 'Grass light', w=.012, spread=.03)
-    sx, sy = corners(k)[3]
-    blades(to, sx * .4, sy * .4, 5, .06, 'Grass', w=.012, spread=.03)
-    if k in (0, 3):
-        bush(to, sx * .37, sy * .42, .045, 'Leaf light')
+def high_ground(file, terrain, weights, make):
+    """Tiles that rise to a level place in the middle. `make` returns its height."""
+    for k, weight in enumerate(weights):
+        ran.seed(f'{file} {k}')
+        to = piece(file, f'{file}-{k + 1}', terrain=terrain, kind='ground', weight=weight, turns=4)
+        ob = S['pivots'][to]
+        ob['tile'] = json.dumps(dict(json.loads(ob['tile']), stand=make(to, k)))
 
 
-rolling('hill', 'Hill', 5, 'Hill', 'Hill light', 'Hill dark', (3, 4, 2, 3, 3), hill)
+def swell(top, lobes, seed, steps=0):
+    """A rounded hill. `lobes` are (direction in degrees, strength) of its spurs."""
+    def height(x, y):
+        r, spur, end = reach(x, y, lobes, 3, seed)
+        t = min(1, max(0, (end - r) / (end - .2)))
+        if steps:
+            t = min(1, (math.floor(t * steps) + smooth(min(1, t * steps % 1 * 2.2))) / steps)
+        full = smooth(t) ** (1.05 - .5 * spur)
+        return top * full * (1 + .12 * noise(x, y, seed) * t * (1 - t) * 4) + .006 * noise(x * 1.5, y * 1.5, seed) * t
+    return height
 
 
-def peak(to, x, y, r, h, snow=True):
-    """A faceted summit with a snow cap."""
-    n, a0 = 7, ran.uniform(0, 6)
-    rows = ((1, 0), (.8, .34), (.46, .68), (.1, 1))
-    rings = []
-    for q, z in rows:
-        rings.append([(x + math.cos(a0 + 2 * math.pi * i / n) * r * q * ran.uniform(.72, 1.2), y + math.sin(a0 + 2 * math.pi * i / n) * r * q * ran.uniform(.72, 1.2), h * z * (ran.uniform(.82, 1.16) if 0 < z < 1 else 1)) for i in range(n)])
-    # The foot stays inside the tile.
-    rings[0] = [(max(-.495, min(.495, px)), max(-.495, min(.495, py)), pz) for px, py, pz in rings[0]]
-    for k in range(3):
-        color = 'Snow' if k == 2 and snow else ('Rock dark', 'Rock', 'Rock light')[k]
-        mesh('Peak', to, rings[k] + rings[k + 1], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + ([tuple(range(n, 2 * n))] if k == 2 else []), color, angle=10)
+HILLS = [
+    dict(top=.22, lobes=((20, .9), (200, .6))),
+    dict(top=.27, lobes=((100, 1), (330, .7))),
+    dict(top=.19, lobes=((60, 1), (150, 1), (270, .8))),
+    dict(top=.25, lobes=((240, 1), (50, .4))),
+    dict(top=.24, lobes=((10, 1), (120, .5)), steps=3),
+    dict(top=.28, lobes=((180, .9), (300, .9))),
+    dict(top=.2, lobes=((45, .8), (225, .8))),
+]
+
+
+def hill(to, k):
+    look = HILLS[k]
+    top, height = look['top'], swell(**look, seed=k + 2)
+    base, light, dark, bare = (Vector(tint(c, 1)) for c in ('Hill', 'Hill light', 'Hill dark', 'Earth light'))
+
+    def paint(x, y, z, normal):
+        c = base.lerp(light, smooth(min(1, max(0, z / top))) * .85)
+        steep = smooth(min(1, max(0, (1 - normal.z) * 4.5)))
+        c = c.lerp(bare if k in (3, 4) else dark, steep * .55)
+        return shade(c, 1 + .07 * noise(x * 2, y * 2, k + 9))
+    relief(to, 12, height, paint, 'Hill', False)
+
+    def put(make, x, y, *rest, sink=.02, **more):
+        lifted(make, to, x, y, height(x, y) - sink, *rest, **more)
+    for x, y in turned(((.3, .27), (-.33, .16), (.08, -.37)), k):
+        put(blades, x, y, 4, ran.uniform(.07, .1), 'Grass light' if k % 2 else 'Grass', sink=.004, w=.013, spread=.03)
+    if k in (1, 5):  # Rock breaking through the slope.
+        for x, y, r in ((-.33, -.3, .1), (-.22, -.36, .06), (-.38, -.18, .055)):
+            put(boulder, x, y, r)
+    if k in (0, 4):
+        for x, y, r in ((.36, -.32, .07), (-.3, .36, .055)):
+            put(bush, x, y, r, 'Moss')
+    if k == 2:
+        put(broadleaf, -.36, .36, .72, 'Oak', width=.27, lobes=1)
+    if k == 3:
+        for x, y, h in ((.38, .36, .66), (.41, .2, .46)):
+            put(conifer, x, y, h, 'Pine', width=.22, tiers=3, n=5)
+    if k == 6:
+        put(boulder, .37, -.36, .085)
+        put(bush, .25, -.4, .055, 'Moss')
+    return top
+
+
+high_ground('hill', 'Hill', (4, 4, 3, 2, 3, 2, 3), hill)
+
+
+def massif(look, seed):
+    """A mountain with a small level place in the middle. `ridges` are (direction, strength) and make a slope full,
+    between them it falls away into gullies. `horns` are rocks beside the summit: (x, y, radius, height)."""
+    top, steps = look['top'], look.get('steps')
+
+    def height(x, y):
+        r, ridge, end = reach(x, y, look['ridges'], 6, seed)
+        rim = .22 + .02 * math.sin(5 * math.atan2(y, x) + seed * 2) + .07 * ridge
+        t = min(1, max(0, (end - r) / (end - rim)))
+        if steps and t < 1:
+            t = .35 * t + .65 * (math.floor(t * steps) + smooth(min(1, t * steps % 1 * 2))) / steps
+        rough = noise(x * 1.6, y * 1.6, seed)
+        z = top * t ** (1.35 - .5 * ridge + .3 * rough)
+        z += .07 * rough * min(1, 4 * t * (1 - t)) * min(1, t * 3)
+        for hx, hy, size, high in look.get('horns', ()):
+            d = math.hypot(x - hx, y - hy) / size
+            if d < 1:
+                rise = high * (1 - d) ** .9 * (1 + .3 * rough * d)
+                # Nothing of it reaches the summit or the border.
+                if rise > top:
+                    rise = top + (rise - top) * min(1, max(0, (r - .19) / .12))
+                z = max(z, rise * min(1, max(0, (.5 - max(abs(x), abs(y))) / .21)))
+        return z if r > .2 else top + .01 * rough * min(1, r / .1)
+    return height
+
+
+PEAKS = [
+    # Twin peak with a saddle.
+    dict(top=.58, ridges=((40, 1), (220, 1), (125, .5)), horns=((.27, .24, .42, 1.12), (-.28, -.23, .38, .95))),
+    # A long ridge.
+    dict(top=.55, ridges=((8, 1), (188, 1)), horns=((.31, .08, .36, .86), (-.32, -.06, .34, .78))),
+    # A broken crag.
+    dict(top=.6, ridges=((80, .7), (170, .6), (300, .9)), horns=((-.24, .28, .36, 1.12), (.05, .31, .24, 1.0), (-.32, .02, .26, .9)), rocks=7),
+    # Terraces.
+    dict(top=.6, ridges=((60, .8), (235, .8), (330, .5)), steps=3, horns=((.26, -.27, .36, .94),)),
+    # Pines low down.
+    dict(top=.55, ridges=((110, 1), (235, 1), (10, .5)), horns=((-.2, .29, .4, 1.02), (.1, .32, .3, .84)), pines=1),
+    # A single high shoulder above a long scree slope.
+    dict(top=.64, ridges=((135, 1), (45, .7), (225, .7)), horns=((-.26, .26, .46, 1.15),), rocks=5),
+    # A broad dome between gullies, without a peak.
+    dict(top=.62, ridges=((45, 1), (135, .9), (225, 1), (315, .9)), rocks=3),
+    # A hollow below a wall of rock.
+    dict(top=.55, ridges=((80, .8), (200, .8), (315, .8)), horns=((.3, .17, .38, 1.08), (.3, -.12, .28, .86), (.08, .32, .3, .88)), pines=2),
+]
 
 
 def mountain(to, k):
-    for i, (sx, sy) in enumerate(corners(k, (3, 2, 4, 3, 2)[k])):
-        big = ran.uniform(.34, .48) if i < 2 else ran.uniform(.18, .28)
-        x, y = sx * ran.uniform(.3, .33), sy * ran.uniform(.3, .33)
-        peak(to, x, y, .19, big, i < 2)
-        # A lower shoulder beside it, along the edge.
-        peak(to, x * .5 if i % 2 else x * 1.18, y * 1.18 if i % 2 else y * .45, .12, big * .42, False)
-    sx, sy = corners(k)[3]
-    if k in (1, 4):
-        stone(to, sx * .36, sy * .36, .07, 'Rock')
-        stone(to, sx * .26, sy * .41, .04, 'Rock light')
-        pine(to, sx * .43, sy * .25, .2, 'Pine')
+    look = PEAKS[k]
+    top, height = look['top'], massif(look, k + 1)
+    tones = {c: Vector(tint(c, 1)) for c in ('Mountain', 'Rock', 'Rock light', 'Rock dark', 'Scree', 'Snow', 'Moss')}
+
+    def paint(x, y, z, normal):
+        spot = noise(x * 3, y * 3, k + 5)
+        if z > max(.84, top + .16) - .03 * spot and normal.z > .2:
+            return shade(tones['Snow'], 1)
+        steep = min(1, max(0, (.8 - normal.z) / .5))
+        c = tones['Rock light'].lerp(tones['Rock dark'], smooth(steep))
+        if math.hypot(x, y) < .27 + .08 * spot and steep < .4:  # Worn stone and gravel on the summit.
+            c = tones['Rock'].lerp(tones['Scree'], .5 + .5 * spot)
+        if z < top * .42 and steep < .75:
+            c = c.lerp(tones['Scree' if spot > -.1 else 'Moss' if 'pines' in look else 'Mountain'], .75)
+        return shade(c, 1 + .1 * spot + ran.uniform(-.05, .05))
+    relief(to, 18, height, paint, 'Mountain', True, jitter=.26)
+    # Fallen rock at the foot.
+    for i in range(look.get('rocks', 2)):
+        a, q = 2.4 * i + k * 1.7, ran.uniform(.52, .58)
+        x, y = max(-.44, min(.44, math.cos(a) * q)), max(-.44, min(.44, math.sin(a) * q))
+        boulder(to, x, y, ran.uniform(.035, .075), z=height(x, y) - .02)
+    if 'pines' in look:
+        for (x, y), h in zip(turned(((.41, -.4), (.43, -.26), (.28, -.43)), look['pines']), (.52, .4, .44)):
+            lifted(conifer, to, x, y, height(x, y) - .03, h, 'Fir', width=.22, tiers=3, n=5)
+    return top
 
 
-for k in range(5):
-    to = piece('mountain', f'mountain-{k + 1}', terrain='Mountain', kind='ground', weight=(4, 3, 3, 3, 2)[k], turns=4)
-    ground(to, 'Mountain', [(ran.uniform(-.25, .25), ran.uniform(-.25, .25), .3, ('Rock light', 'Rock dark')[i % 2], .7) for i in range(3)], n=6)
-    mountain(to, k)
+high_ground('mountain', 'Mountain', (3, 3, 3, 3, 3, 3, 2, 3), mountain)
+ran.seed(7)
 
 
 def house(to, x, y, w, d, h, wall, roof, along=True):
     box('House', to, (x, y, h / 2), (w, d, h), wall, 0)
-    o, top = .014, h + min(w, d) * .42
+    o, top = .018, h + min(w, d) * .55
     if along is None:
         box('Flat roof', to, (x, y, h + .006), (w + .016, d + .016, .014), roof, 0)
         box('Roof hatch', to, (x + w * .18, y - d * .1, h + .028), (w * .3, d * .3, .035), 'Wall grey', 0)
@@ -300,22 +461,23 @@ def house(to, x, y, w, d, h, wall, roof, along=True):
     else:
         a, b = [[(x - w / 2 - o, py, h), (x, py, top), (x + w / 2 + o, py, h)] for py in (y - d / 2 - o, y + d / 2 + o)]
         mesh('Roof', to, a + b, [(2, 1, 0), (3, 4, 5), (1, 4, 3, 0), (2, 5, 4, 1), (0, 3, 5, 2)], roof, angle=10)
-    floors = max(1, round(h / .085))
+    floors = max(1, round(h / .17))
     for f in range(floors):
         z = h * (f + .55) / floors
         for s in (-1, 1):
             for q in (-.24, .24):
                 for c, u, out in (((x + s * (w / 2 + .002), y + q * d, z), (0, s * d * .1, 0), 0), ((x + q * w, y + s * (d / 2 + .002), z), (-s * w * .1, 0, 0), 0)):
-                    c, u, v = Vector(c), Vector(u), Vector((0, 0, .017))
+                    c, u, v = Vector(c), Vector(u), Vector((0, 0, .036))
                     mesh('Pane', to, [c - u - v, c + u - v, c + u + v, c - u + v], [(0, 1, 2, 3)], 'Pane', angle=10)
 
 
+# A cottage is a little taller than a soldier with its roof, a block up to four floors.
 HOUSES = [
-    [(.2, .19, .17, 'Wall', 'Tile roof', True), (.19, .2, .3, 'Wall grey', 'Slate roof', None), (.2, .18, .15, 'Wall', 'Slate roof', False), None],
-    [(.19, .19, .33, 'Wall', 'Street', None), (.2, .18, .16, 'Wall grey', 'Tile roof', True), None, (.18, .2, .2, 'Wall', 'Tile roof', False)],
-    [(.2, .2, .18, 'Wall grey', 'Tile roof', False), (.18, .19, .17, 'Wall', 'Tile roof', True), (.19, .19, .25, 'Wall', 'Slate roof', None), (.17, .19, .15, 'Wall grey', 'Slate roof', False)],
-    [(.2, .2, .36, 'Wall grey', 'Slate roof', None), None, (.2, .2, .28, 'Wall', 'Street', None), (.2, .18, .16, 'Wall', 'Tile roof', True)],
-    [(.2, .18, .17, 'Wall', 'Slate roof', True), (.2, .18, .16, 'Wall', 'Tile roof', True), None, None],
+    [(.23, .22, .34, 'Wall', 'Tile roof', True), (.22, .23, .7, 'Wall grey', 'Slate roof', None), (.23, .21, .3, 'Wall', 'Slate roof', False), None],
+    [(.22, .22, .78, 'Wall', 'Street', None), (.23, .21, .32, 'Wall grey', 'Tile roof', True), None, (.21, .23, .42, 'Wall', 'Tile roof', False)],
+    [(.23, .23, .36, 'Wall grey', 'Tile roof', False), (.21, .22, .32, 'Wall', 'Tile roof', True), (.22, .22, .56, 'Wall', 'Slate roof', None), (.2, .22, .3, 'Wall grey', 'Slate roof', False)],
+    [(.23, .23, .86, 'Wall grey', 'Slate roof', None), None, (.23, .23, .6, 'Wall', 'Street', None), (.23, .21, .34, 'Wall', 'Tile roof', True)],
+    [(.23, .21, .34, 'Wall', 'Slate roof', True), (.23, .21, .3, 'Wall', 'Tile roof', True), None, None],
 ]
 for k, rows in enumerate(HOUSES):
     to = piece('urban', f'urban-{k + 1}', terrain='Urban', kind='ground', weight=(4, 3, 3, 3, 2)[k], turns=4)
@@ -331,8 +493,8 @@ for k, rows in enumerate(HOUSES):
             house(to, sx * .375, sy * .375, w, d, h, wall, roof, along)
         else:
             flat(to, [(sx * .36 + a * .125, sy * .36 + b * .125) for a, b in CORNERS], 'Plains dark', .003)
-            tree(to, sx * .4, sy * .4, .26, 'Leaf')
-            bush(to, sx * .29, sy * .42, .035, 'Leaf')
+            broadleaf(to, sx * .37, sy * .37, .84, 'Leaf', width=.21, lobes=2, lean=(0, 0))
+            bush(to, sx * .29, sy * .43, .055, 'Moss')
 
 # Edges where land meets land. Those later in `spread` lie under.
 for file, terrain, color in (('forest', 'Forest', 'Forest floor'), ('hill', 'Hill', 'Hill'), ('swamp', 'Swamp', 'Swamp'), ('mountain', 'Mountain', 'Mountain')):
@@ -495,13 +657,13 @@ for y in (-.36, .36):
     lathe('Pier', to, (0, y, -1.0), (0, 0, 1), [(0, .055), (.94, .045)], 'Wall grey', n=8, angle=10)
 to = piece('bridge', 'bridge-rail-1', kind='rail', terrain='Bridge', weight=1, turns=1)
 box('Curb', to, (.485, 0, .012), (.03, 1, .024), 'Wall grey', 0)
-box('Rail', to, (.485, 0, .078), (.014, 1, .012), 'Wall', 0)
+box('Rail', to, (.485, 0, .16), (.018, 1, .018), 'Wall', 0)
 for i in range(5):
-    box('Rail post', to, (.485, -.4 + i * .2, .045), (.014, .02, .06), 'Wall', 0)
+    box('Rail post', to, (.485, -.4 + i * .2, .085), (.018, .026, .14), 'Wall', 0)
 
 # Loose props. The game places, turns and scales them.
 P = dict(terrain='', kind='prop')
-for k, (count, h, c) in enumerate(((5, .06, 'Grass'), (7, .05, 'Grass light'), (4, .085, 'Grass'))):
+for k, (count, h, c) in enumerate(((5, .075, 'Grass'), (7, .06, 'Grass light'), (4, .11, 'Grass'))):
     blades(piece('props', f'grass-{k + 1}', scale=(.8, 1.3), **P), 0, 0, count, h, c, w=.012, spread=.025)
 for k, c in enumerate(('Petal', 'Petal pink')):
     to = piece('props', f'flower-{k + 1}', scale=(.8, 1.2), **P)
@@ -509,25 +671,25 @@ for k, c in enumerate(('Petal', 'Petal pink')):
     for x, y, z in ((.02, .01, .055), (-.025, .015, .045), (.0, -.03, .05)):
         cyl('Stem', to, (x, y, 0), (x, y, z), .003, 'Grass', n=3)
         ball('Petals', to, (x, y, z), (.014, .014, .008), c, n=5, rows=2)
-for k, r in enumerate((.035, .05, .028)):
+for k, r in enumerate((.05, .08, .04)):
     to = piece('props', f'stone-{k + 1}', scale=(.7, 1.3), **P)
     stone(to, 0, 0, r, 'Rock light' if k != 1 else 'Rock')
     if k == 2:
-        stone(to, .045, .02, r * .7, 'Rock light')
-for k, c in enumerate(('Leaf', 'Pine light')):
-    bush(piece('props', f'bush-{k + 1}', scale=(.8, 1.25), **P), 0, 0, .05, c)
+        stone(to, .065, .03, r * .7, 'Rock light')
+for k, c in enumerate(('Oak', 'Moss')):
+    bush(piece('props', f'bush-{k + 1}', scale=(.8, 1.25), **P), 0, 0, .085, c)
 to = piece('props', 'cactus-1', scale=(.8, 1.2), **P)
-cyl('Cactus', to, (0, 0, 0), (0, 0, .11), .018, 'Cactus', r2=.014, n=6)
-ball('Cactus', to, (0, 0, .11), .015, 'Cactus', n=6, rows=3)
-for s, z in ((1, .05), (-1, .065)):
-    cyl('Cactus arm', to, (0, 0, z), (0, s * .035, z), .009, 'Cactus', n=5)
-    cyl('Cactus arm', to, (0, s * .035, z - .004), (0, s * .035, z + .035), .01, 'Cactus', r2=.006, n=5)
+cyl('Cactus', to, (0, 0, 0), (0, 0, .34), .04, 'Cactus', r2=.034, n=7)
+ball('Cactus', to, (0, 0, .34), .034, 'Cactus', n=7, rows=3)
+for q, z in ((1, .14), (-1, .19)):
+    cyl('Cactus arm', to, (0, 0, z), (0, q * .085, z), .022, 'Cactus', n=5)
+    cyl('Cactus arm', to, (0, q * .085, z - .012), (0, q * .085, z + .1), .024, 'Cactus', r2=.015, n=5)
 to = piece('props', 'cactus-2', scale=(.8, 1.2), **P)
-ball('Cactus', to, (0, 0, .022), (.032, .032, .03), 'Cactus', n=7, rows=3, low=-.7)
-ball('Cactus', to, (.04, .02, .014), (.02, .02, .02), 'Cactus', n=6, rows=3, low=-.7)
-ball('Cactus flower', to, (0, 0, .052), .01, 'Petal pink', n=5, rows=2)
+ball('Cactus', to, (0, 0, .05), (.07, .07, .066), 'Cactus', n=7, rows=3, low=-.7)
+ball('Cactus', to, (.09, .04, .032), (.045, .045, .045), 'Cactus', n=6, rows=3, low=-.7)
+ball('Cactus flower', to, (0, 0, .115), .02, 'Petal pink', n=5, rows=2)
 to = piece('props', 'brush-1', scale=(.8, 1.3), **P)
-blades(to, 0, 0, 6, .05, 'Reed', w=.008, lean=.9, spread=.015)
+blades(to, 0, 0, 6, .1, 'Reed', w=.012, lean=.9, spread=.03)
 to = piece('props', 'crack-1', scale=(.8, 1.3), **P)
 crack(to, -.08, 0, 0, .16, 'Desert dark', .004)
 to = piece('props', 'tracks-1', scale=(1, 1), **P)
@@ -538,9 +700,9 @@ for y in (.035, -.035):
 
 for k in range(2):
     to = piece('props', f'log-{k + 1}', scale=(.8, 1.1), **P)
-    cyl('Log', to, (-.07, 0, .018), (.07, .01, .02), .02, 'Log', n=6)
+    cyl('Log', to, (-.12, 0, .032), (.12, .015, .034), .036, 'Log', n=6)
     if k:
-        cyl('Branch', to, (.01, 0, .02), (.03, .045, .045), .008, 'Log', n=4)
+        cyl('Branch', to, (.02, 0, .035), (.05, .08, .08), .014, 'Log', n=4)
 to = piece('props', 'mushroom-1', scale=(.8, 1.2), **P)
 for x, y, h in ((0, 0, .035), (.03, .015, .025)):
     cyl('Stalk', to, (x, y, 0), (x, y, h), .005, 'Snow', n=4)
@@ -549,14 +711,23 @@ for k, c in enumerate(('Snow', 'Petal pink')):
     to = piece('props', f'shell-{k + 1}', scale=(.8, 1.2), **P)
     lathe('Shell', to, (0, 0, .008), (1, .3, .1), [(0, .014), (.02, .01), (.035, .002)], c, n=6, angle=10)
 to = piece('props', 'reed-1', scale=(.8, 1.2), **P)
-blades(to, 0, 0, 6, .12, 'Reed', w=.008, lean=.25, spread=.03)
+blades(to, 0, 0, 6, .22, 'Reed', w=.012, lean=.25, spread=.04)
 to = piece('props', 'lamp-1', scale=(.95, 1.05), **P)
-cyl('Lamp post', to, (0, 0, 0), (0, 0, .15), .006, 'Pane', n=5)
-ball('Lamp', to, (0, 0, .155), .014, 'Petal', n=6, rows=4)
+cyl('Lamp post', to, (0, 0, 0), (0, 0, .5), .011, 'Pane', n=5)
+ball('Lamp', to, (0, 0, .51), .03, 'Petal', n=6, rows=4)
 to = piece('props', 'barrel-1', scale=(.9, 1.1), **P)
-cyl('Barrel', to, (0, 0, 0), (0, 0, .045), .017, 'Slate roof', n=7)
-box('Box', to, (.04, .012, .016), (.032, .032, .032), 'Log', 0)
+cyl('Barrel', to, (0, 0, 0), (0, 0, .13), .045, 'Slate roof', n=8)
+box('Box', to, (.105, .03, .045), (.09, .09, .09), 'Log', 0)
 
+# Single trees for the land around the board.
+for k, (c, h, width) in enumerate((('Pine', 1.1, .24), ('Fir', 1.28, .2), ('Pine', .88, .25), ('Fir', 1.0, .23))):
+    conifer(piece('trees', f'pine-{k + 1}', scale=(.9, 1.1), **P), 0, 0, h, c, width=width, tiers=5, n=6)
+for k, (c, h, width) in enumerate((('Oak', 1.08, .25), ('Leaf', .92, .26), ('Oak', .86, .28), ('Leaf', 1.16, .22))):
+    broadleaf(piece('trees', f'leaf-{k + 1}', scale=(.9, 1.1), **P), 0, 0, h, c, width=width)
+for k, h in enumerate((1.14, .94)):
+    birch(piece('trees', f'birch-{k + 1}', scale=(.9, 1.1), **P), 0, 0, h)
+
+# Hills and mountains bring their own rocks and grass, since loose props would stand below their slopes.
 SCATTER = [
     ('Plains', (1, 4), {'grass-1': 5, 'grass-2': 5, 'grass-3': 3, 'flower-1': 1.2, 'flower-2': .8, 'stone-1': 1, 'stone-3': 1, 'bush-1': .7, 'tracks-1': .3}),
     ('Desert', (0, 3), {'stone-1': 3, 'stone-2': 1.5, 'stone-3': 3, 'cactus-1': 1, 'cactus-2': 1.2, 'brush-1': 2.5, 'crack-1': 1.5, 'tracks-1': .3}),
@@ -564,8 +735,6 @@ SCATTER = [
     ('Forest', (1, 4), {'grass-1': 4, 'grass-3': 4, 'bush-1': 2, 'bush-2': 2, 'mushroom-1': 1.5, 'log-1': .7, 'stone-1': 1}),
     ('Swamp', (1, 3), {'reed-1': 5, 'grass-3': 3, 'log-2': 1, 'stone-1': .7}),
     ('Beach', (0, 3), {'shell-1': 3, 'shell-2': 3, 'stone-3': 2, 'log-2': .7, 'brush-1': 1.5}),
-    ('Hill', (1, 3), {'grass-1': 4, 'grass-2': 4, 'stone-1': 2, 'stone-2': 1, 'flower-1': 1}),
-    ('Mountain', (0, 2), {'stone-1': 3, 'stone-2': 3, 'stone-3': 2, 'grass-2': 1}),
     ('Urban', (0, 2), {'lamp-1': 3, 'barrel-1': 1.5, 'grass-1': 1}),
 ]
 # Where two of these meet, the one further left spreads its fringe over the other.

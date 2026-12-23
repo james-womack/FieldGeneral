@@ -9,6 +9,7 @@ import json
 import re
 import struct
 import sys
+from math import hypot
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -235,14 +236,15 @@ def check(entry, folder):
     return len(problems)
 
 
-TILES = {'Forest': 800, 'Urban': 800, 'Mountain': 800, 'Water': 320, 'Hill': 320, 'Swamp': 320}
+TILES = {'Forest': 1400, 'Urban': 800, 'Mountain': 900, 'Water': 320, 'Hill': 450, 'Swamp': 320, 'Beach': 420}
+LEAST = {'Forest': 8, 'Mountain': 7, 'Hill': 6}
 
 
 def check_land():
     """Pieces of the board: files, triangles, borders that join, variants, and names used by the scatter lists."""
     text = (MODELS / 'terrain.ron').read_text()
     problems, files, borders, kinds, most = [], {}, {}, {}, {}
-    row = r'\(mesh: "([^"]+)", file: "([^"]+)", terrain: "(\w*)", kind: "(\w+)", sides: \(([^)]*)\), weight: ([\d.]+), turns: (\d)\)'
+    row = r'\(mesh: "([^"]+)", file: "([^"]+)", terrain: "(\w*)", kind: "(\w+)", sides: \(([^)]*)\), weight: ([\d.]+), turns: (\d)(?:, stand: ([\d.]+))?\)'
     pieces = re.findall(row, text)
     props = re.findall(r'\(mesh: "([^"]+)", file: "([^"]+)", scale:', text)
     for name, file, *rest in pieces + props:
@@ -257,11 +259,11 @@ def check_land():
         count = g.doc['accessors'][part[0]['indices']]['count'] // 3
         terrain, kind = rest[:2] if rest else ('', 'prop')
         most[terrain or kind] = max(count, most.get(terrain or kind, 0))
-        if count > TILES.get(terrain, 200):
+        if count > TILES.get(terrain, 160 if '/trees' in file else 200):
             problems.append(f'{name} has {count} triangles')
         if kind == 'ground':
             kinds[terrain] = kinds.get(terrain, 0) + 1
-            edge = [(round(p[1], 4), c) for p, c in zip(places, colors) if max(abs(p[0]), abs(p[2])) > .4999 and p[1] < .002]
+            edge = [(round(p[1], 4), c) for p, c in zip(places, colors) if abs(max(abs(p[0]), abs(p[2])) - .5) < 1e-5 and p[1] < .002]
             borders.setdefault(terrain, set()).update(c for _, c in edge)
             if any(z for z, _ in edge):
                 problems.append(f'{name} is not level at its border')
@@ -274,12 +276,18 @@ def check_land():
                         break
         if kind in ('ground', 'path', 'water', 'deck') and max(max(abs(p[0]), abs(p[2])) for p in places) > .5 + (.12 if terrain in ('Forest', 'Urban', 'Beach', 'Swamp', 'Hill', 'Mountain') else .02):
             problems.append(f'{name} leaves its tile')
-        if kind == 'ground' and any(p[1] > .06 and abs(p[0]) < .17 and abs(p[2]) < .17 for p in places):
-            problems.append(f'{name} has something in the middle')
+        if kind == 'ground':
+            stand, high = float(rest[5] or 0), terrain in ('Hill', 'Mountain')
+            middle = [p[1] - stand for p in places if hypot(p[0], p[2]) < .2]
+            # Undergrowth of a forest reaches into its clearing, trees do not.
+            if max(map(abs, middle)) > (.03 if high else .2 if terrain == 'Forest' else .06):
+                problems.append(f'{name} has something in the middle')
+            if high and stand == 0 or max(p[1] for p in places) > (1.45 if terrain == 'Forest' else 1.15):
+                problems.append(f'{name} has a wrong height')
     for terrain, colors in borders.items():
         if len(colors) > 1:
             problems.append(f'the tiles of {terrain} have {len(colors)} border colors')
-        if kinds[terrain] < 4:
+        if kinds[terrain] < LEAST.get(terrain, 4):
             problems.append(f'{terrain} has only {kinds[terrain]} variants')
     known = {name for name, _ in props}
     scatter = re.findall(r'\("([\w-]+)", [\d.]+\)', text)
