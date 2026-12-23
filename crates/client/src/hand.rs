@@ -2,7 +2,6 @@
 //! (12.13–12.19). Every judgment comes from the shared previews.
 
 use rules::{
-    actor::Kind,
     board::Tile,
     command::{GroupOrder, Handle},
     data::Data,
@@ -104,7 +103,7 @@ impl Hand {
     pub fn preview(&self, data: &Data, view: &View) -> Option<Preview> {
         let tile = self.pointed?;
         let own = self.own(view)?;
-        if own.tile == tile || view.turn.is_none() || own.kind == Kind::Hq {
+        if own.tile == tile || view.turn.is_none() || own.kind.is_building() {
             return None;
         }
         let able = self.able(view);
@@ -167,14 +166,14 @@ impl Hand {
     /// An own unit or building to select at this tile. Pressing again picks what else is there.
     fn pick(&self, view: &View, tile: Tile) -> Option<Handle> {
         let mut here: Vec<&Own> = view.own.iter().filter(|own| own.tile == tile).collect();
-        here.sort_by_key(|own| own.kind == Kind::Hq);
+        here.sort_by_key(|own| own.kind.is_building());
         let at = here.iter().position(|own| Some(own.actor) == self.selected);
         match at {
             Some(at) => here.get(at + 1).or(here.first()).map(|own| own.actor),
             None => {
                 // An own HQ alone does not stop a selected unit from moving onto it.
                 let first = here.first()?;
-                let onto = first.kind == Kind::Hq && self.able(view).is_some();
+                let onto = first.kind.is_building() && self.able(view).is_some();
                 (!onto).then_some(first.actor)
             }
         }
@@ -188,8 +187,8 @@ impl Hand {
         let own = view.own.iter().filter(|own| own.tile == tile);
         let others = view.others.iter().filter(|other| other.tile == tile);
         let mut here: Vec<(bool, Handle)> = own
-            .map(|own| (own.kind == Kind::Hq, own.actor))
-            .chain(others.map(|other| (other.kind == Kind::Hq, other.actor)))
+            .map(|own| (own.kind.is_building(), own.actor))
+            .chain(others.map(|other| (other.kind.is_building(), other.actor)))
             .collect();
         here.sort();
         let at = here
@@ -217,13 +216,13 @@ impl Hand {
 
 pub fn enemy_at(view: &View, tile: Tile) -> Option<&Other> {
     let mut others = view.others.iter();
-    others.find(|other| other.tile == tile && other.in_sight && other.kind != Kind::Hq)
+    others.find(|other| other.tile == tile && other.in_sight && other.kind.is_unit())
 }
 
 #[cfg(test)]
 mod tests {
     use rules::{
-        actor::Opening,
+        actor::{Kind, Opening},
         command::{GroupNumber, PlayerId},
         data::{BUILT_IN, Terrain},
         numbers::Quarters,
@@ -246,7 +245,10 @@ mod tests {
             health: Some(100),
             rest: false,
             suspended: false,
-            capturing: None,
+            job: None,
+            claims: false,
+            advanced: false,
+            orders: vec![],
             activation: Some(Activation {
                 opening: Opening::CanAct,
                 ap: 2,
@@ -261,6 +263,9 @@ mod tests {
             tile: Tile::new(x, 0),
             health,
             in_sight: true,
+            claims: false,
+            working: false,
+            advanced: false,
         };
         let entry = |actor| Entry {
             actor: Handle(actor),
@@ -274,7 +279,7 @@ mod tests {
             own: vec![own(0, "infantry", 1), own(1, "tank", 2)],
             others: vec![
                 other(2, unit(&data, "tank"), 4, Some(100)),
-                other(3, Kind::Hq, 0, None),
+                other(3, Kind::Building(rules::data::Building::Hq), 0, None),
             ],
             forecast: Forecast {
                 entries: vec![entry(1), entry(0)],
@@ -283,8 +288,12 @@ mod tests {
             turn: Some(Turn {
                 group: GroupNumber(1),
                 actions: vec![],
+                scanned: vec![],
             }),
             next_command: 0,
+            hq: Handle(9),
+            money: 0,
+            draw: view::DrawOffer::default(),
             eliminated: vec![],
             outcome: None,
         };

@@ -12,13 +12,13 @@ use core::mem;
 use rules::{
     actor::Kind,
     board::Tile,
-    combat::detects,
-    command::{ActorId, PlayerId},
+    combat::{detects, sees_tile},
+    command::{ActorId, Job, PlayerId},
+    data::Terrain,
 };
 
 use crate::{
     event::{Event, EventKind, Players, SightChange, WakeCause},
-    setup::Setup,
     state::{Action, Actor, Effect, Known, State},
 };
 
@@ -26,7 +26,7 @@ impl State {
     pub(crate) fn sight(&self, kind: Kind) -> u32 {
         match kind {
             Kind::Unit(unit) => self.setup.data.unit_values(unit).sight,
-            Kind::Hq => self.setup.data.match_values.building_sight,
+            Kind::Building(_) => self.setup.data.match_values.building_sight,
         }
     }
 
@@ -37,19 +37,65 @@ impl State {
 
     /// The same for an actor of this kind on any tile.
     pub(crate) fn detects_from(&self, kind: Kind, from: Tile, tile: Tile) -> bool {
-        let Setup { data, board, .. } = &self.setup;
+        let (data, board) = (&self.setup.data, &self.now.board);
         detects(data, board, self.sight(kind), from, tile)
     }
 
-    /// Whether a player sees who is on a tile now. Trees show their ground from farther away, but
-    /// that never clears a marker.
+    /// Whether a player sees who is on a tile now, as far as they were shown. Trees show their
+    /// ground from farther away, but that never clears a marker.
     pub fn sees(&self, player: PlayerId, tile: Tile) -> bool {
-        let mut actors = self.now.actors.values();
-        actors.any(|actor| actor.owner == Some(player) && self.detects(actor, tile))
+        let fresh = &self.now.players[player.index()].fresh;
+        self.scanned(player, tile)
+            || self.now.actors.iter().any(|(&id, actor)| {
+                actor.owner == Some(player)
+                    && self.detects(actor, tile)
+                    && !fresh.iter().any(|fresh| fresh.unit == id)
+            })
     }
 
-    /// Everyone but `player` who sees a tile now.
-    pub(crate) fn others_seeing(&self, player: PlayerId, tile: Tile) -> Players {
+    /// The same with deployed units the player does not know about yet.
+    fn really_sees(&self, player: PlayerId, tile: Tile) -> bool {
+        let mut actors = self.now.actors.values();
+        self.scanned(player, tile)
+            || actors.any(|actor| actor.owner == Some(player) && self.detects(actor, tile))
+    }
+
+    /// Whether a Radar scan of the open group shows a tile to a player.
+    fn scanned(&self, player: PlayerId, tile: Tile) -> bool {
+        let group = self
+            .now
+            .open
+            .as_ref()
+            .filter(|group| group.player == player);
+        let mut actions = group.into_iter().flat_map(|group| &group.actions);
+        actions
+            .any(|action| matches!(&action.effect, Effect::Scanned(tiles) if tiles.contains(&tile)))
+    }
+
+    /// Every tile the player in control sees only because of a scan.
+    pub fn scans(&self) -> BTreeSet<Tile> {
+        let actions = self.now.open.iter().flat_map(|group| &group.actions);
+        let scans = actions.filter_map(|action| match &action.effect {
+            Effect::Scanned(tiles) => Some(tiles),
+            _ => None,
+        });
+        scans.flatten().copied().collect()
+    }
+
+    /// Whether a player sees the ground of a tile.
+    fn sees_ground(&self, player: PlayerId, tile: Tile) -> bool {
+        let (data, board) = (&self.setup.data, &self.now.board);
+        self.sees(player, tile)
+            || self.now.actors.iter().any(|(&id, actor)| {
+                actor.owner == Some(player)
+                    && actor.works()
+                    && !self.is_fresh(id)
+                    && sees_tile(data, board, self.sight(actor.kind), actor.tile, tile)
+            })
+    }
+
+    /// Everyone but `player` who is shown a tile now.
+    pub(crate) fn others_shown(&self, player: PlayerId, tile: Tile) -> Players {
         let mut seen = Players::default();
         for other in self.players() {
             if other != player && self.sees(other, tile) {
@@ -59,17 +105,86 @@ impl State {
         seen
     }
 
-    /// Where opponents may know an actor to be, before moves that can still be undone.
-    fn committed_tile(&self, id: ActorId, actor: &Actor) -> Tile {
-        let mut actions = self.now.open.iter().flat_map(|group| &group.actions);
-        actions
-            .find_map(|action| match &action.effect {
-                Effect::Moved(moved) if action.actor == id && action.lock.is_none() => {
-                    Some(moved.from)
+    /// Tells a player about their deployments, the oldest first, and what those units see.
+    pub(crate) fn reveal(&mut self, player: PlayerId, events: &mut Vec<Event>) {
+        while !self.now.players[player.index()].fresh.is_empty() {
+            self.reveal_one(player, events);
+        }
+    }
+
+    fn reveal_one(&mut self, player: PlayerId, events: &mut Vec<Event>) {
+        let before = self.known(player).clone();
+        let fresh = self.now.players[player.index()].fresh.remove(0);
+        let deployed = EventKind::Deployed {
+            player,
+            producer: fresh.producer,
+            number: fresh.order,
+            unit: fresh.unit,
+            kind: fresh.kind,
+            tile: fresh.tile,
+        };
+        self.push(events, deployed);
+        self.look(player);
+        self.tell(player, &before, events);
+    }
+
+    /// Whether what a player sees of an action makes no sense without a unit they do not know
+    /// about yet.
+    fn needs_news(&self, player: PlayerId, action: &Action) -> bool {
+        let fresh = &self.now.players[player.index()].fresh;
+        if fresh.is_empty() {
+            return false;
+        }
+        let only_fresh = |seen: Players, tile| seen.has(player) && !self.sees(player, tile);
+        match &action.effect {
+            Effect::Moved(moved) => {
+                only_fresh(moved.from_seen, moved.from)
+                    || only_fresh(moved.stop_seen, moved.stop)
+                    || moved
+                        .steps
+                        .iter()
+                        .any(|step| only_fresh(step.seen, step.tile))
+            }
+            Effect::Attacked(shot) if shot.target_owner == player => {
+                fresh.iter().any(|fresh| fresh.unit == shot.target)
+            }
+            Effect::Attacked(shot) => {
+                only_fresh(shot.shooter_seen, shot.from) || only_fresh(shot.target_seen, shot.at)
+            }
+            Effect::Repaired(repaired) => only_fresh(repaired.seen, repaired.at),
+            Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => false,
+        }
+    }
+
+    /// Everyone but `player` who sees a tile now.
+    pub(crate) fn others_seeing(&self, player: PlayerId, tile: Tile) -> Players {
+        let mut seen = Players::default();
+        for other in self.players() {
+            if other != player && self.really_sees(other, tile) {
+                seen.add(other);
+            }
+        }
+        seen
+    }
+
+    /// An actor as opponents may know it, before actions that can still be undone.
+    fn committed(&self, id: ActorId, actor: &Actor) -> Known {
+        let mut known = Known::of(actor, actor.tile, true);
+        let actions = self.now.open.iter().flat_map(|group| &group.actions);
+        let open = actions.filter(|action| action.lock.is_none()).rev();
+        // From the last to the first, so what stood before all of them remains.
+        for action in open {
+            match &action.effect {
+                Effect::Moved(moved) if action.actor == id => {
+                    (known.tile, known.claims) = (moved.from, action.held);
                 }
-                _ => None,
-            })
-            .unwrap_or(actor.tile)
+                Effect::Repaired(repaired) if repaired.target == id => {
+                    known.health -= repaired.amount;
+                }
+                _ => {}
+            }
+        }
+        known
     }
 
     /// Updates a player's knowledge from what they see now. Markers on empty tiles in sight go.
@@ -77,17 +192,31 @@ impl State {
         let mut known = mem::take(&mut self.now.players[player.index()].known);
         for seen in known.values_mut() {
             seen.visible = false;
+            // What it does is only known while it is in sight.
+            (seen.claims, seen.working) = (false, false);
         }
         for (&id, actor) in &self.now.actors {
             if actor.owner != Some(player) {
-                let tile = self.committed_tile(id, actor);
-                if self.sees(player, tile) {
-                    known.insert(id, Known::of(actor, tile, true));
+                let seen = self.committed(id, actor);
+                if self.sees(player, seen.tile) {
+                    known.insert(id, seen);
                 }
             }
         }
         known.retain(|_, seen| seen.visible || !self.sees(player, seen.tile));
-        self.now.players[player.index()].known = known;
+        let cleared: Vec<Tile> = self
+            .now
+            .cleared
+            .iter()
+            .copied()
+            .filter(|&tile| self.known_board(player).terrain(tile) != self.now.board.terrain(tile))
+            .filter(|&tile| self.sees_ground(player, tile))
+            .collect();
+        let this = &mut self.now.players[player.index()];
+        for tile in cleared {
+            this.board.set_terrain(tile, Terrain::Plains);
+        }
+        this.known = known;
     }
 
     /// Reports how a player's knowledge changed.
@@ -143,6 +272,12 @@ impl State {
             return;
         }
         let player = self.group().player;
+        for other in self.players().filter(|&other| other != player) {
+            // A deployment is told before what depends on it, and no other one (M8).
+            while actions.iter().any(|action| self.needs_news(other, action)) {
+                self.reveal_one(other, events);
+            }
+        }
         for action in actions {
             let action = action.number;
             self.push(events, EventKind::Committed { player, action });
@@ -162,16 +297,21 @@ impl State {
 
     /// Adds what one opponent saw of an action at the time.
     fn learn(&mut self, viewer: PlayerId, action: &Action) {
-        let health = self.now.actors.get(&action.actor).map(|actor| actor.health);
+        let actor = self.now.actors.get(&action.actor);
+        let health = actor.map(|actor| actor.health);
+        let claims = actor.is_some_and(|actor| actor.claims);
+        let working = actor.is_some_and(|actor| actor.job.is_some_and(Job::shows));
         let known = &mut self.now.players[viewer.index()].known;
         let mut place = |id, owner, kind, tile, health| {
-            let visible = false;
             let seen = Known {
                 owner: Some(owner),
                 kind,
                 tile,
                 health,
-                visible,
+                claims: claims && id == action.actor,
+                advanced: false,
+                working: working && id == action.actor,
+                visible: false,
             };
             known.insert(id, seen);
         };
@@ -207,7 +347,8 @@ impl State {
                     }
                 }
             }
-            Effect::Capture { .. } => {}
+            // What changed is still there for everyone who sees it.
+            Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) | Effect::Scanned(_) => {}
         }
     }
 
@@ -232,7 +373,7 @@ impl State {
                     (enters && !actor.detected.contains(&moved.actor))
                         .then_some(WakeCause::Detected(moved.actor))
                 }
-                Effect::Capture { .. } => None,
+                _ => None,
             };
             if actor.rest
                 && let Some(cause) = cause

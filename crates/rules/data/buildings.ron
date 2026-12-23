@@ -1,0 +1,12 @@
+// One entry for each building. A test compares them with docs/rules/buildings.md, economy.md and
+// supply.md. Values that all buildings share are in match.ron.
+[
+    Building(building: Hq, price: None, income: 150, supply: 0),
+    Building(building: Barracks, price: Some(200), income: 0, supply: 0),
+    Building(building: Factory, price: Some(400), income: 0, supply: 0),
+    Building(building: Airfield, price: Some(400), income: 0, supply: 0),
+    Building(building: NavalYard, price: Some(400), income: 0, supply: 0),
+    Building(building: City, price: Some(600), income: 0, supply: 12),
+    Building(building: Refinery, price: Some(600), income: 100, supply: 0),
+    Building(building: Radar, price: Some(200), income: 0, supply: 0),
+]

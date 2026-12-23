@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 
 use rules::{
     actor::{Kind, Opening, Outcome},
-    board::{Board, Tile},
-    command::{ActionNumber, ActorId, GroupNumber, Lock, PlayerId, Reason},
-    data::{Data, Unit},
+    board::{Board, Direction, Tile},
+    command::{ActionNumber, ActorId, GroupNumber, Job, Lock, OrderNumber, PlayerId, Reason},
+    data::{Data, Unit, UnitId},
     numbers::Quarters,
 };
 
 use crate::{
-    event::{Attacked, Event, EventKind, Moved},
+    event::{Attacked, Event, EventKind, Moved, Repaired},
     fingerprint::Fingerprint,
     setup::Setup,
 };
@@ -33,15 +33,42 @@ pub struct State {
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Now {
     pub(crate) tick: u32,
+    /// The true land. Clearing changes it.
+    pub(crate) board: Board,
+    /// Tiles that were cleared so far.
+    pub(crate) cleared: BTreeSet<Tile>,
+    /// How many things were ordered or built on each tile, for names that are never used twice.
+    pub(crate) numbers: BTreeMap<Tile, u32>,
+    /// The open offer of a draw.
+    pub(crate) draw: Option<Draw>,
     pub(crate) players: Vec<Player>,
     pub(crate) actors: BTreeMap<ActorId, Actor>,
     pub(crate) open: Option<Group>,
     pub(crate) outcome: Option<Outcome>,
 }
 
-#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
+pub(crate) struct Draw {
+    /// Everyone who agrees, always including whoever offered it.
+    pub agreed: BTreeSet<PlayerId>,
+    pub by: PlayerId,
+    /// The last tick it is open.
+    pub until: u32,
+}
+
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(crate) struct Player {
     pub eliminated: bool,
+    pub surrendered: bool,
+    pub ledger: Ledger,
+    /// The land as last seen, which may be cleared by now (D1).
+    pub board: Board,
+    /// Deployed units the player has not been shown yet, the oldest first (M8).
+    pub fresh: Vec<Fresh>,
+    /// The first tick at which they may offer a draw again.
+    pub next_offer: u32,
+    /// Tick of the last forecast they were shown.
+    pub refreshed: u32,
     /// Enemies in sight, and the last seen place of the others.
     pub known: BTreeMap<ActorId, Known>,
     /// Groups so far, including those that closed at once.
@@ -52,9 +79,94 @@ pub(crate) struct Player {
     pub last_playable: u32,
 }
 
+/// One player's money and where it went. `start + earned + refunded - spent` is always what is
+/// left (13.15).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Ledger {
+    pub start: u32,
+    pub earned: u64,
+    pub spent: u64,
+    pub refunded: u64,
+    pub money: u32,
+}
+
+impl Ledger {
+    pub(crate) fn new(start: u32) -> Self {
+        Self {
+            start,
+            earned: 0,
+            spent: 0,
+            refunded: 0,
+            money: start,
+        }
+    }
+
+    pub(crate) fn earn(&mut self, amount: u32) {
+        self.earned += u64::from(amount);
+        self.add(amount);
+    }
+
+    pub(crate) fn refund(&mut self, amount: u32) {
+        self.refunded += u64::from(amount);
+        self.add(amount);
+    }
+
+    fn add(&mut self, amount: u32) {
+        self.money = self.money.checked_add(amount).expect("too much money");
+    }
+
+    pub(crate) fn spend(&mut self, amount: u32) {
+        self.spent += u64::from(amount);
+        self.money -= amount;
+    }
+
+    /// Takes back a payment that was never final, as undo does.
+    pub(crate) fn unspend(&mut self, amount: u32) {
+        self.spent -= u64::from(amount);
+        self.add(amount);
+    }
+
+    /// Whether every payment is accounted for.
+    pub fn adds_up(&self) -> bool {
+        u64::from(self.start) + self.earned + self.refunded == self.spent + u64::from(self.money)
+    }
+}
+
+/// A deployment its owner has not been shown.
+#[derive(Clone, Copy, Debug, Hash, Serialize, Deserialize)]
+pub(crate) struct Fresh {
+    pub unit: ActorId,
+    pub producer: ActorId,
+    pub order: OrderNumber,
+    pub kind: Kind,
+    pub tile: Tile,
+}
+
+/// An undelivered unit. The first one of a producer is active, the second one waits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Slot {
+    pub number: OrderNumber,
+    pub unit: UnitId,
+    /// What was paid, and what a refund gives back.
+    pub price: u32,
+    pub exit: Option<Direction>,
+    pub progress: Progress,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Progress {
+    Waiting,
+    /// Finishes at this tick.
+    Working(u32),
+    /// Ticks left when its producer was occupied.
+    Frozen(u32),
+    /// Done since this tick, but still inside.
+    Finished(u32),
+}
+
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Actor {
-    /// `None` for the HQ of an eliminated player.
+    /// `None` for neutral buildings.
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
@@ -63,8 +175,16 @@ pub struct Actor {
     pub due: Option<u32>,
     /// Ticks left when an enemy unit began to occupy this building. It does nothing until released.
     pub suspended: Option<u32>,
-    /// The building this unit has captured halfway. Its next activation must finish it.
-    pub capturing: Option<ActorId>,
+    /// Work this unit has done halfway. Its next activation must finish it.
+    pub job: Option<Job<ActorId>>,
+    /// Holds the Oil Well it stands on.
+    pub claims: bool,
+    /// A producer with its upgrade.
+    pub advanced: bool,
+    /// Undelivered orders of a producer.
+    pub slots: Vec<Slot>,
+    /// One of its orders finished or was removed since its owner's last refresh.
+    pub(crate) news: bool,
     pub rest: bool,
     /// Enemies in its own detection when its last activation ended.
     pub(crate) detected: BTreeSet<ActorId>,
@@ -77,6 +197,11 @@ pub struct Known {
     pub kind: Kind,
     pub tile: Tile,
     pub health: u32,
+    /// Holds an Oil Well.
+    pub claims: bool,
+    pub advanced: bool,
+    /// An Engineer with a job done halfway.
+    pub working: bool,
     /// In sight now. Otherwise this is a marker.
     pub visible: bool,
 }
@@ -88,6 +213,9 @@ impl Known {
             kind: actor.kind,
             tile,
             health: actor.health,
+            claims: actor.claims,
+            advanced: actor.advanced,
+            working: actor.job.is_some_and(Job::shows),
             visible,
         }
     }
@@ -121,6 +249,8 @@ pub(crate) struct Action {
     pub actor: ActorId,
     /// The member before this action, for undo.
     pub before: Member,
+    /// Whether the actor held an Oil Well before.
+    pub held: bool,
     pub lock: Option<Lock>,
     pub effect: Effect,
 }
@@ -129,7 +259,15 @@ pub(crate) struct Action {
 pub(crate) enum Effect {
     Moved(Moved),
     Attacked(Attacked),
-    Capture { building: ActorId },
+    /// Work on the actor's tile that commits at the end of the group, with what was paid now.
+    Work {
+        job: Job<ActorId>,
+        paid: u32,
+    },
+    Claim,
+    Repaired(Repaired),
+    /// Every tile that is in sight until the group ends.
+    Scanned(BTreeSet<Tile>),
 }
 
 impl State {
@@ -151,8 +289,27 @@ impl State {
         &self.setup.data
     }
 
+    /// The true land.
     pub fn board(&self) -> &Board {
-        &self.setup.board
+        &self.now.board
+    }
+
+    /// The land as a player last saw it.
+    pub fn known_board(&self, player: PlayerId) -> &Board {
+        &self.now.players[player.index()].board
+    }
+
+    pub fn ledger(&self, player: PlayerId) -> &Ledger {
+        &self.now.players[player.index()].ledger
+    }
+
+    /// Whether a unit was deployed without its owner knowing yet (M8).
+    pub fn is_fresh(&self, id: ActorId) -> bool {
+        let Some(owner) = self.actor(id).and_then(|actor| actor.owner) else {
+            return false;
+        };
+        let mut fresh = self.now.players[owner.index()].fresh.iter();
+        fresh.any(|fresh| fresh.unit == id)
     }
 
     pub fn tick(&self) -> u32 {
@@ -237,7 +394,7 @@ impl State {
     pub(crate) fn unit(&self, id: ActorId) -> Option<&Unit> {
         match self.now.actors.get(&id)?.kind {
             Kind::Unit(unit) => Some(self.setup.data.unit_values(unit)),
-            Kind::Hq => None,
+            Kind::Building(_) => None,
         }
     }
 

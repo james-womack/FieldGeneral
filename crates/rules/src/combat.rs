@@ -5,7 +5,7 @@ use core::cmp::Ordering;
 
 use crate::{
     board::{Board, Tile},
-    data::{Data, Fire, MovementClass, Target, Unit, Weapon},
+    data::{Armor, Data, Fire, MovementClass, Target, Unit, Weapon},
     numbers::{Fraction, round_damage},
 };
 use serde::{Deserialize, Serialize};
@@ -110,13 +110,29 @@ pub fn detects(data: &Data, board: &Board, sight: u32, from: Tile, to: Tile) -> 
 /// The known limit that stops an attack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AttackLimit {
-    /// The weapon cannot aim at ground units.
+    /// The weapon cannot aim at anything on the ground.
     WrongTarget,
     OutOfRange,
     /// Rock stands in the way.
     Blocked,
     /// The target takes no damage from it.
     Immune,
+}
+
+/// Something a weapon can hit.
+#[derive(Clone, Copy, Debug)]
+pub enum Body<'a> {
+    Unit(&'a Unit),
+    Building,
+}
+
+impl Body<'_> {
+    fn armor(self) -> Armor {
+        match self {
+            Self::Unit(unit) => unit.armor,
+            Self::Building => Armor::Structure,
+        }
+    }
 }
 
 /// Percent that the ground takes off damage to a unit on it.
@@ -134,13 +150,13 @@ pub fn cover(data: &Data, board: &Board, unit: &Unit, tile: Tile, fire: Fire) ->
     }
 }
 
-/// Damage of one shot at a ground unit: by type and armor, less what is in between, less the
+/// Damage of one shot at a ground unit or building: by type and armor, less what is in between, less the
 /// cover of the target, rounded once.
 pub fn shot(
     data: &Data,
     board: &Board,
     weapon: &Weapon,
-    target: &Unit,
+    target: Body<'_>,
     from: Tile,
     to: Tile,
 ) -> Result<u32, AttackLimit> {
@@ -150,7 +166,7 @@ pub fn shot(
     if !(weapon.range.min..=weapon.range.max).contains(&from.distance(to)) {
         return Err(AttackLimit::OutOfRange);
     }
-    let mut damage = data.typed_damage(weapon, target.armor);
+    let mut damage = data.typed_damage(weapon, target.armor());
     if weapon.fire == Fire::Direct {
         let line = line(data, board, from, to);
         if line.blocked {
@@ -163,7 +179,10 @@ pub fn shot(
             damage = damage.times(Fraction::percent(90));
         }
     }
-    let cover = cover(data, board, target, to, weapon.fire);
+    let cover = match target {
+        Body::Unit(unit) => cover(data, board, unit, to, weapon.fire),
+        Body::Building => 0,
+    };
     let left = 100_u32.saturating_sub(cover);
     match round_damage(damage.times(Fraction::percent(left))) {
         0 => Err(AttackLimit::Immune),

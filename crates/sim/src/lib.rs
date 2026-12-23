@@ -4,25 +4,26 @@
 //! `no_std` removes the system's hash maps, clocks, threads and randomness.
 //! `build.rs` also refuses floating point, see `checks/banned.rs`.
 //!
-//! So far there are HQs, Infantry and Tanks on open, level ground. Terrain and overwatch come with
-//! stage 4, and money, orders and recovery with stage 5a.
+//! Elevation, bridges and overwatch come with stage 4, teams with stage 5b.
 #![no_std]
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
 mod act;
-mod building;
+mod ending;
 mod event;
 mod fingerprint;
+mod production;
 mod setup;
 mod sight;
 mod state;
 mod turn;
 mod undo;
+mod work;
 
 pub use event::*;
 pub use fingerprint::Fingerprint;
 pub use setup::{Seat, Setup, StartError};
-pub use state::{Actor, Known, Member, Now, State};
+pub use state::{Actor, Known, Ledger, Member, Now, Progress, Slot, State};
 pub use turn::priority;

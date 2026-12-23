@@ -37,6 +37,16 @@
         "lander": "Lander",
         "heavy_lander": "Heavy Lander",
     },
+    buildings: {
+        "hq": "HQ",
+        "barracks": "Barracks",
+        "factory": "Factory",
+        "airfield": "Airfield",
+        "naval_yard": "Naval Yard",
+        "city": "City",
+        "refinery": "Refinery",
+        "radar": "Radar",
+    },
     damage_types: {
         "bullets": "Bullets",
         "anti_air_gun": "Anti-air gun",

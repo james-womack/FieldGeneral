@@ -1392,6 +1392,7 @@ fn begin(
         players,
         timer: settings.timer(),
         tick_limit: settings.tick_limit,
+        money: skirmish::data().match_values.starting_money,
         devices,
     };
     skirmish::start(map, lobby).expect("the lobby offers only maps without errors")

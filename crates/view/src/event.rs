@@ -6,11 +6,14 @@ use serde::{Deserialize, Serialize};
 use rules::{
     actor::{Kind, Opening, Outcome},
     board::Tile,
-    command::{ActionNumber, GroupNumber, Handle, PlayerId},
+    command::{ActionNumber, GroupNumber, Handle, Job, OrderNumber, PlayerId},
     data::WeaponId,
 };
 
-use crate::forecast::{Entry, Forecast};
+use crate::{
+    Undelivered,
+    forecast::{Entry, Forecast},
+};
 
 /// One shown event, numbered per viewer without gaps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,6 +30,8 @@ pub enum ShownEvent {
     TurnStarted {
         group: GroupNumber,
         members: Vec<(Handle, Opening)>,
+        /// Money since your last turn, from each source.
+        received: Vec<(Handle, u32)>,
     },
     /// Your group had nothing to do, or rested, and closed at once.
     TurnSkipped {
@@ -53,12 +58,96 @@ pub enum ShownEvent {
         parts: Vec<Vec<Tile>>,
     },
     Shot(SeenShot),
-    /// Your own order to capture. It takes effect when the turn ends.
-    CaptureOrdered {
+    /// Your own order to capture, build, clear or demolish. It takes effect when the turn ends.
+    WorkOrdered {
         action: ActionNumber,
         actor: Handle,
+        job: Job<Handle>,
+        /// Money taken now.
+        paid: u32,
+    },
+    /// Your Engineer can finish its job on its next activation.
+    WorkStarted {
+        actor: Handle,
+        job: Job<Handle>,
+    },
+    /// An enemy Engineer in sight is at work. Nothing says on what.
+    SeenWork {
+        actor: Handle,
+    },
+    /// A job done halfway was lost.
+    WorkLost {
+        actor: Handle,
+        refund: u32,
+    },
+    /// Your Engineer finished this building.
+    Built {
+        actor: Handle,
+        building: Seen,
+    },
+    Cleared {
+        tile: Tile,
+    },
+    /// A building in sight was torn down by its owner.
+    Demolished {
         building: Handle,
     },
+    ClaimOrdered {
+        action: ActionNumber,
+        actor: Handle,
+    },
+    /// A unit in sight, yours or not, now holds its Oil Well.
+    Claimed {
+        actor: Handle,
+    },
+    /// A unit or building in sight was repaired. The one who did it is named only to its owner.
+    Repaired {
+        actor: Option<Handle>,
+        target: Handle,
+        amount: u32,
+        health: u32,
+    },
+    Ordered {
+        producer: Handle,
+        order: Undelivered,
+        price: u32,
+    },
+    OrderCanceled {
+        producer: Handle,
+        number: OrderNumber,
+        refund: u32,
+    },
+    /// Every order of a producer you lost was paid back.
+    OrdersLost {
+        producer: Handle,
+        refund: u32,
+    },
+    /// Your unit came out of its producer since your last forecast.
+    Deployed {
+        producer: Handle,
+        number: OrderNumber,
+        unit: Seen,
+    },
+    /// A producer in sight got its upgrade. Only its owner is told the price.
+    Upgraded {
+        building: Handle,
+        price: Option<u32>,
+    },
+    /// Your Radar scan, with the enemies only it shows.
+    Scanned {
+        actor: Handle,
+        found: Vec<Handle>,
+    },
+    DrawOffered {
+        by: PlayerId,
+    },
+    /// Your own answer.
+    DrawAnswered {
+        agree: bool,
+    },
+    DrawClosed,
+    /// Your own surrender. It counts when the current turn ends.
+    Surrendered,
     /// Your unit holds the building and can finish the capture on its next activation.
     CaptureStarted {
         actor: Handle,
@@ -149,4 +238,6 @@ pub struct SeenShot {
 pub enum Woken {
     Damaged,
     Detected(Handle),
+    /// One of its orders finished or was removed.
+    Orders,
 }

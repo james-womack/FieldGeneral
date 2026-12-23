@@ -454,6 +454,7 @@ mod tests {
             players: players.into(),
             timer: None,
             tick_limit: None,
+            money: 800,
             devices,
         };
         skirmish::start(&maps::crossroads(), lobby).unwrap()

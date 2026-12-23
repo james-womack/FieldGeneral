@@ -10,12 +10,12 @@ use alloc::{
 
 use rules::{
     board::Tile,
-    data::{Data, READY_UNITS, Terrain},
+    data::{Building as Kind, Data, READY_UNITS, Terrain},
 };
 
 use crate::{
-    Building, Ground, HQ, Map, SIDES, Unit,
-    check::{hq_fits, unit_fits},
+    Building, Ground, HQ, Map, OIL_WELL, SIDES, Unit,
+    check::{site_fits, unit_fits},
     text_is_fine,
 };
 
@@ -41,10 +41,10 @@ pub enum Edit {
         tile: Tile,
         unit: Unit,
     },
-    /// Gives what stands on a tile to another seat.
+    /// Gives what stands on a tile to another seat, or buildings to nobody.
     Owner {
         tile: Tile,
-        seat: u8,
+        seat: Option<u8>,
     },
     /// Removes units and buildings and leaves the land.
     Erase {
@@ -280,24 +280,30 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
             Ok(Vec::new())
         }
         Edit::Owner { tile, seat } => {
-            if *seat >= map.seats {
+            if seat.is_some_and(|seat| seat >= map.seats) {
                 return Err(Refusal::Seat);
             }
             let building = map.buildings.get(tile).cloned();
+            // Oil Wells belong to nobody.
+            let building = building.filter(|building| building.kind != OIL_WELL);
             let unit = map.units.get(tile).cloned();
             if building.is_none() && unit.is_none() {
                 return Err(Refusal::Nothing);
             }
+            let hq = building.as_ref().is_some_and(|it| it.kind == HQ);
+            if seat.is_none() && (hq || unit.is_some()) {
+                return Err(Refusal::Seat);
+            }
             if let Some(mut building) = building {
-                building.seat = Some(*seat);
+                building.seat = *seat;
                 if building.kind == HQ {
                     map.buildings
-                        .retain(|at, old| at == tile || old.kind != HQ || old.seat != Some(*seat));
+                        .retain(|at, old| at == tile || old.kind != HQ || old.seat != *seat);
                 }
                 map.buildings.insert(*tile, building);
             }
-            if let Some(mut unit) = unit {
-                unit.seat = *seat;
+            if let (Some(mut unit), Some(seat)) = (unit, *seat) {
+                unit.seat = seat;
                 map.units.insert(*tile, unit);
             }
             Ok(Vec::new())
@@ -341,16 +347,19 @@ pub fn can_build(map: &Map, tile: Tile, building: &Building) -> Result<(), Refus
     if !map.holds(tile) {
         return Err(Refusal::Outside);
     }
-    if building.kind != HQ {
+    let well = building.kind == OIL_WELL;
+    if !well && Kind::named(&building.kind).is_none() {
         return Err(Refusal::NotReady);
     }
-    if building.seat.is_none_or(|seat| seat >= map.seats) {
+    if building.seat.is_some_and(|seat| well || seat >= map.seats)
+        || building.kind == HQ && building.seat.is_none()
+    {
         return Err(Refusal::Seat);
     }
-    if !hq_fits(map, tile) {
+    if !site_fits(map, &building.kind, tile) {
         return Err(Refusal::Ground);
     }
-    let unit = map.units.get(&tile);
+    let unit = map.units.get(&tile).filter(|_| !well);
     if unit.is_some_and(|unit| Some(unit.seat) != building.seat) {
         return Err(Refusal::Taken);
     }
@@ -372,6 +381,7 @@ pub fn can_stand(map: &Map, data: &Data, tile: Tile, unit: &Unit) -> Result<(), 
         return Err(Refusal::Ground);
     }
     let building = map.buildings.get(&tile);
+    let building = building.filter(|building| building.kind != OIL_WELL);
     if building.is_some_and(|building| building.seat != Some(unit.seat)) {
         return Err(Refusal::Taken);
     }
@@ -381,7 +391,8 @@ pub fn can_stand(map: &Map, data: &Data, tile: Tile, unit: &Unit) -> Result<(), 
 /// Removes what the land of this tile no longer carries. Names from other versions stay.
 fn clear(map: &mut Map, data: &Data, tile: Tile, removed: &mut Vec<Removed>) {
     let building = map.buildings.get(&tile);
-    if building.is_some_and(|building| building.kind == HQ) && !hq_fits(map, tile) {
+    let known = |kind: &str| kind == OIL_WELL || Kind::named(kind).is_some();
+    if building.is_some_and(|it| known(&it.kind) && !site_fits(map, &it.kind, tile)) {
         let Building { kind, seat } = map.buildings.remove(&tile).expect("it is there");
         removed.push(Removed { kind, seat, tile });
     }

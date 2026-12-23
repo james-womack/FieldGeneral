@@ -1,18 +1,22 @@
 //! Whole random matches, their record and replaying it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use filter::Viewer;
 use rules::{
     actor::Kind,
     board::{Board, Tile},
-    command::{ActorId, Command, GroupOrder, Order, PlayerId, Reason},
-    data::{BUILT_IN, Data, Terrain},
+    command::{ActorId, Command, GroupOrder, Handle, Order, PlayerId, Reason},
+    data::{BUILT_IN, Building, Data, READY_UNITS, Terrain},
 };
 use sim::{Event, EventKind, Fingerprint, MatchCommand, Seat, Setup, State};
 use view::preview::{self, AttackPreview, MovePreview, visible_tiles};
 
-use crate::{choose::choose, land::random_start, random::Random};
+use crate::{
+    choose::choose,
+    land::{random_start, setup as setup_of},
+    random::Random,
+};
 
 /// A match with everyone's screen.
 pub struct Table {
@@ -69,6 +73,22 @@ pub struct Record {
     pub undos: usize,
     /// Buildings that changed hands.
     pub captures: usize,
+    /// How often each part of the economy happened, by name.
+    pub economy: BTreeMap<&'static str, usize>,
+}
+
+/// Buildings that need no water.
+const LAND_SITES: [Building; 5] = [
+    Building::Barracks,
+    Building::Factory,
+    Building::City,
+    Building::Refinery,
+    Building::Radar,
+];
+
+/// From nothing to more than a player can spend.
+fn money(random: &mut Random) -> u32 {
+    [0, 400, 800, 1600, 5000][random.below(5)]
 }
 
 /// Half the time a random map for two, otherwise two to four players on a smaller board. Both have
@@ -76,15 +96,10 @@ pub struct Record {
 pub fn random_setup(random: &mut Random) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
     if random.percent(50) {
-        let maps::Start { board, seats } = random_start(random, &data);
-        let seats = seats.into_iter().map(|(hq, units)| Seat { hq, units });
-        return Setup {
-            board,
-            seats: seats.collect(),
-            tick_limit: Some(300 + random.below(181) as u32),
-            seed: random.seed(),
-            data,
-        };
+        let start = random_start(random, &data);
+        let money = money(random);
+        let limit = Some(300 + random.below(181) as u32);
+        return setup_of(start, data, money, limit, random.seed());
     }
     let (width, height) = (8 + random.below(9) as u8, 8 + random.below(9) as u8);
     // Half the tiles are open.
@@ -102,12 +117,18 @@ pub fn random_setup(random: &mut Random) -> Setup {
             return tile;
         }
     };
-    let kinds = ["infantry", "tank"].map(|id| data.unit_id(id).expect("in the data files"));
+    let kinds = READY_UNITS.map(|id| data.unit_id(id).expect("in the data files"));
     let seats = (0..2 + random.below(3))
         .map(|_| {
             let index = |tile: Tile| usize::from(tile.y) * usize::from(width) + usize::from(tile.x);
             let hq = place(random);
             terrain[index(hq)] = Terrain::Plains;
+            let mut buildings = Vec::new();
+            for _ in 0..random.below(4) {
+                let tile = place(random);
+                terrain[index(tile)] = Terrain::Plains;
+                buildings.push((*random.pick(&LAND_SITES).expect("some"), tile));
+            }
             let mut units = Vec::new();
             for _ in 0..1 + random.below(5) {
                 let tile = place(random);
@@ -115,14 +136,32 @@ pub fn random_setup(random: &mut Random) -> Setup {
                 if terrain[index(tile)] == Terrain::Mountain {
                     terrain[index(tile)] = Terrain::Hill;
                 }
-                units.push((kinds[random.below(2)], tile));
+                units.push((kinds[random.below(kinds.len())], tile));
             }
-            Seat { hq, units }
+            Seat {
+                hq,
+                buildings,
+                units,
+            }
         })
         .collect();
+    let index = |tile: Tile| usize::from(tile.y) * usize::from(width) + usize::from(tile.x);
+    let mut neutral = Vec::new();
+    let mut wells = BTreeSet::new();
+    for _ in 0..random.below(3) {
+        let tile = place(random);
+        terrain[index(tile)] = Terrain::Plains;
+        neutral.push((*random.pick(&LAND_SITES).expect("some"), tile));
+        let tile = place(random);
+        terrain[index(tile)] = Terrain::Desert;
+        wells.insert(tile);
+    }
+    let board = Board::new(width, terrain).expect("whole rows");
     Setup {
-        board: Board::new(width, terrain).expect("whole rows"),
+        board: board.with_wells(wells),
         seats,
+        neutral,
+        money: money(random),
         tick_limit: Some(300 + random.below(181) as u32),
         seed: random.seed(),
         data,
@@ -139,6 +178,7 @@ pub fn play(seed: u64) -> Result<Record, String> {
     let mut commands: Vec<MatchCommand> = Vec::new();
     let mut marks = vec![table.state.fingerprint()];
     let (mut undos, mut captures) = (0, 0);
+    let mut economy = BTreeMap::new();
     // The state when the group opened and the commands standing since, to check undo.
     let mut opened = (table.state.clone(), Vec::new());
     check(&table)?;
@@ -158,6 +198,10 @@ pub fn play(seed: u64) -> Result<Record, String> {
                 on,
             };
             by(&table, player, view.next_command, order)
+        } else if random.percent(1)
+            && let Some((player, order)) = vote(&mut random, &table)
+        {
+            by(&table, player, table.view(player).next_command, order)
         } else if random.percent(3) {
             MatchCommand::GroupClosed { player, group }
         } else {
@@ -173,6 +217,9 @@ pub fn play(seed: u64) -> Result<Record, String> {
             .map_err(|reason| format!("{command:?} looked legal but got {reason:?}"))?;
         let captured = |event: &&Event| matches!(event.kind, EventKind::Captured { .. });
         captures += events.iter().filter(captured).count();
+        for name in events.iter().filter_map(economic) {
+            *economy.entry(name).or_default() += 1;
+        }
         expected.map_or(Ok(()), |expected| kept(&table, &events, &expected))?;
         commands.push(command.clone());
         marks.push(table.state.fingerprint());
@@ -196,7 +243,10 @@ pub fn play(seed: u64) -> Result<Record, String> {
             let number = events.first().and_then(|event| match &event.kind {
                 EventKind::Moved(moved) => Some(moved.action),
                 EventKind::Attacked(shot) => Some(shot.action),
-                EventKind::CaptureOrdered { action, .. } => Some(*action),
+                EventKind::Repaired(repaired) => Some(repaired.action),
+                EventKind::WorkOrdered { action, .. }
+                | EventKind::ClaimOrdered { action, .. }
+                | EventKind::Scanned { action, .. } => Some(*action),
                 _ => None,
             });
             opened.1.push((number, command));
@@ -210,12 +260,55 @@ pub fn play(seed: u64) -> Result<Record, String> {
         end: table.state,
         undos,
         captures,
+        economy,
     })
 }
 
+fn economic(event: &Event) -> Option<&'static str> {
+    Some(match &event.kind {
+        EventKind::Built { .. } => "built",
+        EventKind::Cleared { .. } => "cleared",
+        EventKind::Demolished { .. } => "demolished",
+        EventKind::WorkLost { .. } => "jobs lost",
+        EventKind::Claimed { .. } => "claims",
+        EventKind::Repaired(_) => "repairs",
+        EventKind::Ordered { .. } => "orders",
+        EventKind::Canceled { .. } => "cancels",
+        EventKind::OrdersLost { .. } => "orders lost",
+        EventKind::Deployed { .. } => "deployed",
+        EventKind::Upgraded { .. } => "upgrades",
+        EventKind::Scanned { .. } => "scans",
+        EventKind::DrawOffered { .. } => "draw offers",
+        EventKind::Surrendered { .. } => "surrenders",
+        _ => return None,
+    })
+}
+
+/// Draws and, rarely, giving up. Anyone can do these at any time.
+fn vote(random: &mut Random, table: &Table) -> Option<(PlayerId, Order<Handle>)> {
+    let everyone = table.state.players();
+    let playing: Vec<PlayerId> = everyone
+        .filter(|&it| !table.state.is_eliminated(it))
+        .collect();
+    let player = *random.pick(&playing)?;
+    let draw = table.view(player).draw;
+    if random.percent(2) {
+        return Some((player, Order::Surrender));
+    }
+    match draw.open {
+        Some(_) => {
+            let agree = random.percent(10);
+            Some((player, Order::AnswerDraw { agree }))
+        }
+        None => draw.may_offer.then_some((player, Order::OfferDraw)),
+    }
+}
+
 /// What the player was promised.
+#[derive(Debug)]
 enum Expected {
-    Move(ActorId, MovePreview),
+    /// Land that someone cleared out of sight can only make the move cheaper.
+    Move(ActorId, MovePreview, bool),
     Attack(AttackPreview),
 }
 
@@ -256,7 +349,11 @@ fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
             let handle = known(*actor);
             let own = view.own.iter().find(|own| own.actor == handle)?;
             let found = preview::route(data, &view, own, route);
-            Some(Expected::Move(*actor, found.expect("the order is legal")))
+            let mut land = route.iter();
+            let changed =
+                land.any(|&tile| view.board.terrain(tile) != table.state.board().terrain(tile));
+            let found = found.expect("the order is legal");
+            Some(Expected::Move(*actor, found, changed))
         }
         GroupOrder::Attack {
             actor,
@@ -279,7 +376,9 @@ fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
 /// Previews are exact unless something hidden got in the way.
 fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), String> {
     let right = events.iter().all(|event| match (&event.kind, expected) {
-        (EventKind::Moved(moved), Expected::Move(id, expected)) if moved.contact.is_none() => {
+        (EventKind::Moved(moved), Expected::Move(id, expected, changed))
+            if moved.contact.is_none() =>
+        {
             let steps: Vec<Tile> = moved.steps.iter().map(|step| step.tile).collect();
             let member = table.state.members().find(|(member, _)| member == id);
             let Kind::Unit(unit) = moved.kind else {
@@ -288,8 +387,10 @@ fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), Stri
             let movement = table.state.data().unit_values(unit).movement.quarters();
             steps == expected.route
                 && member.is_some_and(|(_, member)| {
+                    let points = movement - member.used.quarters();
+                    let promised = expected.points_left.quarters();
                     member.ap == expected.ap_left
-                        && movement - member.used.quarters() == expected.points_left.quarters()
+                        && (points == promised || *changed && points > promised)
                 })
         }
         (EventKind::Attacked(shot), Expected::Attack(expected)) => {
@@ -299,16 +400,11 @@ fn kept(table: &Table, events: &[Event], expected: &Expected) -> Result<(), Stri
     });
     match right {
         true => Ok(()),
-        false => Err("a preview was wrong".into()),
+        false => Err(format!("a preview was wrong: {expected:?} but {events:?}")),
     }
 }
 
-fn by(
-    table: &Table,
-    player: PlayerId,
-    number: u32,
-    order: Order<rules::command::Handle>,
-) -> MatchCommand {
+fn by(table: &Table, player: PlayerId, number: u32, order: Order<Handle>) -> MatchCommand {
     let command = Command {
         player,
         number,
@@ -349,8 +445,9 @@ fn same_without((start, commands): &(State, Vec<Standing>), now: &State) -> Resu
             })
             .collect();
         let members: Vec<_> = state.members().collect();
+        let money = state.ledger(player).money;
         format!(
-            "{:#?}\n{members:#?}\n{locks:#?}\n{others:#?}",
+            "{:#?}\n{money}\n{members:#?}\n{locks:#?}\n{others:#?}",
             state.actors()
         )
     };
@@ -371,7 +468,8 @@ fn check(table: &Table) -> Result<(), String> {
         }
         if let Kind::Unit(unit) = actor.kind {
             let full = state.data().unit_values(unit).health;
-            if !(1..=full).contains(&actor.health) || !matches!(id, ActorId::StartUnit(_)) {
+            let named = matches!(id, ActorId::StartUnit(_) | ActorId::Trained { .. });
+            if !(1..=full).contains(&actor.health) || !named {
                 return fail("a unit has impossible health");
             }
             if !taken.insert(actor.tile) {
@@ -385,7 +483,7 @@ fn check(table: &Table) -> Result<(), String> {
                 }
             }
             (None, None) => {}
-            (Some(_), None) if !actor.works() && actor.kind == Kind::Hq => {}
+            (Some(_), None) if !actor.works() && actor.kind.is_building() => {}
             _ => return fail("an actor missed its activation"),
         }
     }
@@ -394,12 +492,12 @@ fn check(table: &Table) -> Result<(), String> {
         for building in state
             .actors()
             .values()
-            .filter(|actor| actor.kind == Kind::Hq)
+            .filter(|actor| actor.kind.is_building())
         {
             let occupied = building.owner.is_some()
                 && state.actors().values().any(|actor| {
                     actor.tile == building.tile
-                        && actor.kind != Kind::Hq
+                        && actor.kind.is_unit()
                         && actor.owner != building.owner
                 });
             if state.open_group().is_some() && occupied == building.works() {
@@ -407,9 +505,36 @@ fn check(table: &Table) -> Result<(), String> {
             }
         }
     }
+    let mut sites = BTreeSet::new();
+    for building in state.actors().values().filter(|it| it.kind.is_building()) {
+        if !sites.insert(building.tile) || state.board().has_well(building.tile) {
+            return fail("a building shares its tile");
+        }
+        let full = state.data().match_values.building_health;
+        let hq = building.kind == Kind::Building(Building::Hq);
+        if !hq && !(1..=full).contains(&building.health) {
+            return fail("a building has impossible health");
+        }
+    }
     for player in state.players() {
-        let seen = visible_tiles(state.data(), &table.view(player));
-        for (tile, terrain) in state.board().tiles() {
+        if !state.ledger(player).adds_up() {
+            return fail("money came from nowhere");
+        }
+        let view = table.view(player);
+        if let Some((open, _)) = state.open_group()
+            && open == player
+        {
+            let shown = preview::supply(state.data(), &view);
+            // In control the view shows the truth.
+            if (shown.living, shown.reserved) != state.supply_used(player)
+                || shown.limit != state.supply_limit(player)
+                || view.money != state.ledger(player).money
+            {
+                return fail("a view shows wrong supply or money");
+            }
+        }
+        let seen = visible_tiles(state.data(), &view);
+        for (tile, terrain) in state.known_board(player).tiles() {
             // Trees in sight may hide someone, so there a view shows more than the player finds.
             let hides = state.data().terrain(terrain).conceals;
             let finds = state.sees(player, tile);

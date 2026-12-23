@@ -1,7 +1,7 @@
 //! Sight and fire lines, concealment and cover on level ground (docs/rules/lines.md, terrain.md).
 use rules::{
     board::{Board, Tile},
-    combat::{AttackLimit, Line, cover, detects, line, sees_tile, shot},
+    combat::{AttackLimit, Body, Line, cover, detects, line, sees_tile, shot},
     data::{BUILT_IN, Data, Fire, Terrain},
 };
 
@@ -103,7 +103,14 @@ fn damage_falls_by_trees_corners_and_cover_and_rounds_once() {
         let weapon = data.weapon(data.unit(shooter).unwrap().weapons[0]);
         let target = data.unit(target).unwrap();
         let to = Tile::new(to.0, to.1);
-        shot(&data, &board(rows), weapon, target, Tile::new(0, 0), to)
+        shot(
+            &data,
+            &board(rows),
+            weapon,
+            Body::Unit(target),
+            Tile::new(0, 0),
+            to,
+        )
     };
     // A Tank deals 45 to a Tank and 30 to Infantry in the open.
     assert_eq!(hit(&[".."], "tank", "tank", (1, 0)), Ok(45));
@@ -143,7 +150,7 @@ fn indirect_fire_ignores_what_is_between() {
         let row: String = (0..=to.x)
             .map(|x| if x == to.x { ground } else { '^' })
             .collect();
-        shot(&data, &board(&[&row]), mortar, tank, from, to)
+        shot(&data, &board(&[&row]), mortar, Body::Unit(tank), from, to)
     };
     assert_eq!((at('.'), at('f'), at('h')), (Ok(25), Ok(19), Ok(25)));
     let row = board(&["f"]);

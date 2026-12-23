@@ -3,7 +3,10 @@
 //! Every check replays the group on the player's own knowledge. A hidden fact never changes a
 //! button or a reason.
 
-use alloc::{collections::BTreeMap, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    vec::Vec,
+};
 
 use rules::{
     actor::Kind,
@@ -45,10 +48,19 @@ impl State {
         let player = self.group().player;
         let knew = self.known(player).clone();
         match action.effect {
-            Effect::Moved(moved) => self.actor_mut(action.actor).tile = moved.from,
-            // Nothing but AP changes before the group ends.
-            Effect::Capture { .. } => {}
-            Effect::Attacked(_) => unreachable!("attacks are always locked"),
+            Effect::Moved(moved) => {
+                let actor = self.actor_mut(action.actor);
+                (actor.tile, actor.claims) = (moved.from, action.held);
+            }
+            // Nothing but AP and money changes before the group ends.
+            Effect::Work { paid, .. } => {
+                self.now.players[player.index()].ledger.unspend(paid);
+            }
+            Effect::Claim => {}
+            Effect::Repaired(repaired) => {
+                self.actor_mut(repaired.target).health -= repaired.amount;
+            }
+            Effect::Attacked(_) | Effect::Scanned(_) => unreachable!("always locked"),
         }
         self.group_mut().members.insert(action.actor, action.before);
         self.look(player);
@@ -99,7 +111,7 @@ impl State {
             .now
             .actors
             .iter()
-            .filter(|(_, actor)| actor.owner == Some(group.player) && actor.kind != Kind::Hq)
+            .filter(|(_, actor)| actor.owner == Some(group.player) && actor.kind.is_unit())
             .map(|(&id, actor)| (id, actor.tile))
             .collect();
         for action in actions.iter().rev() {
@@ -108,6 +120,12 @@ impl State {
             }
         }
 
+        // Repairs that would do more without the skipped one.
+        let fixed = match &actions[skipped].effect {
+            Effect::Repaired(repaired) => Some(repaired.target),
+            _ => None,
+        };
+        let mut scanned = BTreeSet::new();
         let mut broken = Vec::new();
         for (index, action) in actions.iter().enumerate() {
             if index == skipped {
@@ -116,10 +134,22 @@ impl State {
             let holds = index < skipped
                 || action.actor != actions[skipped].actor
                     && match &action.effect {
-                        Effect::Moved(moved) => self.same_move(moved, &mut own, &enemies),
-                        Effect::Attacked(shot) => self.spotted(&own, shot.at),
-                        // Needs only the tile the unit stands on.
-                        Effect::Capture { .. } => true,
+                        Effect::Moved(moved) => self.same_move(moved, &mut own, &enemies, &scanned),
+                        Effect::Attacked(shot) => {
+                            fixed != Some(shot.target) && self.spotted(&own, &scanned, shot.at)
+                        }
+                        // The limit of the target counts, and so does the way to it.
+                        Effect::Repaired(repaired) => {
+                            let place = |id| match own.get(&id) {
+                                Some(&tile) => tile,
+                                None => self.now.actors[&id].tile,
+                            };
+                            let (from, target) = (place(action.actor), place(repaired.target));
+                            (fixed != Some(repaired.target) || !repaired.cut)
+                                && target.distance(from) <= 1
+                        }
+                        // Needs only the tile the unit stands on, or nothing at all.
+                        Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => true,
                     };
             if !holds {
                 broken.push(index);
@@ -133,17 +163,21 @@ impl State {
                         enemies.remove(&shot.target);
                     }
                 }
-                Effect::Capture { .. } => {}
+                Effect::Scanned(tiles) => scanned.extend(tiles),
+                Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) => {}
             }
         }
         broken
     }
 
-    /// Whether the player sees a tile with their units on these tiles.
-    fn spotted(&self, own: &BTreeMap<ActorId, Tile>, tile: Tile) -> bool {
+    /// Whether the player sees a tile with their units on these tiles and this much scanned.
+    fn spotted(&self, own: &BTreeMap<ActorId, Tile>, scanned: &BTreeSet<Tile>, tile: Tile) -> bool {
+        if scanned.contains(&tile) {
+            return true;
+        }
         self.now.actors.iter().any(|(id, actor)| {
             let at = match actor.kind {
-                Kind::Hq => (actor.owner == Some(self.group().player) && actor.works())
+                Kind::Building(_) => (actor.owner == Some(self.group().player) && actor.works())
                     .then_some(actor.tile),
                 Kind::Unit(_) => own.get(id).copied(),
             };
@@ -157,9 +191,11 @@ impl State {
         moved: &Moved,
         own: &mut BTreeMap<ActorId, Tile>,
         enemies: &BTreeMap<ActorId, Tile>,
+        scanned: &BTreeSet<Tile>,
     ) -> bool {
         let visible = |own: &BTreeMap<ActorId, Tile>| -> Vec<ActorId> {
-            let seen = enemies.iter().filter(|(_, tile)| self.spotted(own, **tile));
+            let enemies = enemies.iter();
+            let seen = enemies.filter(|(_, tile)| self.spotted(own, scanned, **tile));
             seen.map(|(&id, _)| id).collect()
         };
         let mut seen_so_far = visible(own);

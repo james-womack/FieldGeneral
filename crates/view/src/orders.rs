@@ -6,19 +6,20 @@ use alloc::vec::Vec;
 use rules::{
     actor::{Kind, Opening},
     board::Tile,
-    combat::shot,
-    command::{GroupOrder, Handle},
-    data::{Data, Unit},
+    combat::{Body, shot},
+    command::{GroupOrder, Handle, Job, Reason},
+    data::{Ability, Building, Data, Tier, Unit, UnitId},
+    economy::{SLOTS, can_clear, full_health, ground_fits, makes, repairs},
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
-use crate::{Own, View};
+use crate::{Other, Own, View, preview::supply};
 
 pub(crate) fn unit(data: &Data, kind: Kind) -> Option<&Unit> {
     match kind {
         Kind::Unit(unit) => Some(data.unit_values(unit)),
-        Kind::Hq => None,
+        Kind::Building(_) => None,
     }
 }
 
@@ -32,12 +33,21 @@ pub fn ready(view: &View) -> impl Iterator<Item = &Own> {
     })
 }
 
+/// What a weapon would hit, or `None` for what can never be damaged.
+pub(crate) fn body<'a>(data: &'a Data, other: &Other) -> Option<Body<'a>> {
+    match other.kind {
+        Kind::Unit(unit) => Some(Body::Unit(data.unit_values(unit))),
+        Kind::Building(Building::Hq) => None,
+        Kind::Building(_) => other.owner.map(|_| Body::Building),
+    }
+}
+
 pub fn attacks(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
     let mut found = Vec::new();
     let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
     for (weapon, &id) in weapons.iter().enumerate() {
         for other in view.others.iter().filter(|other| other.in_sight) {
-            let Some(target) = unit(data, other.kind) else {
+            let Some(target) = body(data, other) else {
                 continue;
             };
             let weapon_values = data.weapon(id);
@@ -67,7 +77,7 @@ pub fn moves(data: &Data, view: &View, own: &Own) -> Vec<(Tile, GroupOrder<Handl
     let Some(values) = unit(data, own.kind) else {
         return Vec::new();
     };
-    let is_unit = |kind| kind != Kind::Hq;
+    let is_unit = |kind: Kind| kind.is_unit();
     let occupant = |tile| {
         let mut mine = view.own.iter();
         let mut others = view.others.iter();
@@ -104,6 +114,118 @@ pub fn capture(data: &Data, view: &View, own: &Own) -> Option<Handle> {
         return None;
     }
     let mut others = view.others.iter();
-    let building = others.find(|other| other.kind == Kind::Hq && other.tile == own.tile)?;
+    let building = others.find(|other| other.kind.is_building() && other.tile == own.tile)?;
     Some(building.actor)
+}
+
+/// Every job this unit could begin or go on with where it stands and with the money there is.
+pub fn jobs(data: &Data, view: &View, own: &Own) -> Vec<Job<Handle>> {
+    let mut found: Vec<_> = capture(data, view, own)
+        .map(Job::Capture)
+        .into_iter()
+        .collect();
+    let builds =
+        unit(data, own.kind).is_some_and(|unit| unit.abilities.contains(&Ability::Construct));
+    if !builds {
+        return found;
+    }
+    let mut mine = view.own.iter();
+    let site = mine.find(|it| it.kind.is_building() && it.tile == own.tile);
+    match site {
+        Some(site) if site.kind != Kind::Building(Building::Hq) => {
+            found.push(Job::Demolish(site.actor));
+        }
+        Some(_) => {}
+        None if found.is_empty() => {
+            for building in Building::ALL {
+                let job = Job::Build(building);
+                let price = data.building(building).price;
+                let paid = finishes(view, own, job);
+                let fits = ground_fits(&view.board, building, own.tile);
+                if fits && price.is_some_and(|price| paid || price <= view.money) {
+                    found.push(job);
+                }
+            }
+        }
+        None => {}
+    }
+    if view.board.terrain(own.tile).is_some_and(can_clear) {
+        found.push(Job::Clear);
+    }
+    found
+}
+
+/// Whether this would be the second half of a job, which costs no more money. A move loses the
+/// first half.
+pub fn finishes(view: &View, own: &Own, job: Job<Handle>) -> bool {
+    let moved = view.turn.iter().flat_map(|turn| &turn.actions);
+    let mut moved = moved.filter(|action| action.actor == own.actor);
+    own.job == Some(job) && moved.next().is_none()
+}
+
+/// Whether this unit could take the Oil Well it stands on.
+pub fn claims(view: &View, own: &Own) -> bool {
+    own.kind.is_unit() && !own.claims && view.board.has_well(own.tile)
+}
+
+/// Everything of yours that this actor could repair now.
+pub fn repairable<'a>(
+    data: &'a Data,
+    view: &'a View,
+    own: &'a Own,
+) -> impl Iterator<Item = &'a Own> {
+    view.own.iter().filter(move |hurt| {
+        let full = full_health(data, hurt.kind);
+        hurt.actor != own.actor
+            && repairs(data, own.kind, hurt.kind)
+            && own.tile.distance(hurt.tile) <= 1
+            && hurt.health < full
+    })
+}
+
+/// Why a producer cannot take an order for a unit now.
+pub fn order_block(data: &Data, view: &View, own: &Own, wanted: &Unit) -> Option<Reason> {
+    let ap = own.activation.map_or(0, |member| member.ap);
+    if wanted.tier == Tier::Advanced && !own.advanced {
+        Some(Reason::NotUpgraded)
+    } else if own.orders.len() >= SLOTS {
+        Some(Reason::SlotsFull)
+    } else if ap == 0 {
+        Some(Reason::Finished)
+    } else if view.money < wanted.price {
+        Some(Reason::NotEnoughMoney)
+    } else if supply(data, view).left() < wanted.supply {
+        Some(Reason::NotEnoughSupply)
+    } else {
+        None
+    }
+}
+
+/// Units this producer could order now.
+pub fn orderable(data: &Data, view: &View, own: &Own) -> Vec<UnitId> {
+    let Some(building) = own.kind.building().filter(|_| !is_former_hq(view, own)) else {
+        return Vec::new();
+    };
+    makes(data, building)
+        .filter(|(_, wanted)| order_block(data, view, own, wanted).is_none())
+        .map(|(unit, _)| unit)
+        .collect()
+}
+
+/// A captured HQ makes and pays nothing.
+pub fn is_former_hq(view: &View, own: &Own) -> bool {
+    own.kind == Kind::Building(Building::Hq) && view.hq != own.actor
+}
+
+pub fn can_upgrade(data: &Data, view: &View, own: &Own) -> bool {
+    let price = data.match_values.upgrade_price;
+    own.kind.building().is_some_and(Building::upgrades)
+        && !own.advanced
+        && own.activation.is_some_and(|member| member.ap >= 2)
+        && view.money >= price
+}
+
+pub fn can_scan(own: &Own) -> bool {
+    own.kind == Kind::Building(Building::Radar)
+        && own.activation.is_some_and(|member| member.ap >= 2)
 }

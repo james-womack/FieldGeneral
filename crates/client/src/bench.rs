@@ -7,14 +7,14 @@ use std::{
 };
 
 use maps::{
-    Building, HQ, Map, Problem, Unit, What, check,
+    Building, HQ, Map, OIL_WELL, Problem, Unit, What, check,
     edit::{self, Edit, Editor, Refusal, Removed, brush, fill as flood, line, rectangle},
 };
 use rules::{
     actor::Kind,
     board::{Board, Tile},
     command::{Handle, PlayerId},
-    data::{Data, READY_UNITS, Terrain, UnitId},
+    data::{Building as Site, Data, READY_UNITS, Terrain, UnitId},
 };
 use session::{library, skirmish};
 use view::message::Color as Side;
@@ -255,7 +255,7 @@ impl Bench {
             (unit.kind.clone(), Some(unit.seat), kind)
         });
         let building = map.buildings().get(&at).map(|building| {
-            let kind = (building.kind == HQ).then_some(Kind::Hq);
+            let kind = Site::named(&building.kind).map(Kind::Building);
             (building.kind.clone(), building.seat, kind)
         });
         unit.into_iter().chain(building).collect()
@@ -308,9 +308,10 @@ impl Bench {
         };
         let mut pieces = BTreeMap::new();
         for (&tile, building) in map.buildings() {
-            if building.kind == HQ {
+            if let Some(kind) = Site::named(&building.kind) {
                 let owner = building.seat.map(PlayerId);
-                pieces.insert(name(tile, false), Piece::new(owner, Kind::Hq, tile));
+                let piece = Piece::new(owner, Kind::Building(kind), tile);
+                pieces.insert(name(tile, false), piece);
             }
         }
         for (&tile, unit) in map.units() {
@@ -401,7 +402,10 @@ impl Bench {
                 let unit = Unit { kind, seat };
                 self.edit(&Edit::Unit { tile: at, unit }, text)
             }
-            Tool::Owner => self.edit(&Edit::Owner { tile: at, seat }, text),
+            Tool::Owner => {
+                let seat = Some(seat);
+                self.edit(&Edit::Owner { tile: at, seat }, text)
+            }
             Tool::Pick => {
                 self.selected = Some(at);
                 After::Changed
@@ -549,6 +553,7 @@ impl Bench {
                 let Some(tile) = self.selected else {
                     return After::Nothing;
                 };
+                let seat = Some(seat);
                 return self.edit(&Edit::Owner { tile, seat }, text);
             }
             Tap::Remove => {
@@ -635,8 +640,11 @@ pub fn refusal(why: Refusal, text: &Text) -> &str {
 pub fn thing_name(kind: &str, data: &Data, text: &Text) -> String {
     match data.unit_id(kind) {
         Some(unit) => text.names.units[unit.0].clone(),
-        None if kind == HQ => text.words.hq.clone(),
-        None => kind.to_owned(),
+        None if kind == OIL_WELL => text.words.oil_well.clone(),
+        None => match Site::named(kind) {
+            Some(site) => text.names.buildings[site as usize].clone(),
+            None => kind.to_owned(),
+        },
     }
 }
 
@@ -649,8 +657,12 @@ pub fn problem(problem: &Problem, data: &Data, text: &Text) -> String {
         What::NoHq(it) => fill(&words.wrong_no_hq, &[&seat(it)]),
         What::ExtraHq(it) => fill(&words.wrong_extra_hq, &[&seat(it)]),
         What::HqWithoutSeat => words.wrong_hq_seat.clone(),
-        What::HqGround => words.wrong_hq_ground.clone(),
-        What::NoUnits(it) => fill(&words.wrong_no_units, &[&seat(it)]),
+        What::BuildingGround(kind) => fill(&words.wrong_building_ground, &[&thing(kind)]),
+        What::WellGround => words.wrong_well_ground.clone(),
+        What::WellWithSeat => words.wrong_well_seat.clone(),
+        What::Shut(kind) => fill(&words.wrong_shut, &[&thing(kind)]),
+        What::Supply(it) => fill(&words.wrong_supply, &[&seat(it)]),
+        What::OneExit(kind) => fill(&words.warn_one_exit, &[&thing(kind)]),
         What::UnitGround(kind) => fill(&words.wrong_unit_ground, &[&thing(kind)]),
         What::UnitOnBuilding(kind) => fill(&words.wrong_unit_building, &[&thing(kind)]),
         What::SeatsNotReady(count) => fill(&words.wrong_seats, &[count]),

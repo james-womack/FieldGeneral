@@ -46,6 +46,67 @@ pub enum Producer {
     NavalYard,
 }
 
+/// Every kind of building. The rules for each stay in code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
+pub enum Building {
+    Hq,
+    Barracks,
+    Factory,
+    Airfield,
+    NavalYard,
+    City,
+    Refinery,
+    Radar,
+}
+
+impl Building {
+    pub const ALL: [Self; 8] = [
+        Self::Hq,
+        Self::Barracks,
+        Self::Factory,
+        Self::Airfield,
+        Self::NavalYard,
+        Self::City,
+        Self::Refinery,
+        Self::Radar,
+    ];
+
+    /// The name in files.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Hq => "hq",
+            Self::Barracks => "barracks",
+            Self::Factory => "factory",
+            Self::Airfield => "airfield",
+            Self::NavalYard => "naval_yard",
+            Self::City => "city",
+            Self::Refinery => "refinery",
+            Self::Radar => "radar",
+        }
+    }
+
+    pub fn named(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|building| building.id() == id)
+    }
+
+    /// What it makes, if anything.
+    pub fn producer(self) -> Option<Producer> {
+        match self {
+            Self::Hq => Some(Producer::Hq),
+            Self::Barracks => Some(Producer::Barracks),
+            Self::Factory => Some(Producer::Factory),
+            Self::Airfield => Some(Producer::Airfield),
+            Self::NavalYard => Some(Producer::NavalYard),
+            Self::City | Self::Refinery | Self::Radar => None,
+        }
+    }
+
+    /// Only producers other than HQs have an advanced tier.
+    pub fn upgrades(self) -> bool {
+        self != Self::Hq && self.producer().is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Tier {
     Basic,
@@ -127,9 +188,8 @@ impl Terrain {
     ];
 }
 
-/// Units a match can hold so far. The map editor offers the same ones. The others come with stages
-/// 4 and 5.
-pub const READY_UNITS: [&str; 2] = ["infantry", "tank"];
+/// Units a match can hold so far. The map editor offers the same ones.
+pub const READY_UNITS: [&str; 3] = ["infantry", "engineer", "tank"];
 
 /// Position in [`Data::units`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -239,6 +299,17 @@ pub struct TerrainValues {
     pub conceals: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct BuildingValues {
+    pub building: Building,
+    /// `None` if only a map can place it.
+    pub price: Option<u32>,
+    /// Paid to its owner at each of its activations.
+    pub income: u32,
+    /// Added to its owner's supply.
+    pub supply: u32,
+}
+
 /// Values shared by the whole match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MatchValues {
@@ -249,6 +320,18 @@ pub struct MatchValues {
     pub building_ap: u32,
     pub building_sight: u32,
     pub building_discount: Fraction,
+    pub building_health: u32,
+    pub upgrade_price: u32,
+    /// HQs take this many times as long to train a unit.
+    pub hq_build_factor: u32,
+    pub radar_radius: u32,
+    pub starting_money: u32,
+    /// For each activation of the unit that holds an Oil Well.
+    pub oil_well_income: u32,
+    pub base_supply: u32,
+    pub largest_supply: u32,
+    /// Health for the first AP of a repair and for each further one.
+    pub repair: (u32, u32),
     /// Ticks without a playable group after which the next one ignores Rest.
     pub rest_limit: u32,
 }
@@ -260,6 +343,7 @@ pub struct Data {
     pub weapons: Vec<Weapon>,
     pub damage_types: Vec<DamageType>,
     pub terrain: Vec<TerrainValues>,
+    pub buildings: Vec<BuildingValues>,
     pub match_values: MatchValues,
 }
 
@@ -267,6 +351,7 @@ pub struct Data {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Names {
     pub units: Vec<String>,
+    pub buildings: Vec<String>,
     pub damage_types: Vec<String>,
     pub terrain: Vec<String>,
 }
@@ -278,6 +363,7 @@ pub struct Files<'a> {
     pub weapons: &'a str,
     pub damage: &'a str,
     pub terrain: &'a str,
+    pub buildings: &'a str,
     pub match_values: &'a str,
     pub text_en: &'a str,
 }
@@ -288,6 +374,7 @@ pub const BUILT_IN: Files<'static> = Files {
     weapons: include_str!("../data/weapons.ron"),
     damage: include_str!("../data/damage.ron"),
     terrain: include_str!("../data/terrain.ron"),
+    buildings: include_str!("../data/buildings.ron"),
     match_values: include_str!("../data/match.ron"),
     text_en: include_str!("../data/text/en.ron"),
 };
@@ -384,6 +471,16 @@ struct RawTerrain<'a> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename = "Building", deny_unknown_fields)]
+struct RawBuilding<'a> {
+    #[serde(borrow)]
+    building: Raw<'a>,
+    price: Raw<'a>,
+    income: Raw<'a>,
+    supply: Raw<'a>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename = "Match", deny_unknown_fields)]
 struct RawMatch<'a> {
     #[serde(borrow)]
@@ -393,6 +490,15 @@ struct RawMatch<'a> {
     building_ap: Raw<'a>,
     building_sight: Raw<'a>,
     building_discount: Raw<'a>,
+    building_health: Raw<'a>,
+    upgrade_price: Raw<'a>,
+    hq_build_factor: Raw<'a>,
+    radar_radius: Raw<'a>,
+    starting_money: Raw<'a>,
+    oil_well_income: Raw<'a>,
+    base_supply: Raw<'a>,
+    largest_supply: Raw<'a>,
+    repair: Raw<'a>,
     rest_limit: Raw<'a>,
 }
 
@@ -401,6 +507,7 @@ struct RawMatch<'a> {
 struct RawNames<'a> {
     #[serde(borrow)]
     units: Raw<'a>,
+    buildings: Raw<'a>,
     damage_types: Raw<'a>,
     terrain: Raw<'a>,
 }
@@ -594,12 +701,14 @@ impl Data {
         let weapons = load_weapons(&Reader::new("weapons.ron", files.weapons), &damage_types)?;
         let units = load_units(&Reader::new("units.ron", files.units), &weapons)?;
         let terrain = load_terrain(&Reader::new("terrain.ron", files.terrain))?;
+        let buildings = load_buildings(&Reader::new("buildings.ron", files.buildings))?;
         let match_values = load_match(&Reader::new("match.ron", files.match_values))?;
         Ok(Self {
             units,
             weapons,
             damage_types,
             terrain,
+            buildings,
             match_values,
         })
     }
@@ -619,6 +728,11 @@ impl Data {
     pub fn terrain(&self, terrain: Terrain) -> &TerrainValues {
         // `load_terrain` keeps the order of `Terrain::ALL`, which is the order of the names.
         &self.terrain[terrain as usize]
+    }
+
+    pub fn building(&self, building: Building) -> &BuildingValues {
+        // `load_buildings` keeps the order of `Building::ALL`.
+        &self.buildings[building as usize]
     }
 
     pub fn weapon(&self, id: WeaponId) -> &Weapon {
@@ -646,8 +760,13 @@ impl Names {
             .iter()
             .map(|terrain| format!("{terrain:?}").to_lowercase())
             .collect();
+        let buildings: Vec<String> = Building::ALL
+            .iter()
+            .map(|building| building.id().to_owned())
+            .collect();
         Ok(Self {
             units: reader.names("units", raw.units, &units)?,
+            buildings: reader.names("buildings", raw.buildings, &buildings)?,
             damage_types: reader.names("damage_types", raw.damage_types, &damage_types)?,
             terrain: reader.names("terrain", raw.terrain, &terrain)?,
         })
@@ -794,6 +913,38 @@ fn load_terrain(reader: &Reader<'_>) -> Result<Vec<TerrainValues>> {
     Ok(found)
 }
 
+/// Returned in the order of [`Building::ALL`], so a building's number is its position.
+fn load_buildings(reader: &Reader<'_>) -> Result<Vec<BuildingValues>> {
+    let list: Raw<'_> = reader.parse()?;
+    let mut read: Vec<BuildingValues> = Vec::new();
+    for raw in reader.parse::<Vec<RawBuilding<'_>>>()? {
+        let building = reader.value("building", raw.building)?;
+        if read.iter().any(|other| other.building == building) {
+            let message = format!("building: {building:?} is listed twice");
+            return reader.fail(raw.building, message);
+        }
+        let price: Option<u32> = reader.value("price", raw.price)?;
+        // Half of it is paid back for abandoned work (7.12).
+        if price.is_some_and(|price| price == 0 || price % 2 != 0) {
+            return reader.fail(raw.price, "price: must be even and above 0".to_owned());
+        }
+        read.push(BuildingValues {
+            building,
+            price,
+            income: reader.whole("income", raw.income, 0, u32::MAX)?,
+            supply: reader.whole("supply", raw.supply, 0, u32::MAX)?,
+        });
+    }
+    let mut found = Vec::new();
+    for building in Building::ALL {
+        match read.iter().position(|values| values.building == building) {
+            Some(index) => found.push(read.swap_remove(index)),
+            None => return reader.fail(list, format!("building: {building:?} is missing")),
+        }
+    }
+    Ok(found)
+}
+
 fn load_match(reader: &Reader<'_>) -> Result<MatchValues> {
     let raw: RawMatch<'_> = reader.parse()?;
     let whole = |field, raw| reader.whole(field, raw, 1, u32::MAX);
@@ -804,6 +955,15 @@ fn load_match(reader: &Reader<'_>) -> Result<MatchValues> {
         building_ap: whole("building_ap", raw.building_ap)?,
         building_sight: whole("building_sight", raw.building_sight)?,
         building_discount: reader.discount("building_discount", raw.building_discount)?,
+        building_health: whole("building_health", raw.building_health)?,
+        upgrade_price: whole("upgrade_price", raw.upgrade_price)?,
+        hq_build_factor: whole("hq_build_factor", raw.hq_build_factor)?,
+        radar_radius: whole("radar_radius", raw.radar_radius)?,
+        starting_money: reader.whole("starting_money", raw.starting_money, 0, u32::MAX)?,
+        oil_well_income: whole("oil_well_income", raw.oil_well_income)?,
+        base_supply: whole("base_supply", raw.base_supply)?,
+        largest_supply: whole("largest_supply", raw.largest_supply)?,
+        repair: reader.value("repair", raw.repair)?,
         rest_limit: whole("rest_limit", raw.rest_limit)?,
     })
 }

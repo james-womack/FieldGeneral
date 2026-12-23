@@ -101,6 +101,7 @@ pub fn largest(folder: &Path) -> Result<(usize, Duration), String> {
     let unit = small.data.unit_id("tank").expect("in the data files");
     let seats = (0..8).map(|seat| Seat {
         hq: Tile::new(0, seat * 8),
+        buildings: Vec::new(),
         units: (0..59)
             .map(|unit_index| (unit, Tile::new(1 + unit_index % 60, seat * 8 + 1)))
             .collect(),
@@ -108,6 +109,7 @@ pub fn largest(folder: &Path) -> Result<(usize, Duration), String> {
     let setup = Setup {
         board: Board::filled(64, 64, Terrain::Plains),
         seats: seats.collect(),
+        neutral: Vec::new(),
         ..small
     };
     let everyone = (0..8).map(PlayerId).collect();

@@ -2,6 +2,7 @@
 
 use alloc::{
     collections::{BTreeMap, BTreeSet},
+    vec,
     vec::Vec,
 };
 use serde::{Deserialize, Serialize};
@@ -10,15 +11,15 @@ use rules::{
     actor::Kind,
     board::{Board, Tile},
     command::{ActorId, PlayerId},
-    data::{Data, READY_UNITS, Terrain, UnitId},
-    numbers::Quarters,
-    route::Walker,
+    data::{Building, Data, UnitId},
+    economy::{capacity, full_health, ground_fits, stands_on, well_fits},
 };
 
 use crate::{
     event::{Event, EventKind},
     fingerprint::Fingerprint,
-    state::{Actor, Known, Now, Player, State},
+    production::is_ready,
+    state::{Actor, Known, Ledger, Now, Player, State},
 };
 
 /// Everything a match starts with. The same setup and commands always give the same match.
@@ -28,6 +29,10 @@ pub struct Setup {
     pub board: Board,
     /// Two to eight players, each on their own side.
     pub seats: Vec<Seat>,
+    /// Buildings that belong to nobody yet.
+    pub neutral: Vec<(Building, Tile)>,
+    /// What every player starts with.
+    pub money: u32,
     /// The match is a draw once this tick has passed.
     pub tick_limit: Option<u32>,
     /// The hidden match seed. It only orders actors with equal tick and speed.
@@ -37,6 +42,8 @@ pub struct Setup {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Seat {
     pub hq: Tile,
+    /// Every other building.
+    pub buildings: Vec<(Building, Tile)>,
     pub units: Vec<(UnitId, Tile)>,
 }
 
@@ -44,12 +51,19 @@ pub struct Seat {
 pub enum StartError {
     /// Fewer than two or more than eight.
     SeatCount(usize),
-    /// Outside the board, not Plains or Road, or on another HQ.
-    HqPlace(Tile),
+    /// Outside the board, not Plains or Road, or on another building or an Oil Well.
+    BuildingPlace(Tile),
+    /// A seat has exactly one HQ, and there is no neutral one.
+    ExtraHq(Tile),
+    /// Not on open land.
+    WellPlace(Tile),
     /// Not one of [`READY_UNITS`].
     UnitNotReady(UnitId),
-    /// Outside the board, on another unit or on another player's HQ.
+    /// Outside the board, on another unit or on a building of someone else.
     UnitPlace(Tile),
+    /// The units need more supply than the player starts with.
+    Supply(PlayerId),
+    /// No units and no way to make any.
     NoUnits(PlayerId),
 }
 
@@ -57,54 +71,59 @@ impl State {
     /// Places everything and plays up to the first group that needs input.
     pub fn start(setup: Setup) -> Result<(Self, Vec<Event>), StartError> {
         check(&setup)?;
-        let values = &setup.data.match_values;
         let mut actors = BTreeMap::new();
+        let mut place = |id, owner: Option<PlayerId>, kind, tile| {
+            let actor = Actor::new(&setup.data, 0, owner, kind, tile);
+            actors.insert(id, actor);
+        };
         for (index, seat) in setup.seats.iter().enumerate() {
-            let owner = PlayerId(index as u8);
-            let units = seat.units.iter().map(|&(unit, tile)| {
-                let health = setup.data.unit_values(unit).health;
-                (ActorId::StartUnit(tile), Kind::Unit(unit), tile, health)
-            });
-            // HQs cannot be damaged, so their health never matters.
-            let hq = (ActorId::StartBuilding(seat.hq), Kind::Hq, seat.hq, 0);
-            for (id, kind, tile, health) in units.chain([hq]) {
-                let speed = match kind {
-                    Kind::Unit(unit) => setup.data.unit_values(unit).speed,
-                    Kind::Hq => values.building_speed,
-                };
-                let actor = Actor {
-                    owner: Some(owner),
-                    kind,
-                    tile,
-                    health,
-                    // First activations save nothing, so any discount and AP will do.
-                    due: Some(rules::numbers::delay(
-                        values.base_cooldown,
-                        speed,
-                        values.unit_discount,
-                        0,
-                        1,
-                    )),
-                    suspended: None,
-                    capturing: None,
-                    rest: false,
-                    detected: BTreeSet::new(),
-                };
-                actors.insert(id, actor);
+            let owner = Some(PlayerId(index as u8));
+            for &(unit, tile) in &seat.units {
+                place(ActorId::StartUnit(tile), owner, Kind::Unit(unit), tile);
+            }
+            let hq = (Building::Hq, seat.hq);
+            for (building, tile) in seat.buildings.iter().copied().chain([hq]) {
+                let kind = Kind::Building(building);
+                place(ActorId::StartBuilding(tile), owner, kind, tile);
             }
         }
-        let players = setup.seats.iter().map(|_| Player::default()).collect();
+        for &(building, tile) in &setup.neutral {
+            let kind = Kind::Building(building);
+            place(ActorId::StartBuilding(tile), None, kind, tile);
+        }
+        let player = Player {
+            eliminated: false,
+            surrendered: false,
+            ledger: Ledger::new(setup.money),
+            board: setup.board.clone(),
+            fresh: Vec::new(),
+            next_offer: 0,
+            refreshed: 0,
+            known: BTreeMap::new(),
+            groups: 0,
+            commands: 0,
+            last_playable: 0,
+        };
         let mut state = Self {
             mark: Fingerprint::of(&setup),
-            setup,
             now: Now {
                 tick: 0,
-                players,
+                board: setup.board.clone(),
+                cleared: BTreeSet::new(),
+                numbers: BTreeMap::new(),
+                draw: None,
+                players: vec![player; setup.seats.len()],
                 actors,
                 open: None,
                 outcome: None,
             },
+            setup,
         };
+        for player in state.players() {
+            if !state.has_units(player) && !state.can_recover(player) {
+                return Err(StartError::NoUnits(player));
+            }
+        }
         let mut events = Vec::new();
         for player in state.players() {
             state.first_look(player, &mut events);
@@ -128,7 +147,14 @@ impl State {
         self.now.players[player.index()].known = known;
         self.look(player);
         let known = self.now.players[player.index()].known.clone();
-        self.push(events, EventKind::Placed { player, own, known });
+        let money = self.setup.money;
+        let placed = EventKind::Placed {
+            player,
+            own,
+            known,
+            money,
+        };
+        self.push(events, placed);
     }
 }
 
@@ -137,43 +163,93 @@ fn check(setup: &Setup) -> Result<(), StartError> {
     if !(2..=8).contains(&count) {
         return Err(StartError::SeatCount(count));
     }
-    let mut hqs = BTreeMap::new();
-    for (index, seat) in setup.seats.iter().enumerate() {
-        let ground = setup.board.terrain(seat.hq);
-        if !matches!(ground, Some(Terrain::Plains | Terrain::Road))
-            || hqs.insert(seat.hq, index).is_some()
-        {
-            return Err(StartError::HqPlace(seat.hq));
+    let Setup { data, board, .. } = setup;
+    for &tile in board.wells() {
+        if !board.terrain(tile).is_some_and(well_fits) {
+            return Err(StartError::WellPlace(tile));
         }
+    }
+    // Who owns the building on each tile.
+    let mut sites: BTreeMap<Tile, Option<usize>> = BTreeMap::new();
+    let mut place = |owner, building, tile| {
+        if !ground_fits(board, building, tile) || sites.insert(tile, owner).is_some() {
+            return Err(StartError::BuildingPlace(tile));
+        }
+        Ok(())
+    };
+    let more = |&(building, tile): &(Building, Tile)| match building {
+        Building::Hq => Err(StartError::ExtraHq(tile)),
+        _ => Ok((building, tile)),
+    };
+    for (index, seat) in setup.seats.iter().enumerate() {
+        place(Some(index), Building::Hq, seat.hq)?;
+        for site in &seat.buildings {
+            let (building, tile) = more(site)?;
+            place(Some(index), building, tile)?;
+        }
+    }
+    for site in &setup.neutral {
+        let (building, tile) = more(site)?;
+        place(None, building, tile)?;
     }
     let mut taken = BTreeSet::new();
     for (index, seat) in setup.seats.iter().enumerate() {
-        if seat.units.is_empty() {
-            return Err(StartError::NoUnits(PlayerId(index as u8)));
-        }
+        let mut supply = 0;
         for &(unit, tile) in &seat.units {
-            let Some(values) = setup
-                .data
-                .units
-                .get(unit.0)
-                .filter(|values| READY_UNITS.contains(&values.id.as_str()))
-            else {
+            if !is_ready(data, unit) {
                 return Err(StartError::UnitNotReady(unit));
-            };
-            let walker = Walker {
-                data: &setup.data,
-                board: &setup.board,
-                class: values.class,
-                allowance: values.movement,
-                used: Quarters::default(),
-            };
-            if walker.enter(Quarters::default(), tile).is_err()
-                || hqs.get(&tile).is_some_and(|&owner| owner != index)
+            }
+            let values = data.unit_values(unit);
+            if !stands_on(data, board, values.class, tile)
+                || sites.get(&tile).is_some_and(|&owner| owner != Some(index))
                 || !taken.insert(tile)
             {
                 return Err(StartError::UnitPlace(tile));
             }
+            supply += values.supply;
+        }
+        let buildings = seat.buildings.iter().map(|&(building, _)| building);
+        if supply > capacity(data, buildings) {
+            return Err(StartError::Supply(PlayerId(index as u8)));
         }
     }
     Ok(())
+}
+
+impl Actor {
+    /// Something new that begins its full first delay on this tick.
+    pub(crate) fn new(
+        data: &Data,
+        tick: u32,
+        owner: Option<PlayerId>,
+        kind: Kind,
+        tile: Tile,
+    ) -> Self {
+        Self {
+            owner,
+            kind,
+            tile,
+            // HQs cannot be damaged, so their health never matters.
+            health: full_health(data, kind).unwrap_or(0),
+            due: owner.map(|_| tick + first_delay(data, kind)),
+            suspended: None,
+            job: None,
+            claims: false,
+            advanced: false,
+            slots: Vec::new(),
+            news: false,
+            rest: false,
+            detected: BTreeSet::new(),
+        }
+    }
+}
+
+/// Ticks until the first activation, which saves nothing.
+pub(crate) fn first_delay(data: &Data, kind: Kind) -> u32 {
+    let values = &data.match_values;
+    let speed = match kind {
+        Kind::Unit(unit) => data.unit_values(unit).speed,
+        Kind::Building(_) => values.building_speed,
+    };
+    rules::numbers::delay(values.base_cooldown, speed, values.unit_discount, 0, 1)
 }

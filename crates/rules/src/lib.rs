@@ -9,5 +9,6 @@ pub mod board;
 pub mod combat;
 pub mod command;
 pub mod data;
+pub mod economy;
 pub mod numbers;
 pub mod route;

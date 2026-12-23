@@ -7,7 +7,7 @@ use maps::{
 };
 use rules::{
     board::Tile,
-    data::{BUILT_IN, Data, Terrain},
+    data::{BUILT_IN, Building, Data, Terrain},
 };
 
 fn data() -> Data {
@@ -15,12 +15,12 @@ fn data() -> Data {
 }
 
 fn choices(seed: u32) -> Choices {
-    let sizes = [12, 16, 20, 24, 32, 48];
+    let sizes = [12, 16, 20, 24, 32, 48, 64, 96];
     let pick =
         |salt: u32, count: usize| (seed.wrapping_mul(2_654_435_761) >> salt) as usize % count;
     Choices {
-        width: sizes[pick(3, 6)],
-        height: sizes[pick(9, 6)],
+        width: sizes[pick(3, 8)],
+        height: sizes[pick(9, 8)],
         forest: Amount::ALL[pick(15, 4)],
         hills: Amount::ALL[pick(20, 4)],
         buildings: true,
@@ -45,7 +45,12 @@ fn random_maps_can_be_played_and_are_fair() {
         for (tile, land) in start.board.tiles() {
             assert_eq!(start.board.terrain(turned(tile)), Some(land));
         }
-        assert_eq!(turned(start.seats[0].0), start.seats[1].0);
+        assert_eq!(turned(start.seats[0].hq), start.seats[1].hq);
+        for side in &start.seats {
+            let kinds: Vec<Building> = side.buildings.iter().map(|(kind, _)| *kind).collect();
+            assert!(kinds.contains(&Building::Barracks), "{choices:?}");
+        }
+        assert!(!start.board.wells().is_empty(), "{choices:?}");
         let many = |amount: Terrain| start.board.tiles().filter(|it| it.1 == amount).count();
         assert_eq!(many(Terrain::Forest) > 0, choices.forest != Amount::None);
     }

@@ -42,9 +42,20 @@ fn enemies_in_the_woods_look_the_same_as_empty_woods() {
 }
 
 #[test]
+fn a_hidden_economy_looks_the_same_as_an_idle_one() {
+    let results = each(0, 500, |seed| {
+        twin::compare_economy(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let different: Result<Vec<bool>, String> = results.into_iter().collect();
+    let different = different.unwrap_or_else(|error| panic!("{error}"));
+    let hidden = different.iter().filter(|&&differs| differs).count();
+    assert!(hidden > 450, "too few pairs hid anything: {hidden}");
+}
+
+#[test]
 fn hidden_captures_look_the_same_to_an_uninvolved_player() {
     let results = each(0, 800, |seed| {
-        twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+        twin::compare_captures(seed, 60).map_err(|error| format!("seed {seed}: {error}"))
     });
     let more: Result<Vec<usize>, String> = results.into_iter().collect();
     let more = more.unwrap_or_else(|error| panic!("{error}"));
@@ -63,6 +74,6 @@ fn twenty_matches_give_the_stored_fingerprint() {
     let found = Fingerprint::of(&ends).to_string();
     assert_eq!(
         found,
-        "e97014c514b2fe43ea9d3855479098e4bca13015e7b0c9b0aa7aa4ec839394ae"
+        "898081cc6b4c0a75103c0a114bdb85f56a30051293da4a613ab4fb974a83826f"
     );
 }

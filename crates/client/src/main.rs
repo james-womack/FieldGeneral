@@ -439,9 +439,10 @@ fn act(
             Action::UndoOne(action) => order = Some(GroupOrder::Undo { action }),
             Action::Capture => {
                 if let Some(own) = screen.hand.able(view)
-                    && view::orders::capture(&data, view, own).is_some()
+                    && let Some(building) = view::orders::capture(&data, view, own)
                 {
-                    order = Some(GroupOrder::Capture { actor: own.actor });
+                    let (actor, job) = (own.actor, rules::command::Job::Capture(building));
+                    order = Some(GroupOrder::Work { actor, job });
                 }
             }
             Action::Rest => desk.rest(&link),

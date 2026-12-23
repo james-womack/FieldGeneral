@@ -181,8 +181,11 @@ impl Cue {
         match order {
             GroupOrder::Move { .. } => Some(Self::Moves(unit)),
             GroupOrder::Attack { .. } => Some(Self::Attacks(unit)),
-            GroupOrder::Capture { .. } => Some(Self::Captures(unit)),
-            GroupOrder::Undo { .. } | GroupOrder::End => None,
+            GroupOrder::Work {
+                job: rules::command::Job::Capture(_),
+                ..
+            } => Some(Self::Captures(unit)),
+            _ => None,
         }
     }
 }
@@ -200,7 +203,7 @@ pub fn table(event: &ShownEvent, me: PlayerId, mine: impl Fn(Actor) -> bool) -> 
             }
         }
         ShownEvent::Moved { contact, .. } => contact.map(|_| Cue::Sighting),
-        ShownEvent::Spotted { seen, .. } if seen.kind != Kind::Hq && seen.owner != Some(me) => {
+        ShownEvent::Spotted { seen, .. } if seen.kind.is_unit() && seen.owner != Some(me) => {
             Some(Cue::Sighting)
         }
         ShownEvent::Woke {

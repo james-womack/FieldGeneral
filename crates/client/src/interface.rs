@@ -18,8 +18,9 @@ use bevy::{
 use rules::{
     actor::{Defeat, Kind, Opening, Outcome},
     combat::AttackLimit,
-    command::{Handle as Name, PlayerId},
+    command::{Handle as Name, Job, PlayerId},
     data::{Cover as Shelter, Data, MovementClass, TerrainValues},
+    economy::full_health,
     numbers::Quarters,
     route::RouteError,
 };
@@ -1844,7 +1845,9 @@ fn card_of(
             lines.push(text.resting.clone());
         }
         // Once the second capture is ordered, this no longer applies.
-        if own.capturing.is_some() && own.activation.is_none_or(|member| member.ap > 0) {
+        if matches!(own.job, Some(Job::Capture(_)))
+            && own.activation.is_none_or(|member| member.ap > 0)
+        {
             lines.push(text.capture_half.clone());
         }
         let mut frozen = screen.forecast.frozen.iter();
@@ -1853,7 +1856,7 @@ fn card_of(
         } else if own.suspended {
             lines.push(text.occupied.clone());
         }
-        if screen.ready() && own.activation.is_some() && own.kind != Kind::Hq {
+        if screen.ready() && own.activation.is_some() && own.kind.is_unit() {
             card.rest = Some(own.rest);
         }
         let able = screen.hand.able(view).filter(|able| able.actor == actor);
@@ -1907,13 +1910,6 @@ fn card_of(
     card
 }
 
-fn full_health(data: &Data, kind: Kind) -> Option<u32> {
-    match kind {
-        Kind::Unit(unit) => Some(data.unit_values(unit).health),
-        Kind::Hq => None,
-    }
-}
-
 fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bool)> {
     let text = &words.words;
     let view = &screen.known;
@@ -1929,7 +1925,7 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             let mut lines = vec![(fill(&text.move_preview, &values), false)];
             let class = screen.hand.own(view).and_then(|own| match own.kind {
                 Kind::Unit(unit) => Some(data.unit_values(unit).class),
-                Kind::Hq => None,
+                Kind::Building(_) => None,
             });
             let end = found.route.last().and_then(|&end| view.board.terrain(end));
             if let (Some(class), Some(end)) = (class, end) {
@@ -2320,9 +2316,11 @@ pub fn cover(
                 match by {
                     Defeat::HqCaptured => &text.over_hq,
                     Defeat::NoUnits => &text.over_units,
+                    Defeat::Surrendered => &text.over_surrender,
                 },
             ),
             Outcome::NobodyLeft => (None, &text.over_nobody),
+            Outcome::Agreed => (None, &text.over_agreed),
             Outcome::TickLimit => (None, &text.over_limit),
             Outcome::Stalemate => (None, &text.over_stalemate),
         };
@@ -2431,7 +2429,7 @@ pub fn labels(
             if let Some(health) = health.filter(|&health| health < 100) {
                 lines.push(format!("{health}%"));
             }
-            if piece.marker && piece.kind != Kind::Hq {
+            if piece.marker && piece.kind.is_unit() {
                 lines.push(kind_name(&words, piece.kind).to_owned());
                 lines.push(text.last_seen.clone());
             }
@@ -2442,12 +2440,12 @@ pub fn labels(
                 lines.push(text.occupied.clone());
             }
             let height = match piece.kind {
-                Kind::Hq => 1.15,
+                Kind::Building(_) => 1.15,
                 _ if piece.marker => 0.1,
                 _ => 0.78,
             };
             // Above the bunker, clear of a unit on the same tile.
-            let aside = if piece.kind == Kind::Hq { 0.35 } else { 0. };
+            let aside = if piece.kind.is_building() { 0.35 } else { 0. };
             let ground = spot(&land, scene.board, piece.at);
             let top = ground + Vec3::new(-aside, height, -aside);
             if let Ok(place) = camera.world_to_viewport(transform, top) {

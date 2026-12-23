@@ -10,7 +10,7 @@ pub mod edit;
 mod file;
 pub mod random;
 
-pub use check::{Problem, Start, What, check, start};
+pub use check::{Problem, Side, Start, What, check, start};
 pub use file::{FORMAT, LARGEST, ReadError, read, write};
 
 use alloc::{
@@ -33,8 +33,10 @@ pub const READY_SEATS: u8 = 2;
 pub const NAME_LENGTH: usize = 32;
 /// Earlier makers that a file remembers, the newest ones.
 pub const MAKERS: usize = 16;
-/// The only building so far.
+/// The only building that every seat needs.
 pub const HQ: &str = "hq";
+/// Stands among the buildings of a map and belongs to nobody.
+pub const OIL_WELL: &str = "oil_well";
 
 /// The ground of one tile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

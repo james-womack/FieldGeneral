@@ -1,14 +1,20 @@
 //! Small matches drawn as text.
 //!
 //! `h`, `i` and `t` are player 0's HQ, Infantry and Tank, and capitals are player 1's.
-//! `.` is Plains and `d` is Desert. A unit on its own HQ cannot be drawn.
+//! `.` is Plains and `d` is Desert. A unit on its own HQ cannot be drawn. `e` is an Engineer, `b`,
+//! `y`, `c`, `r` and `s` are a Barracks, Factory, City, Refinery and Radar, and `$` and `%` are a
+//! neutral City and Factory. `o` is an Oil Well.
+//!
+//! Nobody has money and HQs pay none, so HQs have nothing to do. [`rich`] changes that.
 #![allow(dead_code)]
+
+use std::collections::BTreeSet;
 
 use rules::{
     actor::Opening,
     board::{Board, Tile},
     command::{ActionNumber, ActorId, Command, GroupOrder, Order, PlayerId, Reason},
-    data::{BUILT_IN, Data, Terrain},
+    data::{BUILT_IN, Building, Data, Terrain},
 };
 use sim::{Event, EventKind, MatchCommand, Seat, Setup, State, priority};
 
@@ -28,10 +34,14 @@ pub const fn hq(x: u8, y: u8) -> ActorId {
 }
 
 pub fn setup(rows: &[&str]) -> Setup {
-    let data = Data::load(&BUILT_IN).unwrap();
+    let mut data = Data::load(&BUILT_IN).unwrap();
+    data.buildings[Building::Hq as usize].income = 0;
     let mut terrain = Vec::new();
     let mut hqs = [None; 2];
     let mut units = [vec![], vec![]];
+    let mut buildings = [vec![], vec![]];
+    let mut neutral = Vec::new();
+    let mut wells = BTreeSet::new();
     for (y, row) in rows.iter().enumerate() {
         for (x, symbol) in row.chars().enumerate() {
             let at = tile(x as u8, y as u8);
@@ -46,23 +56,47 @@ pub fn setup(rows: &[&str]) -> Setup {
                 'h' => hqs[player] = Some(at),
                 'i' => units[player].push((data.unit_id("infantry").unwrap(), at)),
                 't' => units[player].push((data.unit_id("tank").unwrap(), at)),
+                'e' => units[player].push((data.unit_id("engineer").unwrap(), at)),
+                'b' => buildings[player].push((Building::Barracks, at)),
+                'y' => buildings[player].push((Building::Factory, at)),
+                'c' => buildings[player].push((Building::City, at)),
+                'r' => buildings[player].push((Building::Refinery, at)),
+                's' => buildings[player].push((Building::Radar, at)),
+                '$' => neutral.push((Building::City, at)),
+                '%' => neutral.push((Building::Factory, at)),
+                'o' => {
+                    wells.insert(at);
+                }
                 '.' | 'd' => {}
                 _ => panic!("unknown symbol {symbol}"),
             }
         }
     }
-    let seats = hqs.into_iter().zip(units);
+    let seats = hqs.into_iter().zip(units).zip(buildings);
+    let board = Board::new(rows[0].len() as u8, terrain).unwrap();
     Setup {
-        board: Board::new(rows[0].len() as u8, terrain).unwrap(),
+        board: board.with_wells(wells),
         seats: seats
-            .map(|(hq, units)| Seat {
+            .map(|((hq, units), buildings)| Seat {
                 hq: hq.expect("both sides need an HQ"),
+                buildings,
                 units,
             })
             .collect(),
+        neutral,
+        money: 0,
         tick_limit: None,
         seed: [0; 32],
         data,
+    }
+}
+
+/// The normal values and this much money for everyone.
+pub fn rich(rows: &[&str], money: u32) -> Setup {
+    Setup {
+        data: Data::load(&BUILT_IN).unwrap(),
+        money,
+        ..setup(rows)
     }
 }
 
@@ -89,6 +123,8 @@ pub fn seed_for(setup: &Setup, order: &[ActorId]) -> [u8; 32] {
     let mut others = Vec::new();
     for seat in &setup.seats {
         others.push(ActorId::StartBuilding(seat.hq));
+        let more = seat.buildings.iter();
+        others.extend(more.map(|&(_, tile)| ActorId::StartBuilding(tile)));
         others.extend(seat.units.iter().map(|&(_, tile)| ActorId::StartUnit(tile)));
     }
     others.retain(|id| !order.contains(id));
@@ -127,7 +163,7 @@ impl Game {
         Self::first(setup_on(rows, ground), order)
     }
 
-    fn first(start: Setup, order: &[ActorId]) -> Self {
+    pub fn first(start: Setup, order: &[ActorId]) -> Self {
         let seed = seed_for(&start, order);
         Self::new(Setup { seed, ..start })
     }

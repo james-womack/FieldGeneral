@@ -282,7 +282,7 @@ pub fn take(
     if let Some(bench) = menu.editor() {
         // The palette shows everything that can be placed.
         let units = bench.units().into_iter().map(Kind::Unit);
-        let all = units.chain([Kind::Hq]);
+        let all = units.chain(rules::data::Building::ALL.map(Kind::Building));
         let sides = colors().into_iter().take(bench.map().seats().into());
         for side in sides {
             wanted.extend(all.clone().map(|kind| (kind, Some(side), Terrain::Plains)));

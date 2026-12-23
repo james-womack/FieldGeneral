@@ -7,7 +7,7 @@ use game::*;
 use rules::{
     actor::Opening,
     board::Tile,
-    command::{ActorId, Command, GroupOrder, Handle, Order, PlayerId},
+    command::{ActorId, Command, GroupOrder, Handle, Job, Order, PlayerId},
 };
 use view::{Shown, ShownEvent, View};
 
@@ -361,12 +361,15 @@ fn a_capture_warns_the_owner_only_once_committed_and_names_only_the_building() {
     ));
     let base = table.handle(B, tile(7, 0));
     table.game.slide(infantry, 7);
-    let capture = GroupOrder::Capture { actor: infantry };
+    let capture = GroupOrder::Work {
+        actor: infantry,
+        job: Job::Capture(hq(7, 0)),
+    };
     table.game.try_order(capture).unwrap();
     let [left, right] = table.release();
     assert!(has(&left, |event| matches!(
         event,
-        ShownEvent::CaptureOrdered { .. }
+        ShownEvent::WorkOrdered { .. }
     )));
     assert_eq!(right, []);
     table.game.end();
@@ -388,7 +391,7 @@ fn a_capture_warns_the_owner_only_once_committed_and_names_only_the_building() {
     );
     let seen = table.view(A);
     let unit = seen.own.iter().find(|own| own.tile == tile(7, 0)).unwrap();
-    assert!(unit.capturing.is_some());
+    assert!(unit.job.is_some());
 }
 
 #[test]
@@ -417,7 +420,10 @@ fn an_undone_capture_warns_nobody() {
         let mut table = Table::new(Game::ordered(rows, &[infantry, enemy]));
         table.game.slide(infantry, 7);
         if tried {
-            let capture = GroupOrder::Capture { actor: infantry };
+            let capture = GroupOrder::Work {
+                actor: infantry,
+                job: Job::Capture(hq(7, 0)),
+            };
             table.game.try_order(capture).unwrap();
             table.game.try_undo(2).unwrap();
         }

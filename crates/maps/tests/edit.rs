@@ -1,6 +1,6 @@
 //! Editing steps (10.19, 10.22, 10.24).
 use maps::{
-    Building, HQ, Map, MapId, SIDES, Unit, check, crossroads,
+    Building, HQ, Map, MapId, OIL_WELL, SIDES, Unit, What, check, crossroads,
     edit::{BACKUP_EVERY, BRUSHES, Edit, Editor, Refusal, STEPS, brush, fill, line, rectangle},
     read, write,
 };
@@ -28,6 +28,13 @@ fn hq(x: u8, y: u8, seat: u8) -> Edit {
         seat: Some(seat),
     };
     let tile = Tile::new(x, y);
+    Edit::Building { tile, building }
+}
+
+fn site(kind: &str, x: u8, y: u8, seat: Option<u8>) -> Edit {
+    let kind = kind.into();
+    let tile = Tile::new(x, y);
+    let building = Building { kind, seat };
     Edit::Building { tile, building }
 }
 
@@ -101,13 +108,40 @@ fn an_hq_moves_and_owners_change() {
     // Taking over the other HQ leaves its new owner with one.
     let owner = |x, y, seat| Edit::Owner {
         tile: Tile::new(x, y),
-        seat,
+        seat: Some(seat),
     };
     editor.apply(&owner(9, 9, 0), &data).unwrap();
     let left: Vec<_> = editor.map().buildings().keys().copied().collect();
     assert_eq!(left, [Tile::new(9, 9)]);
     assert_eq!(editor.apply(&owner(0, 0, 0), &data), Err(Refusal::Nothing));
     assert_eq!(editor.apply(&owner(9, 9, 2), &data), Err(Refusal::Seat));
+}
+
+#[test]
+fn neutral_sites_and_oil_wells_belong_to_nobody() {
+    let data = data();
+    let mut editor = Editor::new(empty(12, 12), false);
+    let mut apply = |edit: Edit| editor.apply(&edit, &data).map(|_| ());
+    assert_eq!(apply(site("city", 2, 2, None)), Ok(()));
+    let owner = |x, y, seat| Edit::Owner {
+        tile: Tile::new(x, y),
+        seat,
+    };
+    assert_eq!(apply(owner(2, 2, Some(1))), Ok(()));
+    assert_eq!(apply(owner(2, 2, None)), Ok(()));
+    assert_eq!(apply(site(OIL_WELL, 4, 4, None)), Ok(()));
+    assert_eq!(apply(site(OIL_WELL, 5, 5, Some(0))), Err(Refusal::Seat));
+    assert_eq!(apply(owner(4, 4, Some(0))), Err(Refusal::Nothing));
+    // Units may start on an Oil Well, but not on a neutral building.
+    assert_eq!(apply(unit("tank", 4, 4, 1)), Ok(()));
+    assert_eq!(apply(unit("tank", 2, 2, 1)), Err(Refusal::Taken));
+    assert_eq!(apply(site(HQ, 7, 7, None)), Err(Refusal::Seat));
+    // Hills carry an Oil Well but no building.
+    let removed = editor.apply(
+        &paint(vec![Tile::new(2, 2), Tile::new(4, 4)], Terrain::Hill),
+        &data,
+    );
+    assert_eq!(removed.unwrap().len(), 1);
 }
 
 #[test]
@@ -222,9 +256,17 @@ fn random_edits_undo_and_redo_exactly() {
                 1 => paint(line(&map, a, b, size), terrain),
                 2 => paint(rectangle(&map, a, b), terrain),
                 3 => paint(fill(&map, a), terrain),
-                4 => hq(a.x, a.y, seat),
+                4 if random.below(3) == 0 => hq(a.x, a.y, seat),
+                4 => {
+                    let kinds = ["barracks", "factory", "city", "refinery", "radar", OIL_WELL];
+                    let kind = kinds[random.below(kinds.len())];
+                    site(kind, a.x, a.y, Some(seat).filter(|seat| *seat < 2))
+                }
                 5 => unit(kind, a.x, a.y, seat),
-                6 => Edit::Owner { tile: a, seat },
+                6 => {
+                    let seat = Some(seat).filter(|seat| *seat < 2);
+                    Edit::Owner { tile: a, seat }
+                }
                 7 => Edit::Erase {
                     tiles: brush(&map, a, size),
                 },
@@ -246,10 +288,11 @@ fn random_edits_undo_and_redo_exactly() {
             let now = editor.map();
             assert!(SIDES.contains(&now.width()) && SIDES.contains(&now.height()));
             assert_eq!(read(&write(now)).as_ref(), Ok(now));
-            // Only whole-map errors can come from editing, never a wrong tile.
+            // Only a neighbor or the whole map can be wrong after editing, never the tile itself.
             for problem in check(now, &data) {
+                let shut = matches!(problem.what, What::Shut(_));
                 assert!(
-                    !problem.is_error() || problem.tile.is_none(),
+                    !problem.is_error() || problem.tile.is_none() || shut,
                     "{edit:?} left {problem:?}"
                 );
             }

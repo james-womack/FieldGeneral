@@ -13,12 +13,13 @@ use serde::{Deserialize, Serialize};
 use rules::{
     actor::Kind,
     board::Tile,
-    command::{ActionNumber, ActorId, Command, Handle, PlayerId},
+    command::{ActionNumber, ActorId, Command, Handle, Job, PlayerId},
+    data::Building,
 };
-use sim::{Attacked, ClosedBy, Event, EventKind, Moved, SightChange, State, WakeCause};
+use sim::{Attacked, ClosedBy, Event, EventKind, Moved, Repaired, SightChange, State, WakeCause};
 use view::{
-    Activation, Entry, Forecast, Other, Own, Seen, SeenShot, Shown, ShownEvent, ShownStep,
-    Standing, Turn, View, Woken,
+    Activation, DrawOffer, Entry, Forecast, Other, Own, Seen, SeenShot, Shown, ShownEvent,
+    ShownStep, Standing, Turn, Undelivered, View, Woken,
 };
 
 /// One player's side of the filter. The session keeps one for every seat.
@@ -32,6 +33,16 @@ pub struct Viewer {
     held: BTreeMap<ActionNumber, EventKind>,
     /// Events shown so far.
     shown: u32,
+    /// The player's money as last shown.
+    money: u32,
+    /// Payments of groups that closed at once. They are told with the next turn.
+    unpaid: Vec<(Handle, u32)>,
+    /// Orders by producer as of the last forecast.
+    orders: BTreeMap<Handle, Vec<Undelivered>>,
+    /// The player's own answer to an open offer of a draw.
+    draw: Option<bool>,
+    /// The offer has run out, which the player learns at their next forecast.
+    draw_expired: bool,
 }
 
 impl Viewer {
@@ -42,6 +53,11 @@ impl Viewer {
             forecast: Forecast::default(),
             held: BTreeMap::new(),
             shown: 0,
+            money: 0,
+            unpaid: Vec::new(),
+            orders: BTreeMap::new(),
+            draw: None,
+            draw_expired: false,
         }
     }
 
@@ -49,7 +65,8 @@ impl Viewer {
     pub fn release(&mut self, events: &[Event]) -> Vec<Shown> {
         let mut found = Vec::new();
         for event in events {
-            if let Some(event) = self.show(&event.kind) {
+            let late = self.late(&event.kind);
+            for event in late.into_iter().chain(self.show(&event.kind)) {
                 found.push(Shown {
                     number: self.shown,
                     event,
@@ -84,11 +101,32 @@ impl Viewer {
         }
     }
 
+    /// What waited for this player's next forecast.
+    fn late(&mut self, event: &EventKind) -> Option<ShownEvent> {
+        let mine = matches!(event, EventKind::Forecast { player, .. } if *player == self.player);
+        if !mine || !core::mem::take(&mut self.draw_expired) {
+            return None;
+        }
+        self.draw = None;
+        Some(ShownEvent::DrawClosed)
+    }
+
+    fn job(&mut self, job: Job<ActorId>) -> Job<Handle> {
+        job.rename(|actor| Some(self.name(actor)))
+            .expect("every actor gets a name")
+    }
+
     fn show(&mut self, event: &EventKind) -> Option<ShownEvent> {
         let me = self.player;
         Some(match event {
-            EventKind::Placed { player, own, known } => {
+            EventKind::Placed {
+                player,
+                own,
+                known,
+                money,
+            } => {
                 if *player == me {
+                    self.money = *money;
                     for &actor in own.iter().chain(known.keys()) {
                         self.name(actor);
                     }
@@ -100,6 +138,8 @@ impl Viewer {
                 group,
                 playable,
                 members,
+                paid,
+                money,
             } => {
                 if *player != me {
                     return None;
@@ -108,10 +148,21 @@ impl Viewer {
                     .iter()
                     .map(|&(actor, opening)| (self.name(actor), opening))
                     .collect();
+                for &(source, amount) in paid {
+                    let source = self.name(source);
+                    match self.unpaid.iter_mut().find(|(it, _)| *it == source) {
+                        Some((_, sum)) => *sum += amount,
+                        None => self.unpaid.push((source, amount)),
+                    }
+                }
+                if *playable {
+                    self.money = *money;
+                }
                 match playable {
                     true => ShownEvent::TurnStarted {
                         group: *group,
                         members,
+                        received: core::mem::take(&mut self.unpaid),
                     },
                     false => ShownEvent::TurnSkipped { members },
                 }
@@ -121,6 +172,7 @@ impl Viewer {
                 entries,
                 frozen,
                 ticks_left,
+                orders,
             } => {
                 if *player != me {
                     return None;
@@ -138,6 +190,13 @@ impl Viewer {
                     .iter()
                     .map(|&(id, left)| (self.name(id), left))
                     .collect();
+                self.orders = orders
+                    .iter()
+                    .map(|(id, orders)| {
+                        let orders = orders.iter().map(undelivered).collect();
+                        (self.name(*id), orders)
+                    })
+                    .collect();
                 self.forecast = Forecast {
                     entries,
                     frozen,
@@ -152,20 +211,250 @@ impl Viewer {
                 self.held.insert(*action, event.clone());
                 return None;
             }
-            EventKind::CaptureOrdered {
+            EventKind::WorkOrdered {
                 player,
                 action,
                 actor,
-                building,
+                job,
+                paid,
             } => {
                 if *player != me {
                     return None;
                 }
-                ShownEvent::CaptureOrdered {
+                ShownEvent::WorkOrdered {
                     action: *action,
                     actor: self.name(*actor),
-                    building: self.name(*building),
+                    job: self.job(*job),
+                    paid: *paid,
                 }
+            }
+            EventKind::WorkStarted {
+                player,
+                actor,
+                job,
+                seen,
+            } => {
+                if *player == me {
+                    ShownEvent::WorkStarted {
+                        actor: self.name(*actor),
+                        job: self.job(*job),
+                    }
+                } else if seen.has(me) {
+                    ShownEvent::SeenWork {
+                        actor: self.name(*actor),
+                    }
+                } else {
+                    return None;
+                }
+            }
+            EventKind::WorkLost {
+                player,
+                actor,
+                refund,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                self.money += refund;
+                ShownEvent::WorkLost {
+                    actor: self.name(*actor),
+                    refund: *refund,
+                }
+            }
+            EventKind::Built {
+                player,
+                actor,
+                building,
+                kind,
+                tile,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                ShownEvent::Built {
+                    actor: self.name(*actor),
+                    building: self.seen(*building, Some(me), *kind, *tile),
+                }
+            }
+            EventKind::Cleared { player, tile, seen } => {
+                if *player != me && !seen.has(me) {
+                    return None;
+                }
+                ShownEvent::Cleared { tile: *tile }
+            }
+            EventKind::Demolished {
+                player,
+                building,
+                seen,
+            } => {
+                if *player != me && !seen.has(me) {
+                    return None;
+                }
+                let building = self.name(*building);
+                self.forecast.remove(building);
+                ShownEvent::Demolished { building }
+            }
+            EventKind::ClaimOrdered {
+                player,
+                action,
+                actor,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                ShownEvent::ClaimOrdered {
+                    action: *action,
+                    actor: self.name(*actor),
+                }
+            }
+            EventKind::Claimed {
+                player,
+                actor,
+                seen,
+            } => {
+                if *player != me && !seen.has(me) {
+                    return None;
+                }
+                ShownEvent::Claimed {
+                    actor: self.name(*actor),
+                }
+            }
+            EventKind::Repaired(repaired) if repaired.player == me => self.repaired(repaired),
+            EventKind::Repaired(repaired) => {
+                self.held.insert(repaired.action, event.clone());
+                return None;
+            }
+            EventKind::Ordered {
+                player,
+                producer,
+                order,
+                price,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                let producer = self.name(*producer);
+                let order = undelivered(order);
+                self.orders.entry(producer).or_default().push(order);
+                ShownEvent::Ordered {
+                    producer,
+                    order,
+                    price: *price,
+                }
+            }
+            EventKind::Canceled {
+                player,
+                producer,
+                number,
+                refund,
+                next,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                let producer = self.name(*producer);
+                let orders = self.orders.entry(producer).or_default();
+                orders.retain(|order| order.number != *number);
+                if let (Some((_, left)), Some(first)) = (next, orders.first_mut()) {
+                    first.left = *left;
+                }
+                ShownEvent::OrderCanceled {
+                    producer,
+                    number: *number,
+                    refund: *refund,
+                }
+            }
+            EventKind::OrdersLost {
+                player,
+                producer,
+                refund,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                self.money += refund;
+                let producer = self.name(*producer);
+                self.orders.remove(&producer);
+                ShownEvent::OrdersLost {
+                    producer,
+                    refund: *refund,
+                }
+            }
+            EventKind::Deployed {
+                player,
+                producer,
+                number,
+                unit,
+                kind,
+                tile,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                let producer = self.name(*producer);
+                if let Some(orders) = self.orders.get_mut(&producer) {
+                    orders.retain(|order| order.number != *number);
+                }
+                ShownEvent::Deployed {
+                    producer,
+                    number: *number,
+                    unit: self.seen(*unit, Some(me), *kind, *tile),
+                }
+            }
+            EventKind::Upgraded {
+                player,
+                building,
+                price,
+                seen,
+            } => {
+                if *player != me && !seen.has(me) {
+                    return None;
+                }
+                ShownEvent::Upgraded {
+                    building: self.name(*building),
+                    price: (*player == me).then_some(*price),
+                }
+            }
+            EventKind::Scanned {
+                player,
+                actor,
+                found,
+                ..
+            } => {
+                if *player != me {
+                    return None;
+                }
+                ShownEvent::Scanned {
+                    actor: self.name(*actor),
+                    found: found.iter().map(|&enemy| self.name(enemy)).collect(),
+                }
+            }
+            EventKind::DrawOffered { player } => {
+                // A new offer also tells that the last one is over.
+                self.draw_expired = false;
+                self.draw = Some(*player == me);
+                ShownEvent::DrawOffered { by: *player }
+            }
+            EventKind::DrawAnswered { player, agree } => {
+                if *player != me {
+                    return None;
+                }
+                self.draw = Some(*agree);
+                ShownEvent::DrawAnswered { agree: *agree }
+            }
+            EventKind::DrawClosed { expired: true } => {
+                self.draw_expired = true;
+                return None;
+            }
+            EventKind::DrawClosed { expired: false } => {
+                self.draw = None;
+                ShownEvent::DrawClosed
+            }
+            EventKind::Surrendered { player } => {
+                if *player != me {
+                    return None;
+                }
+                ShownEvent::Surrendered
             }
             EventKind::CaptureStarted {
                 player,
@@ -251,6 +540,7 @@ impl Viewer {
                     }
                     self.shot(&shot, shooter, target)
                 }
+                EventKind::Repaired(repaired) if repaired.seen.has(me) => self.repaired(&repaired),
                 _ => return None,
             },
             EventKind::Sight {
@@ -284,14 +574,18 @@ impl Viewer {
                     actor: self.name(*actor),
                     cause: match cause {
                         WakeCause::Damaged => Woken::Damaged,
+                        WakeCause::Orders => Woken::Orders,
                         WakeCause::Detected(enemy) => Woken::Detected(self.name(*enemy)),
                     },
                 }
             }
-            EventKind::Closed { player, by, .. } => {
+            EventKind::Closed {
+                player, by, money, ..
+            } => {
                 if *player != me {
                     return None;
                 }
+                self.money = *money;
                 ShownEvent::TurnEnded {
                     timer: *by == ClosedBy::Timer,
                 }
@@ -300,11 +594,23 @@ impl Viewer {
                 if *player == me {
                     self.forecast.entries.retain(|entry| entry.owner != me);
                     self.forecast.frozen.clear();
+                    self.orders.clear();
+                    (self.money, self.unpaid) = (0, Vec::new());
                 }
                 ShownEvent::Eliminated { player: *player }
             }
             EventKind::Ended(outcome) => ShownEvent::Ended(*outcome),
         })
+    }
+
+    fn repaired(&mut self, repaired: &Repaired) -> ShownEvent {
+        let own = repaired.player == self.player;
+        ShownEvent::Repaired {
+            actor: own.then(|| self.name(repaired.actor)),
+            target: self.name(repaired.target),
+            amount: repaired.amount,
+            health: repaired.health,
+        }
     }
 
     fn own_move(&mut self, moved: &Moved) -> ShownEvent {
@@ -365,6 +671,8 @@ impl Viewer {
         });
         if let Some((seen, _, 0)) = target {
             self.forecast.remove(seen.actor);
+            let frozen = &mut self.forecast.frozen;
+            frozen.retain(|(building, _)| *building != seen.actor);
         }
         ShownEvent::Shot(SeenShot {
             shooter,
@@ -419,7 +727,7 @@ impl Viewer {
         };
         let own = state.actors().iter();
         let mut own: Vec<Own> = own
-            .filter(|(_, actor)| actor.owner == Some(me))
+            .filter(|&(&id, actor)| actor.owner == Some(me) && !state.is_fresh(id))
             .map(|(&id, actor)| Own {
                 actor: name(id),
                 kind: actor.kind,
@@ -427,7 +735,10 @@ impl Viewer {
                 health: health(actor.kind, actor.health),
                 rest: actor.rest,
                 suspended: !actor.works(),
-                capturing: actor.capturing.map(name),
+                job: actor.job.and_then(|job| job.rename(|id| Some(name(id)))),
+                claims: actor.claims,
+                advanced: actor.advanced,
+                orders: self.orders.get(&name(id)).cloned().unwrap_or_default(),
                 activation: members.get(&id).map(|member| Activation {
                     opening: member.opening,
                     ap: member.ap,
@@ -444,7 +755,11 @@ impl Viewer {
                 owner: known.owner,
                 kind: known.kind,
                 tile: known.tile,
-                health: health(known.kind, known.health).filter(|_| known.visible),
+                health: health(known.kind, known.health)
+                    .filter(|_| known.visible || known.kind.is_building()),
+                claims: known.claims,
+                working: known.working,
+                advanced: known.advanced,
                 in_sight: known.visible,
             })
             .collect();
@@ -453,10 +768,19 @@ impl Viewer {
         others.sort_by_key(|other| other.actor);
         View {
             you: me,
-            board: state.board().clone(),
+            board: state.known_board(me).clone(),
+            hq: name(state.original_hq(me)),
             own,
             others,
             forecast: self.forecast.clone(),
+            money: match turn {
+                Some(_) => state.ledger(me).money,
+                None => self.money,
+            },
+            draw: DrawOffer {
+                open: self.draw,
+                may_offer: self.draw.is_none() && state.may_offer_draw(me),
+            },
             turn: turn.map(|(_, group)| Turn {
                 group,
                 actions: state
@@ -468,6 +792,7 @@ impl Viewer {
                         blocked,
                     })
                     .collect(),
+                scanned: state.scans().into_iter().collect(),
             }),
             next_command: state.next_command(me),
             eliminated: state
@@ -482,7 +807,15 @@ impl Viewer {
 /// HQs cannot be damaged, so they show no health.
 fn health(kind: Kind, health: u32) -> Option<u32> {
     match kind {
-        Kind::Unit(_) => Some(health),
-        Kind::Hq => None,
+        Kind::Building(Building::Hq) => None,
+        _ => Some(health),
+    }
+}
+
+fn undelivered(order: &sim::Undelivered) -> Undelivered {
+    Undelivered {
+        number: order.number,
+        unit: order.unit,
+        left: order.left,
     }
 }

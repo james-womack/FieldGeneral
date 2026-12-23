@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use rules::{
     actor::{Kind, Outcome},
     board::Board,
-    command::{Command, GroupNumber, GroupOrder, Handle, Order, PlayerId, Reason},
+    command::{Command, GroupNumber, GroupOrder, Handle, Job, Order, PlayerId, Reason},
     data::Data,
 };
 use view::{
@@ -172,7 +172,7 @@ impl Desk {
                     *rig = kept;
                     screen.hand.select(selected);
                 } else {
-                    let own = now.own.iter().find(|own| own.kind == Kind::Hq);
+                    let own = now.own.iter().find(|own| own.kind.is_building());
                     rig.start(own.map(|own| own.tile), &now.board);
                 }
                 screen.watch(events, *now);
@@ -319,7 +319,7 @@ impl Desk {
     pub fn rest(&mut self, link: &Link) {
         if let Some(screen) = &self.screen
             && let Some(own) = screen.hand.own(&screen.known)
-            && own.kind != Kind::Hq
+            && own.kind.is_unit()
         {
             let (actor, on) = (own.actor, !own.rest);
             screen.send(Order::Rest { actor, on }, link);
@@ -538,13 +538,14 @@ impl Screen {
                 let said = fill(&words.note_contact, &[&self.name(enemy, text)]);
                 Some((said, Some(enemy), true))
             }
-            ShownEvent::Spotted { seen, .. } if seen.kind != Kind::Hq => {
+            ShownEvent::Spotted { seen, .. } if seen.kind.is_unit() => {
                 let said = fill(&words.note_sighted, &[&kind_name(text, seen.kind)]);
                 plain(&said, Some(seen.actor))
             }
-            ShownEvent::CaptureOrdered { building, .. } => {
-                plain(&words.note_capture_ordered, Some(*building))
-            }
+            ShownEvent::WorkOrdered {
+                job: Job::Capture(building),
+                ..
+            } => plain(&words.note_capture_ordered, Some(*building)),
             ShownEvent::CaptureStarted { building, .. } => {
                 plain(&words.note_capture_started, Some(*building))
             }
@@ -567,6 +568,7 @@ impl Screen {
                 let name = self.name(*actor, text);
                 let said = match cause {
                     Woken::Damaged => fill(&words.note_woke_hit, &[&name]),
+                    Woken::Orders => fill(&words.note_woke_orders, &[&name]),
                     Woken::Detected(enemy) => {
                         fill(&words.note_woke_seen, &[&name, &self.name(*enemy, text)])
                     }
@@ -593,7 +595,7 @@ impl Screen {
 pub fn kind_name(text: &Text, kind: Kind) -> &str {
     match kind {
         Kind::Unit(unit) => &text.names.units[unit.0],
-        Kind::Hq => &text.words.hq,
+        Kind::Building(building) => &text.names.buildings[building as usize],
     }
 }
 
@@ -606,6 +608,8 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
             Lock::Sighting => &words.lock_sighting,
             Lock::Contact => &words.lock_contact,
             Lock::Attack => &words.lock_attack,
+            Lock::Repair => &words.lock_repair,
+            Lock::Scan => &words.lock_scan,
             Lock::Needed => &words.lock_needed,
             Lock::Ended => &words.lock_ended,
         },

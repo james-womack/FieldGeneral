@@ -265,7 +265,7 @@ fn part_mesh(land: &Land, board: &Board, x0: u8, y0: u8) -> Mesh {
 /// The name of a unit's or building's model in the lists.
 pub fn model_id(kind: Kind, data: &Data) -> &str {
     match kind {
-        Kind::Hq => "hq",
+        Kind::Building(building) => building.id(),
         Kind::Unit(unit) => &data.unit_values(unit).id,
     }
 }
@@ -297,7 +297,11 @@ pub fn models(
     let ground = |at: Spot| spot(&land, scene.board, at);
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
-    let hq_at = |at: Spot| pieces.values().any(|it| it.kind == Kind::Hq && it.at == at);
+    let hq_at = |at: Spot| {
+        pieces
+            .values()
+            .any(|it| it.kind.is_building() && it.at == at)
+    };
     let hq = cast.sheet("hq").expect("the HQ has a model");
     for (entity, mut model, mut place) in &mut models {
         let same = pieces
@@ -337,8 +341,8 @@ pub fn models(
         }
         puppet.driven = piece.driven;
         puppet.steady = match piece.kind {
-            Kind::Hq if piece.suspended => "Suspended",
-            Kind::Hq if piece.owner.is_none() => "Neutral",
+            Kind::Building(_) if piece.suspended => "Suspended",
+            Kind::Building(_) if piece.owner.is_none() => "Neutral",
             Kind::Unit(_) if model.halted < HALT && piece.driven > 0. => "Move",
             _ => "Idle",
         };
@@ -384,7 +388,7 @@ pub fn models(
         let root = commands.spawn((place, Visibility::default())).id();
         // Flat and gray, so nobody takes a memory for a unit (12.22). Buildings stay in place, so
         // theirs is a gray model.
-        let puppet = if piece.marker && piece.kind != Kind::Hq {
+        let puppet = if piece.marker && piece.kind.is_unit() {
             commands.spawn((
                 ChildOf(root),
                 Mesh3d(look.disc.clone()),
@@ -436,7 +440,7 @@ fn toward(from: f32, to: f32, share: f32) -> f32 {
 
 /// With `on`, the unit shares its tile with that building and stands on its free place.
 fn stand(at: Vec3, piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform {
-    if piece.kind == Kind::Hq {
+    if piece.kind.is_building() {
         return Transform::from_translation(at);
     }
     let (aside, scale) = on.map_or((Vec3::ZERO, 1.), |sheet| {
@@ -474,7 +478,7 @@ pub fn effects(
             let side = owner.map(|owner| info.players[owner.index()].color);
             let class = match kind {
                 Kind::Unit(unit) => info.data.unit_values(unit).class,
-                Kind::Hq => MovementClass::Tracked,
+                Kind::Building(_) => MovementClass::Tracked,
             };
             (class, look.team(side, &mut materials))
         });

@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use rules::{
     actor::{Kind, Opening, Outcome},
     board::Tile,
-    command::{ActionNumber, ActorId, Command, GroupNumber, PlayerId},
-    data::WeaponId,
+    command::{ActionNumber, ActorId, Command, GroupNumber, Job, OrderNumber, PlayerId},
+    data::{UnitId, WeaponId},
 };
 
 use crate::state::Known;
@@ -51,6 +51,7 @@ pub enum EventKind {
         player: PlayerId,
         own: Vec<ActorId>,
         known: BTreeMap<ActorId, Known>,
+        money: u32,
     },
     /// A group began. If it is not playable, it closed at once.
     Opened {
@@ -58,6 +59,9 @@ pub enum EventKind {
         group: GroupNumber,
         playable: bool,
         members: Vec<(ActorId, Opening)>,
+        /// What each source paid just before, and the money after all of it.
+        paid: Vec<(ActorId, u32)>,
+        money: u32,
     },
     /// An activation this player sees began, so their countdowns refresh together.
     Forecast {
@@ -67,15 +71,121 @@ pub enum EventKind {
         /// Their own suspended buildings with the ticks each has left.
         frozen: Vec<(ActorId, u32)>,
         ticks_left: Option<u32>,
+        /// Their undelivered orders by producer, as of now.
+        orders: Vec<(ActorId, Vec<Undelivered>)>,
     },
     Moved(Moved),
     Attacked(Attacked),
-    /// A capture was ordered. It stays private and changes nothing until its group ends.
-    CaptureOrdered {
+    /// Work was ordered. It stays private and changes nothing until its group ends.
+    WorkOrdered {
         player: PlayerId,
         action: ActionNumber,
         actor: ActorId,
+        job: Job<ActorId>,
+        /// The money taken now.
+        paid: u32,
+    },
+    /// The first half of a construction, clearing or demolition is committed.
+    WorkStarted {
+        player: PlayerId,
+        actor: ActorId,
+        job: Job<ActorId>,
+        /// Everyone else who sees the Engineer.
+        seen: Players,
+    },
+    /// Work done halfway is lost. Construction gives half its price back.
+    WorkLost {
+        player: PlayerId,
+        actor: ActorId,
+        refund: u32,
+    },
+    /// An Engineer finished a building.
+    Built {
+        player: PlayerId,
+        actor: ActorId,
         building: ActorId,
+        kind: Kind,
+        tile: Tile,
+    },
+    /// Forest or Swamp became Plains.
+    Cleared {
+        player: PlayerId,
+        tile: Tile,
+        seen: Players,
+    },
+    /// An own building was torn down.
+    Demolished {
+        player: PlayerId,
+        building: ActorId,
+        seen: Players,
+    },
+    ClaimOrdered {
+        player: PlayerId,
+        action: ActionNumber,
+        actor: ActorId,
+    },
+    /// The unit now holds the Oil Well it stands on.
+    Claimed {
+        player: PlayerId,
+        actor: ActorId,
+        seen: Players,
+    },
+    Repaired(Repaired),
+    Ordered {
+        player: PlayerId,
+        producer: ActorId,
+        order: Undelivered,
+        price: u32,
+    },
+    Canceled {
+        player: PlayerId,
+        producer: ActorId,
+        number: OrderNumber,
+        refund: u32,
+        /// The order that moved up into the active slot, if one did, and its ticks.
+        next: Option<(OrderNumber, u32)>,
+    },
+    /// A player learns that their unit came out of its producer, maybe some time ago (M8).
+    Deployed {
+        player: PlayerId,
+        producer: ActorId,
+        number: OrderNumber,
+        unit: ActorId,
+        kind: Kind,
+        tile: Tile,
+    },
+    Upgraded {
+        player: PlayerId,
+        building: ActorId,
+        price: u32,
+        seen: Players,
+    },
+    Scanned {
+        player: PlayerId,
+        action: ActionNumber,
+        actor: ActorId,
+        found: Vec<ActorId>,
+    },
+    /// Every order of a producer that was captured or destroyed is paid back.
+    OrdersLost {
+        player: PlayerId,
+        producer: ActorId,
+        refund: u32,
+    },
+    /// Someone offered a draw, which counts as their agreement.
+    DrawOffered {
+        player: PlayerId,
+    },
+    DrawAnswered {
+        player: PlayerId,
+        agree: bool,
+    },
+    /// Refused or run out. An offer that ran out is noticed at the next refresh.
+    DrawClosed {
+        expired: bool,
+    },
+    Surrendered {
+        player: PlayerId,
     },
     /// The first half of a capture is committed. The building's owner is warned.
     CaptureStarted {
@@ -134,11 +244,37 @@ pub enum EventKind {
         player: PlayerId,
         group: GroupNumber,
         by: ClosedBy,
+        money: u32,
     },
     Eliminated {
         player: PlayerId,
     },
     Ended(Outcome),
+}
+
+/// One order as its owner may know it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Undelivered {
+    pub number: OrderNumber,
+    pub unit: UnitId,
+    /// Ticks of work left, 0 once finished.
+    pub left: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Repaired {
+    pub player: PlayerId,
+    pub action: ActionNumber,
+    pub actor: ActorId,
+    pub target: ActorId,
+    pub target_kind: Kind,
+    pub at: Tile,
+    pub amount: u32,
+    pub health: u32,
+    /// Whether the limit of the target cut the amount short.
+    pub cut: bool,
+    /// Opponents who saw the target.
+    pub seen: Players,
 }
 
 /// One timeline entry.
@@ -214,6 +350,8 @@ pub enum SightChange {
 pub enum WakeCause {
     Damaged,
     Detected(ActorId),
+    /// One of its orders finished or was removed.
+    Orders,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

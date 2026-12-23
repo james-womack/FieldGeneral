@@ -1,13 +1,16 @@
 //! Random orders for one player, chosen from what looks legal in their view.
 
 use rules::{
-    actor::Kind,
-    command::{GroupOrder, Handle},
+    board::Direction,
+    command::{GroupOrder, Handle, Job},
     data::Data,
+    economy::exits,
 };
 use view::{
     Own, View,
-    orders::{attacks, capture, moves, ready},
+    orders::{
+        attacks, can_scan, can_upgrade, capture, claims, jobs, moves, orderable, ready, repairable,
+    },
 };
 
 use crate::random::Random;
@@ -30,8 +33,15 @@ pub fn choose(random: &mut Random, data: &Data, view: &View) -> GroupOrder<Handl
     if random.percent(90)
         && let Some(own) = random.pick(&ready)
     {
-        if random.percent(75) && capture(data, view, own).is_some() {
-            return GroupOrder::Capture { actor: own.actor };
+        if random.percent(75)
+            && let Some(building) = capture(data, view, own)
+        {
+            return work(own, Job::Capture(building));
+        }
+        if random.percent(60)
+            && let Some(order) = economy(random, data, view, own)
+        {
+            return order;
         }
         let attacks = attacks(data, view, own);
         if random.percent(50)
@@ -41,7 +51,7 @@ pub fn choose(random: &mut Random, data: &Data, view: &View) -> GroupOrder<Handl
         }
         let moves = moves(data, view, own);
         // Otherwise few matches would ever reach an enemy HQ.
-        let mut buildings = view.others.iter().filter(|other| other.kind == Kind::Hq);
+        let mut buildings = view.others.iter().filter(|other| other.kind.is_building());
         let onto = moves
             .iter()
             .find(|(tile, _)| buildings.any(|building| building.tile == *tile));
@@ -55,4 +65,63 @@ pub fn choose(random: &mut Random, data: &Data, view: &View) -> GroupOrder<Handl
         }
     }
     GroupOrder::End
+}
+
+fn work(own: &Own, job: Job<Handle>) -> GroupOrder<Handle> {
+    GroupOrder::Work {
+        actor: own.actor,
+        job,
+    }
+}
+
+/// Anything about money, land or buildings that this actor could do.
+pub(crate) fn economy(
+    random: &mut Random,
+    data: &Data,
+    view: &View,
+    own: &Own,
+) -> Option<GroupOrder<Handle>> {
+    let actor = own.actor;
+    let mut found = Vec::new();
+    // What was begun is mostly finished.
+    match own.job {
+        Some(job) if jobs(data, view, own).contains(&job) => return Some(work(own, job)),
+        _ => {}
+    }
+    if let Some(&job) = random.pick(&jobs(data, view, own)) {
+        found.push(work(own, job));
+    }
+    if claims(view, own) {
+        return Some(GroupOrder::Claim { actor });
+    }
+    let hurt: Vec<&Own> = repairable(data, view, own).collect();
+    if let Some(target) = random.pick(&hurt) {
+        let target = target.actor;
+        found.push(GroupOrder::Repair { actor, target });
+    }
+    if let Some(&unit) = random.pick(&orderable(data, view, own)) {
+        let class = data.unit_values(unit).class;
+        let sides = Direction::ALL.into_iter().filter(|&side| {
+            let mut open = exits(data, &view.board, class, own.tile, Some(side));
+            open.next() == own.tile.step(side)
+        });
+        let sides: Vec<_> = sides.collect();
+        let exit = random.pick(&sides).copied().filter(|_| random.percent(50));
+        found.push(GroupOrder::Produce { actor, unit, exit });
+    }
+    if let Some(order) = random.pick(&own.orders)
+        && random.percent(20)
+    {
+        found.push(GroupOrder::Cancel {
+            producer: actor,
+            order: order.number,
+        });
+    }
+    if can_upgrade(data, view, own) {
+        found.push(GroupOrder::Upgrade { actor });
+    }
+    if can_scan(own) {
+        found.push(GroupOrder::Scan { actor });
+    }
+    random.pick(&found).cloned()
 }

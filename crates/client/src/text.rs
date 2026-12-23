@@ -20,7 +20,7 @@ words! {
     health ap points remaining frozen speed sight weapon_range of span land cover cover_value entry hidden move_land move_open move_hidden last_seen resting skipped attacked
     out_of_ap capture_half occupied
     move_preview move_targets old_information attack_preview destroys press_again cannot_attack
-    limit_unarmed limit_hq limit_sight limit_range limit_blocked limit_target limit_immune limit_ap
+    limit_unarmed limit_hq limit_sight limit_range limit_blocked limit_target limit_immune limit_ap lock_repair lock_scan note_woke_orders
     route_far route_blocked route_taken
     lock_sighting lock_contact lock_attack lock_needed lock_ended needed_by
     undo_line undo_line_blocked refused refused_waiting save_failed
@@ -28,7 +28,7 @@ words! {
     note_capture_ordered note_capture_started note_capture_warning note_captured note_lost_hq
     note_occupied note_occupying note_released note_woke_hit note_woke_seen note_skipped
     note_eliminated note_timer
-    over_won over_hq over_units over_nobody over_limit over_stalemate quit key_note
+    over_agreed over_surrender over_won over_hq over_units over_nobody over_limit over_stalemate quit key_note
     menu_continue menu_shared menu_network menu_saves menu_back menu_map
     menu_west menu_east menu_color menu_your_color menu_their_color menu_timer
     menu_pace menu_base menu_bonus menu_seconds menu_limit menu_ticks
@@ -57,8 +57,8 @@ words! {
     edit_removed edit_keep edit_take_back edit_map edit_tile edit_size_now
     edit_size_value edit_units edit_units_value edit_maker edit_give edit_remove
     edit_west edit_north edit_east edit_south edit_wheel_form edit_wheel_size
-    edit_wheel seat wrong_no_hq wrong_extra_hq wrong_hq_seat wrong_hq_ground
-    wrong_no_units wrong_unit_ground wrong_unit_building wrong_seats wrong_not_ready wrong_unknown
+    edit_wheel seat wrong_no_hq wrong_extra_hq wrong_hq_seat wrong_building_ground
+    wrong_well_ground wrong_well_seat wrong_shut wrong_supply warn_one_exit oil_well wrong_unit_ground wrong_unit_building wrong_seats wrong_not_ready wrong_unknown
     warn_threatened warn_uneven wrong_at menu_editor menu_new_map menu_map_name
     menu_wide menu_high menu_tiles menu_create menu_own_maps menu_built_in
     menu_no_maps menu_map_line menu_map_version menu_map_bad menu_map_errors menu_recovered

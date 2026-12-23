@@ -20,7 +20,8 @@ use serde::{Deserialize, Serialize};
 use rules::{
     actor::{Kind, Opening, Outcome},
     board::{Board, Tile},
-    command::{ActionNumber, GroupNumber, Handle, PlayerId, Reason},
+    command::{ActionNumber, GroupNumber, Handle, Job, OrderNumber, PlayerId, Reason},
+    data::UnitId,
     numbers::Quarters,
 };
 
@@ -28,11 +29,17 @@ use rules::{
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct View {
     pub you: PlayerId,
+    /// The land as you last saw it.
     pub board: Board,
+    /// Your original HQ.
+    pub hq: Handle,
     pub own: Vec<Own>,
     /// Enemies in sight, and markers where others were last seen.
     pub others: Vec<Other>,
     pub forecast: Forecast,
+    /// Yours alone. It changes only together with what tells you about it.
+    pub money: u32,
+    pub draw: DrawOffer,
     /// Set while you are in control.
     pub turn: Option<Turn>,
     /// The number your next command must carry.
@@ -51,10 +58,33 @@ pub struct Own {
     pub rest: bool,
     /// A building an enemy unit occupies.
     pub suspended: bool,
-    /// The building this unit has captured halfway.
-    pub capturing: Option<Handle>,
+    /// Work this unit has done halfway.
+    pub job: Option<Job<Handle>>,
+    /// Holds the Oil Well it stands on.
+    pub claims: bool,
+    /// A producer with its upgrade.
+    pub advanced: bool,
+    /// Undelivered orders of a producer, the active one first.
+    pub orders: Vec<Undelivered>,
     /// Set for members of your open group.
     pub activation: Option<Activation>,
+}
+
+/// One of your orders, as of your last forecast.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Undelivered {
+    pub number: OrderNumber,
+    pub unit: UnitId,
+    /// Ticks of work left. 0 if it is finished and waits for room.
+    pub left: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrawOffer {
+    /// Whether you agree to the open offer. `None` without one.
+    pub open: Option<bool>,
+    /// Whether you can offer one now.
+    pub may_offer: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,12 +99,18 @@ pub struct Activation {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Other {
     pub actor: Handle,
-    /// As last seen. `None` for the HQ of an eliminated player.
+    /// As last seen. `None` for neutral buildings.
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub tile: Tile,
-    /// Only for units in sight.
+    /// Units only in sight, buildings as last seen, and never for HQs.
     pub health: Option<u32>,
+    /// Holds an Oil Well. Known only while it is in sight, like `working`.
+    pub claims: bool,
+    /// Builds, clears or demolishes something.
+    pub working: bool,
+    /// A producer seen with its upgrade.
+    pub advanced: bool,
     /// False for a marker.
     pub in_sight: bool,
 }
@@ -84,6 +120,8 @@ pub struct Turn {
     pub group: GroupNumber,
     /// Standing actions in order.
     pub actions: Vec<Standing>,
+    /// Tiles a scan shows until the turn ends.
+    pub scanned: Vec<Tile>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -3,8 +3,8 @@ use std::{collections::BTreeMap, fs, path::Path};
 
 use rules::{
     data::{
-        Ability::*, Armor, BUILT_IN, Cover, Data, Fire, MovementClass, Names, Producer, Target,
-        Terrain, Tier, Unit, Weapon,
+        Ability::*, Armor, BUILT_IN, Building, Cover, Data, Fire, MovementClass, Names, Producer,
+        Target, Terrain, Tier, Unit, Weapon,
     },
     numbers::{Fraction, Quarters, delay, round_damage},
 };
@@ -346,6 +346,71 @@ fn match_values() {
     assert_eq!(values.building_discount, Fraction::new(1, 3));
     assert_eq!((values.building_speed, values.building_ap), (100, 2));
     assert_eq!((values.building_sight, values.rest_limit), (1, 24));
+}
+
+#[test]
+fn building_prices_and_effects() {
+    let Loaded { data, names } = &Loaded::new();
+    let doc = doc("rules/buildings.md");
+    states(&doc, "One step is 200");
+    let rows = table(&doc, "| Multiple | Purchase |");
+    let mut priced = Vec::new();
+    for row in &rows {
+        let price = number(&row[0]) * 200;
+        let listed = row[1].to_lowercase();
+        for (building, name) in Building::ALL.into_iter().zip(&names.buildings) {
+            if listed.contains(&name.to_lowercase()) {
+                assert_eq!(data.building(building).price, Some(price), "{name}");
+                priced.push(building);
+            }
+        }
+        if listed.contains("producer upgrade") {
+            assert_eq!(data.match_values.upgrade_price, price);
+        }
+    }
+    priced.sort();
+    let mut all: Vec<_> = Building::ALL
+        .into_iter()
+        .filter(|it| *it != Building::Hq)
+        .collect();
+    all.sort();
+    assert_eq!(priced, all, "every building but the HQ has one price");
+    assert_eq!(data.building(Building::Hq).price, None);
+    let pays = |building| data.building(building).income;
+    assert_eq!((pays(Building::Hq), pays(Building::Refinery)), (150, 100));
+    let economy = self::doc("rules/economy.md");
+    let well = data.match_values.oil_well_income;
+    for (name, value, each) in [
+        ("Starting funds", data.match_values.starting_money, ""),
+        ("HQ payment", pays(Building::Hq), " per activation"),
+        (
+            "Refinery payment",
+            pays(Building::Refinery),
+            " per activation",
+        ),
+        ("Oil Well payment", well, " per holder activation"),
+    ] {
+        states(&economy, &format!("| {name} | {value}{each} |"));
+    }
+    let supply = self::doc("rules/supply.md");
+    let values = data.match_values;
+    states(
+        &supply,
+        &format!("start at {} supply per player", values.base_supply),
+    );
+    states(&supply, &format!("up to {} total", values.largest_supply));
+    assert_eq!(data.building(Building::City).supply, 12);
+    states(
+        &self::doc("rules/health.md"),
+        "Restore 20 HP for the first AP plus 10 per extra AP",
+    );
+    assert_eq!(values.repair, (20, 10));
+    states(&self::doc("rules/lines.md"), "a provisional 5-tile diamond");
+    assert_eq!(values.radar_radius, 5);
+    states(&doc, "start at 200 HP");
+    assert_eq!(data.match_values.building_health, 200);
+    states(&doc, "takes 20 ticks instead of 10");
+    assert_eq!(data.match_values.hq_build_factor, 2);
 }
 
 #[test]

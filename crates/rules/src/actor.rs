@@ -1,12 +1,32 @@
 //! Words about units, buildings and results that the simulation and the views share.
 
-use crate::{command::PlayerId, data::UnitId};
+use crate::{
+    command::PlayerId,
+    data::{Building, UnitId},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Kind {
     Unit(UnitId),
-    Hq,
+    Building(Building),
+}
+
+impl Kind {
+    pub fn is_unit(self) -> bool {
+        matches!(self, Self::Unit(_))
+    }
+
+    pub fn is_building(self) -> bool {
+        matches!(self, Self::Building(_))
+    }
+
+    pub fn building(self) -> Option<Building> {
+        match self {
+            Self::Unit(_) => None,
+            Self::Building(building) => Some(building),
+        }
+    }
 }
 
 /// How a member starts its group.
@@ -31,6 +51,8 @@ pub enum Outcome {
     TickLimit,
     /// Nobody can ever do anything again.
     Stalemate,
+    /// Everyone still in the match agreed.
+    Agreed,
 }
 
 /// Why a player is out. Only the final result may say it.
@@ -40,4 +62,5 @@ pub enum Defeat {
     HqCaptured,
     /// No units left, and no way to make any.
     NoUnits,
+    Surrendered,
 }

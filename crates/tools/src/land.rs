@@ -3,11 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use maps::{Map, Start, read, start, write};
+use maps::{Map, OIL_WELL, Start, read, start, write};
 use rules::{
     data::{Data, MovementClass, READY_UNITS, Terrain},
     numbers::Quarters,
 };
+use sim::{Seat, Setup};
 
 use crate::random::Random;
 
@@ -16,6 +17,9 @@ const GROUND: &str = "......===::bffffsshhh^^uu";
 
 /// The HQ of a seat and its units by kind and place.
 pub type Army<'a> = ((u8, u8), Vec<(&'a str, u8, u8)>);
+
+/// Buildings that any seat or nobody can have.
+const SITES: [&str; 5] = ["barracks", "factory", "city", "refinery", "radar"];
 
 /// Land that neither hides anyone nor stands in the way.
 const OPEN: &str = "....==::bbssshhhuuu";
@@ -52,8 +56,19 @@ pub fn twin_map(random: &mut Random, (hidden, woods): (u8, u8), seats: &[Army<'_
     file(random, &rows, &buildings, &units)
 }
 
-/// Any map without errors, from 12 to 18 tiles wide and high with one to six units a seat.
+/// Any map without errors from 12 to 18 tiles wide and high, with buildings, neutral sites, Oil
+/// Wells and up to five units a seat.
 pub fn random_map(random: &mut Random, data: &Data) -> Map {
+    // Rarely an enemy stands in the only way out of a producer.
+    loop {
+        let map = any_map(random, data);
+        if start(&map, data).is_ok() {
+            return map;
+        }
+    }
+}
+
+fn any_map(random: &mut Random, data: &Data) -> Map {
     let (width, height) = (12 + random.below(7), 12 + random.below(7));
     let symbols = GROUND.as_bytes();
     let mut rows: Vec<Vec<u8>> = (0..height)
@@ -72,13 +87,43 @@ pub fn random_map(random: &mut Random, data: &Data) -> Map {
     };
     let mut buildings = String::new();
     let mut units = String::new();
-    for seat in 1..=2 {
+    let mut site = |random: &mut Random, rows: &mut Vec<Vec<u8>>, kind: &str, seat: &str| {
         let (x, y) = place(random);
-        rows[y][x] = b".="[random.below(2)];
+        let land = match kind {
+            OIL_WELL => b".:h=",
+            _ => b".=.=",
+        };
+        rows[y][x] = land[random.below(4)];
+        // Every producer needs a way out. Hills let everyone through.
+        for (dx, dy) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+            let near = (x.checked_add_signed(dx), y.checked_add_signed(dy));
+            if let (Some(x), Some(y)) = near
+                && x < width
+                && y < height
+                && matches!(rows[y][x], b'^' | b's')
+            {
+                rows[y][x] = b'h';
+            }
+        }
         buildings.push_str(&format!(
-            "(kind: \"hq\", seat: Some({seat}), x: {x}, y: {y}),"
+            "(kind: \"{kind}\", seat: {seat}, x: {x}, y: {y}),"
         ));
-        for _ in 0..1 + random.below(6) {
+    };
+    for seat in 1..=2 {
+        let seat = format!("Some({seat})");
+        site(random, &mut rows, "hq", &seat);
+        for _ in 0..random.below(4) {
+            let any = SITES[random.below(SITES.len())];
+            site(random, &mut rows, any, &seat);
+        }
+    }
+    for _ in 0..random.below(4) {
+        let any = SITES[random.below(SITES.len())];
+        site(random, &mut rows, any, "None");
+        site(random, &mut rows, OIL_WELL, "None");
+    }
+    for seat in 1..=2 {
+        for _ in 0..random.below(6) {
             let (x, y) = place(random);
             let kind = READY_UNITS[random.below(READY_UNITS.len())];
             if rows[y][x] == b'^' && !climbs(data, kind) {
@@ -131,4 +176,28 @@ pub fn start_of(map: &Map, data: &Data) -> Start {
         "a map changed on its way"
     );
     start(&again, data).unwrap_or_else(|errors| panic!("{errors:?}"))
+}
+
+/// The setup of a match on a map.
+pub fn setup(
+    start: Start,
+    data: Data,
+    money: u32,
+    tick_limit: Option<u32>,
+    seed: [u8; 32],
+) -> Setup {
+    let seats = start.seats.into_iter().map(|side| Seat {
+        hq: side.hq,
+        buildings: side.buildings,
+        units: side.units,
+    });
+    Setup {
+        board: start.board,
+        seats: seats.collect(),
+        neutral: start.neutral,
+        money,
+        tick_limit,
+        seed,
+        data,
+    }
 }

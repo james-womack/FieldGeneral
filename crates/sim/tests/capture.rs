@@ -4,13 +4,18 @@ mod game;
 use game::*;
 use rules::{
     actor::{Defeat, Outcome},
-    command::{ActionNumber, ActorId, GroupOrder, PlayerId, Reason},
+    command::{ActionNumber, ActorId, GroupOrder, Job, PlayerId, Reason},
 };
 use sim::{Event, EventKind, Seat, Setup};
 
 impl Game {
     fn capture(&mut self, actor: ActorId) -> Result<Vec<Event>, Reason> {
-        self.try_order(GroupOrder::Capture { actor })
+        // Without a building there, any name will do.
+        let tile = self.at(actor);
+        let actors = self.state.actors().iter();
+        let mut here = actors.filter(|(_, it)| it.kind.is_building() && it.tile == tile);
+        let job = Job::Capture(here.next().map_or(BASE, |(&id, _)| id));
+        self.try_order(GroupOrder::Work { actor, job })
     }
 
     /// The first half: onto the HQ and capture, then End.
@@ -224,6 +229,7 @@ fn three() -> Game {
     let mut seats = start.seats.clone();
     seats.push(Seat {
         hq: tile(0, 1),
+        buildings: vec![],
         units: vec![(infantry, tile(14, 1))],
     });
     Game::new(Setup { seats, ..start })

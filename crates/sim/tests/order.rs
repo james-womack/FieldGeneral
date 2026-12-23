@@ -307,6 +307,7 @@ fn a_third_player_plays_on_after_an_elimination() {
     let infantry = start.data.unit_id("infantry").unwrap();
     start.seats.push(sim::Seat {
         hq: tile(5, 4),
+        buildings: vec![],
         units: vec![(infantry, tile(4, 4))],
     });
     let mut order = tanks.to_vec();
@@ -375,7 +376,7 @@ fn starts_that_need_later_stages_are_refused() {
     );
     assert_eq!(
         refuse(&|start| start.seats[1].hq = tile(0, 0)),
-        StartError::HqPlace(tile(0, 0))
+        StartError::BuildingPlace(tile(0, 0))
     );
     assert_eq!(
         refuse(&|start| start.seats[1].units.clear()),
@@ -387,8 +388,8 @@ fn starts_that_need_later_stages_are_refused() {
     );
     // An HQ needs Plains or Road, and only foot units climb mountains.
     for (ground, wrong) in [
-        (Terrain::Forest, StartError::HqPlace(tile(0, 0))),
-        (Terrain::Mountain, StartError::HqPlace(tile(0, 0))),
+        (Terrain::Forest, StartError::BuildingPlace(tile(0, 0))),
+        (Terrain::Mountain, StartError::BuildingPlace(tile(0, 0))),
     ] {
         assert_eq!(
             refuse(&|start| start.board = Board::filled(23, 1, ground)),

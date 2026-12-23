@@ -1,6 +1,6 @@
 //! The square board.
 
-use alloc::{vec, vec::Vec};
+use alloc::{collections::BTreeSet, vec, vec::Vec};
 use serde::{Deserialize, Serialize};
 
 use crate::data::Terrain;
@@ -47,13 +47,14 @@ impl Direction {
     pub const ALL: [Self; 4] = [Self::North, Self::East, Self::South, Self::West];
 }
 
-/// Terrain only. Units and buildings belong to whoever knows about them.
+/// Terrain and Oil Wells. Units, buildings and claims belong to whoever knows about them.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "AnyBoard")]
 pub struct Board {
     width: u8,
     /// Rows from north to south.
     terrain: Vec<Terrain>,
+    wells: BTreeSet<Tile>,
 }
 
 /// A board as read, before its size is checked.
@@ -61,13 +62,23 @@ pub struct Board {
 struct AnyBoard {
     width: u8,
     terrain: Vec<Terrain>,
+    wells: BTreeSet<Tile>,
 }
 
 impl TryFrom<AnyBoard> for Board {
     type Error = &'static str;
 
     fn try_from(board: AnyBoard) -> Result<Self, Self::Error> {
-        Self::new(board.width, board.terrain).ok_or("the board does not fill whole rows")
+        let AnyBoard {
+            width,
+            terrain,
+            wells,
+        } = board;
+        let board = Self::new(width, terrain).ok_or("the board does not fill whole rows")?;
+        match wells.iter().all(|&tile| board.terrain(tile).is_some()) {
+            true => Ok(Self { wells, ..board }),
+            false => Err("an Oil Well lies outside the board"),
+        }
     }
 }
 
@@ -78,13 +89,39 @@ impl Board {
             && !terrain.is_empty()
             && terrain.len().is_multiple_of(usize::from(width))
             && terrain.len() / usize::from(width) <= usize::from(u8::MAX);
-        fits.then_some(Self { width, terrain })
+        fits.then_some(Self {
+            width,
+            terrain,
+            wells: BTreeSet::new(),
+        })
     }
 
     /// One terrain everywhere. Panics if a side is 0.
     pub fn filled(width: u8, height: u8, terrain: Terrain) -> Self {
         let tiles = vec![terrain; usize::from(width) * usize::from(height)];
         Self::new(width, tiles).expect("a board needs both sides above 0")
+    }
+
+    /// The same board with Oil Wells on these tiles. Panics if one lies outside.
+    pub fn with_wells(self, wells: BTreeSet<Tile>) -> Self {
+        let inside = wells.iter().all(|&tile| self.terrain(tile).is_some());
+        assert!(inside, "an Oil Well lies outside the board");
+        Self { wells, ..self }
+    }
+
+    pub fn wells(&self) -> &BTreeSet<Tile> {
+        &self.wells
+    }
+
+    pub fn has_well(&self, tile: Tile) -> bool {
+        self.wells.contains(&tile)
+    }
+
+    /// Changes the land of a tile, as clearing does. Panics outside the board.
+    pub fn set_terrain(&mut self, tile: Tile, terrain: Terrain) {
+        assert!(tile.x < self.width, "outside the board");
+        let index = usize::from(tile.y) * usize::from(self.width) + usize::from(tile.x);
+        self.terrain[index] = terrain;
     }
 
     pub fn width(&self) -> u8 {

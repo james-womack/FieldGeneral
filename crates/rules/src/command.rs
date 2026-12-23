@@ -3,7 +3,12 @@
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
-use crate::{board::Tile, combat::AttackLimit, route::RouteError};
+use crate::{
+    board::{Direction, Tile},
+    combat::AttackLimit,
+    data::{Building, UnitId},
+    route::RouteError,
+};
 
 /// A player's place in the match, counted from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -23,6 +28,43 @@ pub enum ActorId {
     StartUnit(Tile),
     /// The building placed on this tile by the map.
     StartBuilding(Tile),
+    /// The unit from an order of the producer on this tile. Numbers are never used twice there.
+    Trained { at: Tile, number: OrderNumber },
+    /// A building an Engineer finished on this tile.
+    Built { at: Tile, number: OrderNumber },
+}
+
+/// Counts what was ordered or built on one tile, from 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct OrderNumber(pub u32);
+
+/// Work on the unit's own tile that takes two activations in a row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Job<Name> {
+    /// Takes the building.
+    Capture(Name),
+    /// Constructs one.
+    Build(Building),
+    /// Turns Forest or Swamp into Plains.
+    Clear,
+    /// Tears an own building down.
+    Demolish(Name),
+}
+
+impl<Name: Copy> Job<Name> {
+    pub fn rename<New>(self, mut name: impl FnMut(Name) -> Option<New>) -> Option<Job<New>> {
+        Some(match self {
+            Self::Capture(building) => Job::Capture(name(building)?),
+            Self::Build(building) => Job::Build(building),
+            Self::Clear => Job::Clear,
+            Self::Demolish(building) => Job::Demolish(name(building)?),
+        })
+    }
+
+    /// Whether opponents who detect the unit see it at work (7.40).
+    pub fn shows(self) -> bool {
+        !matches!(self, Self::Capture(_))
+    }
 }
 
 /// One viewer's name for a unit or building, counted in the order that viewer saw them.
@@ -55,6 +97,12 @@ pub enum Order<Name> {
     },
     /// Sets an actor to Rest or wakes it, at any time.
     Rest { actor: Name, on: bool },
+    /// Gives up at the next result check. It cannot be taken back.
+    Surrender,
+    /// Offers a draw. The match ends once everybody still in it agrees.
+    OfferDraw,
+    /// Answers an open offer. Nothing happens if it has run out meanwhile.
+    AnswerDraw { agree: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -70,8 +118,37 @@ pub enum GroupOrder<Name> {
         weapon: usize,
         target: Name,
     },
-    /// Takes the building the actor stands on, over two activations in a row.
-    Capture {
+    /// Works where the actor stands, over two activations in a row.
+    Work {
+        actor: Name,
+        job: Job<Name>,
+    },
+    /// Holds the Oil Well the actor stands on.
+    Claim {
+        actor: Name,
+    },
+    Repair {
+        actor: Name,
+        target: Name,
+    },
+    /// Orders a unit from a producer.
+    Produce {
+        actor: Name,
+        unit: UnitId,
+        /// Where it should come out, if that is free.
+        exit: Option<Direction>,
+    },
+    /// Takes an undelivered order back. Its producer needs no activation.
+    Cancel {
+        producer: Name,
+        order: OrderNumber,
+    },
+    /// Gives a producer its advanced tier.
+    Upgrade {
+        actor: Name,
+    },
+    /// Shows everything around a Radar until the group ends.
+    Scan {
         actor: Name,
     },
     Undo {
@@ -84,6 +161,9 @@ impl<Name: Copy> Command<Name> {
     /// The same command with every actor renamed. `None` if one has no new name.
     pub fn rename<New>(&self, mut name: impl FnMut(Name) -> Option<New>) -> Option<Command<New>> {
         let order = match &self.order {
+            Order::Surrender => Order::Surrender,
+            Order::OfferDraw => Order::OfferDraw,
+            Order::AnswerDraw { agree } => Order::AnswerDraw { agree: *agree },
             Order::Rest { actor, on } => Order::Rest {
                 actor: name(*actor)?,
                 on: *on,
@@ -104,7 +184,30 @@ impl<Name: Copy> Command<Name> {
                         weapon: *weapon,
                         target: name(*target)?,
                     },
-                    GroupOrder::Capture { actor } => GroupOrder::Capture {
+                    GroupOrder::Work { actor, job } => GroupOrder::Work {
+                        actor: name(*actor)?,
+                        job: job.rename(&mut name)?,
+                    },
+                    GroupOrder::Claim { actor } => GroupOrder::Claim {
+                        actor: name(*actor)?,
+                    },
+                    GroupOrder::Repair { actor, target } => GroupOrder::Repair {
+                        actor: name(*actor)?,
+                        target: name(*target)?,
+                    },
+                    GroupOrder::Produce { actor, unit, exit } => GroupOrder::Produce {
+                        actor: name(*actor)?,
+                        unit: *unit,
+                        exit: *exit,
+                    },
+                    GroupOrder::Cancel { producer, order } => GroupOrder::Cancel {
+                        producer: name(*producer)?,
+                        order: *order,
+                    },
+                    GroupOrder::Upgrade { actor } => GroupOrder::Upgrade {
+                        actor: name(*actor)?,
+                    },
+                    GroupOrder::Scan { actor } => GroupOrder::Scan {
                         actor: name(*actor)?,
                     },
                     GroupOrder::Undo { action } => GroupOrder::Undo { action: *action },
@@ -140,9 +243,39 @@ pub enum Reason {
     Route(RouteError),
     /// Only foot units on a building of someone else, or of nobody, can capture.
     NothingToCapture,
+    /// Only ground units on an Oil Well they do not hold yet.
+    NothingToClaim,
+    /// Only Engineers, on free Plains or Road without an Oil Well.
+    CannotBuildHere,
+    /// Only Engineers, in Forest or Swamp.
+    NothingToClear,
+    /// Only Engineers, on an own building other than an HQ.
+    NothingToDemolish,
+    /// Not a kind it repairs, too far away or undamaged.
+    CannotRepair,
+    /// This building never makes that unit.
+    WrongProducer,
+    /// Only after an upgrade.
+    NotUpgraded,
+    /// It has its upgrade, or there is none.
+    CannotUpgrade,
+    /// Both slots hold an order.
+    SlotsFull,
+    NoSuchOrder,
+    /// Only Radars scan.
+    CannotScan,
+    NotEnoughAp,
+    NotEnoughMoney,
+    NotEnoughSupply,
+    /// No legal land in that direction.
+    NoExit,
+    /// A draw is on offer already.
+    OfferOpen,
+    /// It is too soon after the last offer.
+    OfferTooSoon,
     NoSuchWeapon,
     NotInSight,
-    /// HQs can never be damaged.
+    /// HQs and neutral buildings can never be damaged.
     Indestructible,
     Attack(AttackLimit),
     NoSuchAction,
@@ -159,6 +292,10 @@ pub enum Lock {
     /// It ran into an enemy.
     Contact,
     Attack,
+    /// It repaired another unit.
+    Repair,
+    /// A scan was run.
+    Scan,
     /// A permanent action needed it.
     Needed,
     /// Its group has ended.

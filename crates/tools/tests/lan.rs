@@ -115,12 +115,22 @@ fn two_computers_finish_a_match_although_the_connection_drops() {
     let (mut orders, mut drops) = (0, 0);
     let begin = Instant::now();
     let mut over = [false; 2];
+    let (mut last, mut refused) = (None, false);
     while over != [true; 2] {
         assert!(begin.elapsed() < Duration::from_secs(50), "{orders} orders");
         while let Ok(message) = own_messages.try_recv() {
-            if let Some(view) = screen(message) {
+            // Orders are refused while the other one is away, so try again after that.
+            refused |= matches!(message, ToDevice::Refused { .. });
+            let again = refused && message == ToDevice::Waiting(false);
+            let new = screen(message);
+            if new.is_none() && !again {
+                continue;
+            }
+            refused = false;
+            last = new.or(last);
+            if let Some(view) = &last {
                 over[0] = view.outcome.is_some();
-                if let Some(order) = order(&mut random, &view) {
+                if let Some(order) = order(&mut random, view) {
                     input.send(Input::From(0, order)).unwrap();
                 }
             }

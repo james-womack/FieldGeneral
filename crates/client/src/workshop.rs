@@ -234,7 +234,8 @@ pub fn left(
                 }
                 _ => Vec::new(),
             },
-            hq: picture(Kind::Hq).filter(|_| bench.tool == Tool::Building),
+            hq: picture(Kind::Building(rules::data::Building::Hq))
+                .filter(|_| bench.tool == Tool::Building),
         }
     });
     let craft = Craft(Pen {

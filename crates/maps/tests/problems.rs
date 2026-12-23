@@ -1,8 +1,10 @@
 //! One map for every error and warning (10.12).
-use maps::{Problem, What, built_in, check, crossroads, read, start, write};
+use std::collections::BTreeSet;
+
+use maps::{OIL_WELL, Problem, Side, What, built_in, check, crossroads, read, start, write};
 use rules::{
     board::Tile,
-    data::{BUILT_IN, Data},
+    data::{BUILT_IN, Building, Data},
 };
 
 fn data() -> Data {
@@ -81,7 +83,7 @@ fn hqs_need_plains_or_road() {
     for symbol in "fs:bh^u".chars() {
         assert_eq!(
             hq(&format!("{symbol}...........")),
-            [at(What::HqGround, 0, 0)]
+            [at(What::BuildingGround("hq".into()), 0, 0)]
         );
     }
 }
@@ -106,23 +108,81 @@ fn units_stand_on_no_building_of_others() {
     assert_eq!(after(&[("x: 1, y: 3", "x: 1, y: 5")]), []);
 }
 
+/// One more building in the file.
+fn site(kind: &str, seat: &str, x: u8, y: u8) -> String {
+    format!("{WEST_HQ}        (kind: \"{kind}\", seat: {seat}, x: {x}, y: {y}),\n")
+}
+
 #[test]
-fn every_seat_needs_a_unit() {
-    let mut text = write(&crossroads());
-    text = text.replace("seat: 2, x", "seat: 1, x");
-    let found = check(&read(&text).unwrap(), &data());
-    assert_eq!(found, [whole(What::NoUnits(1))]);
+fn every_building_needs_plains_or_road_and_wells_open_land() {
+    let (from, to) = ground("f^:.........");
+    for (kind, x, wrong) in [
+        ("city", 0, Some(What::BuildingGround("city".into()))),
+        ("city", 2, Some(What::BuildingGround("city".into()))),
+        ("city", 3, None),
+        (OIL_WELL, 0, Some(What::WellGround)),
+        (OIL_WELL, 1, Some(What::WellGround)),
+        (OIL_WELL, 2, None),
+    ] {
+        let more = site(kind, "None", x, 0);
+        let expected: Vec<_> = wrong.map(|what| at(what, x, 0)).into_iter().collect();
+        assert_eq!(
+            after(&[(from, &to), (WEST_HQ, &more)]),
+            expected,
+            "{kind} {x}"
+        );
+    }
+    let owned = after(&[(WEST_HQ, &site(OIL_WELL, "Some(1)", 5, 0))]);
+    assert_eq!(owned, [at(What::WellWithSeat, 5, 0)]);
+}
+
+#[test]
+fn producers_need_a_way_out() {
+    // Mountains stop vehicles but not foot units.
+    let (from, to) = ground(".^..........");
+    let row = ("\"...::.......\"", "\"^..::.......\"");
+    let found = after(&[
+        (from, &to),
+        row,
+        (WEST_HQ, &site("factory", "Some(1)", 0, 0)),
+    ]);
+    assert_eq!(found, [at(What::Shut("factory".into()), 0, 0)]);
+    let found = all(&[(from, &to), (WEST_HQ, &site("factory", "Some(1)", 0, 0))]);
+    let narrow = at(What::OneExit("factory".into()), 0, 0);
+    assert!(found.contains(&narrow), "{found:?}");
+    assert_eq!(
+        after(&[(from, &to), row, (WEST_HQ, &site("factory", "None", 0, 0))]),
+        []
+    );
+}
+
+#[test]
+fn a_seat_may_start_with_an_hq_alone() {
+    let text = write(&crossroads());
+    let lines = text.lines().filter(|line| !line.contains("seat: 2, x"));
+    let text: Vec<&str> = lines.collect();
+    let map = read(&text.join("\n")).unwrap();
+    assert!(!check(&map, &data()).iter().any(Problem::is_error));
+}
+
+#[test]
+fn an_army_needs_enough_supply() {
+    let mut units = String::new();
+    // A dozen Tanks of 4 supply each against 24.
+    for x in 0..12 {
+        units.push_str(&format!(
+            "        (kind: \"tank\", seat: 1, x: {x}, y: 0),\n"
+        ));
+    }
+    let found = after(&[("    units: [\n", &format!("    units: [\n{units}"))]);
+    assert_eq!(found, [whole(What::Supply(0))]);
 }
 
 #[test]
 fn whatever_a_match_cannot_hold_yet_is_marked() {
     assert_eq!(
         after(&[("seats: 2", "seats: 3")]),
-        [
-            whole(What::NoHq(2)),
-            whole(What::NoUnits(2)),
-            whole(What::SeatsNotReady(3)),
-        ]
+        [whole(What::NoHq(2)), whole(What::SeatsNotReady(3)),]
     );
     let found = after(&[("\"tank\"", "\"battleship\"")]);
     assert_eq!(found, [at(What::UnitNotReady("battleship".into()), 3, 2)]);
@@ -163,7 +223,7 @@ fn unequal_armies_give_a_warning() {
 #[test]
 fn every_map_of_the_game_is_fair() {
     let data = Data::load(&BUILT_IN).unwrap();
-    let mut ids = std::collections::BTreeSet::new();
+    let mut ids = BTreeSet::new();
     for map in built_in() {
         assert!(ids.insert(map.id().clone()), "two maps share an ID");
         let mut found = check(&map, &data);
@@ -179,17 +239,26 @@ fn every_map_of_the_game_is_fair() {
         let turned = |tile: Tile| Tile::new(right - tile.x, bottom - tile.y);
         let mirrored = |tile: Tile| Tile::new(right - tile.x, tile.y);
         let same = |other: &dyn Fn(Tile) -> Tile| {
-            let [(hq, army), (other_hq, other_army)] = &start.seats[..] else {
+            let [mine, theirs] = &start.seats[..] else {
                 panic!("two seats");
             };
-            let mut moved: Vec<_> = army.iter().map(|(unit, at)| (*unit, other(*at))).collect();
-            let mut theirs = other_army.clone();
-            moved.sort();
-            theirs.sort();
+            let units = |side: &Side, place: &dyn Fn(Tile) -> Tile| {
+                let units = side.units.iter().map(|&(unit, at)| (unit, place(at)));
+                units.collect::<BTreeSet<_>>()
+            };
+            let sites = |sites: &[(Building, Tile)], place: &dyn Fn(Tile) -> Tile| {
+                let sites = sites.iter().map(|&(site, at)| (site, place(at)));
+                sites.collect::<BTreeSet<_>>()
+            };
+            let stay = |tile| tile;
+            let wells = start.board.wells();
             let mut land = start.board.tiles();
             land.all(|(tile, terrain)| start.board.terrain(other(tile)) == Some(terrain))
-                && other(*hq) == *other_hq
-                && moved == theirs
+                && other(mine.hq) == theirs.hq
+                && units(mine, other) == units(theirs, &stay)
+                && sites(&mine.buildings, other) == sites(&theirs.buildings, &stay)
+                && sites(&start.neutral, other) == sites(&start.neutral, &stay)
+                && wells.iter().all(|&tile| wells.contains(&other(tile)))
         };
         assert!(
             same(&turned) || same(&mirrored),

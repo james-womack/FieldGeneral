@@ -9,13 +9,16 @@ use rules::{
     combat::{AttackLimit, sees_tile, shot},
     command::{GroupOrder, Handle},
     data::Data,
+    economy::{capacity, full_health},
     numbers::{Quarters, delay},
     route::{Occupant, Route, RouteError, Walker},
 };
 
 use crate::{
     Other, Own, View,
-    orders::{attacks, capture, moves, unit},
+    orders::{
+        attacks, body, can_scan, can_upgrade, claims, jobs, moves, orderable, repairable, unit,
+    },
 };
 
 /// A move that can be ordered now.
@@ -52,9 +55,38 @@ pub enum NoAttack {
     Limit(AttackLimit),
 }
 
+/// Your army and orders against what your buildings allow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Supply {
+    pub living: u32,
+    pub reserved: u32,
+    pub limit: u32,
+}
+
+impl Supply {
+    pub fn left(self) -> u32 {
+        self.limit.saturating_sub(self.living + self.reserved)
+    }
+}
+
+pub fn supply(data: &Data, view: &View) -> Supply {
+    let weight = |unit| data.unit_values(unit).supply;
+    let units = view.own.iter().filter_map(|own| match own.kind {
+        Kind::Unit(unit) => Some(weight(unit)),
+        Kind::Building(_) => None,
+    });
+    let orders = view.own.iter().flat_map(|own| &own.orders);
+    Supply {
+        living: units.sum(),
+        reserved: orders.map(|order| weight(order.unit)).sum(),
+        limit: capacity(data, view.own.iter().filter_map(|own| own.kind.building())),
+    }
+}
+
 /// Every tile whose ground the player sees now. Someone may still hide in trees there.
 pub fn visible_tiles(data: &Data, view: &View) -> BTreeSet<Tile> {
-    let mut found = BTreeSet::new();
+    let scanned = view.turn.iter().flat_map(|turn| &turn.scanned);
+    let mut found: BTreeSet<Tile> = scanned.copied().collect();
     for own in view.own.iter().filter(|own| !own.suspended) {
         let sight = unit(data, own.kind).map_or(data.match_values.building_sight, |it| it.sight);
         let tiles = view.board.tiles().map(|(tile, _)| tile);
@@ -91,7 +123,7 @@ pub fn delay_after(data: &Data, kind: Kind, saved: u32) -> u32 {
 pub fn route(data: &Data, view: &View, own: &Own, through: &[Tile]) -> Option<MovePreview> {
     let values = unit(data, own.kind)?;
     let member = own.activation?;
-    let is_unit = |kind| kind != Kind::Hq;
+    let is_unit = |kind: Kind| kind.is_unit();
     let mut walker = Walker {
         data,
         board: &view.board,
@@ -178,9 +210,8 @@ pub fn attack(
     own: &Own,
     target: &Other,
 ) -> Result<Vec<AttackPreview>, NoAttack> {
-    let Some(values) = unit(data, target.kind) else {
-        return Err(NoAttack::Indestructible);
-    };
+    let hit = body(data, target).ok_or(NoAttack::Indestructible)?;
+    let full = full_health(data, target.kind).ok_or(NoAttack::Indestructible)?;
     let before = target.health.filter(|_| target.in_sight);
     let before = before.ok_or(NoAttack::NotInSight)?;
     let weapons = unit(data, own.kind).map_or(&[][..], |unit| &unit.weapons);
@@ -191,7 +222,7 @@ pub fn attack(
             data,
             &view.board,
             data.weapon(id),
-            values,
+            hit,
             own.tile,
             target.tile,
         ) {
@@ -200,7 +231,7 @@ pub fn attack(
                 damage,
                 before,
                 after: before.saturating_sub(damage),
-                full: values.health,
+                full,
             }),
             Err(error) => limit = NoAttack::Limit(error),
         }
@@ -225,8 +256,13 @@ pub fn unused(data: &Data, view: &View) -> usize {
     members
         .filter(|own| {
             !moves(data, view, own).is_empty()
-                || capture(data, view, own).is_some()
+                || !jobs(data, view, own).is_empty()
                 || !attacks(data, view, own).is_empty()
+                || !orderable(data, view, own).is_empty()
+                || claims(view, own)
+                || can_upgrade(data, view, own)
+                || can_scan(own)
+                || repairable(data, view, own).next().is_some()
         })
         .count()
 }
@@ -234,7 +270,7 @@ pub fn unused(data: &Data, view: &View) -> usize {
 /// Why a route is refused, for drawing the reason at the pointed tile.
 pub fn blocked(data: &Data, view: &View, own: &Own, tile: Tile) -> Option<RouteError> {
     let values = unit(data, own.kind)?;
-    let is_unit = |kind| kind != Kind::Hq;
+    let is_unit = |kind: Kind| kind.is_unit();
     if view
         .own
         .iter()

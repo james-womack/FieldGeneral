@@ -9,13 +9,14 @@ use alloc::{
 
 use rules::{
     board::{Board, Tile},
-    combat::{detects, shot},
-    data::{Data, READY_UNITS, Terrain, UnitId},
+    combat::{Body, detects, shot},
+    data::{Building, Data, MovementClass, Producer, READY_UNITS, Terrain, UnitId},
+    economy::{capacity, exits, ground_fits, stands_on, well_fits},
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
-use crate::{Ground, HQ, Map, READY_SEATS};
+use crate::{Ground, Map, OIL_WELL, READY_SEATS};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
@@ -34,9 +35,15 @@ pub enum What {
     /// Nobody's HQ is no way to win and no seat.
     HqWithoutSeat,
     /// Not on Plains or Road.
-    HqGround,
-    /// A seat without units is out at once until HQs can train some (stage 5a).
-    NoUnits(u8),
+    BuildingGround(String),
+    /// Not on open land.
+    WellGround,
+    /// Every Oil Well starts unclaimed.
+    WellWithSeat,
+    /// The land closes all but one side of an HQ, or every side of another producer (10.14).
+    Shut(String),
+    /// The units of a seat need more supply than its buildings give.
+    Supply(u8),
     UnitGround(String),
     /// On a building of someone else.
     UnitOnBuilding(String),
@@ -49,16 +56,23 @@ pub enum What {
     UnknownUnit(String),
     UnknownBuilding(String),
     // Warnings.
-    /// An enemy can attack this unit or start to capture this HQ on its first activation (J5).
+    /// An enemy can attack this unit or building, or start to capture it, on its first activation
+    /// (J5).
     Threatened(u8),
-    /// The seats' units differ by more than 20% in number or price (10.15).
+    /// Only one side of a producer is open.
+    OneExit(String),
+    /// The seats' units, buildings, or Oil Wells and neutral sites nearby differ by more than 20%
+    /// (10.15).
     Uneven,
 }
 
 impl Problem {
     /// Only errors stop a map from being played.
     pub fn is_error(&self) -> bool {
-        !matches!(self.what, What::Threatened(_) | What::Uneven)
+        !matches!(
+            self.what,
+            What::Threatened(_) | What::OneExit(_) | What::Uneven
+        )
     }
 }
 
@@ -66,8 +80,18 @@ impl Problem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Start {
     pub board: Board,
-    /// The HQ and units of every seat.
-    pub seats: Vec<(Tile, Vec<(UnitId, Tile)>)>,
+    /// In seat order.
+    pub seats: Vec<Side>,
+    pub neutral: Vec<(Building, Tile)>,
+}
+
+/// What one seat starts with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Side {
+    pub hq: Tile,
+    /// Every other building.
+    pub buildings: Vec<(Building, Tile)>,
+    pub units: Vec<(UnitId, Tile)>,
 }
 
 /// The start of a match, or every error that is in the way.
@@ -77,25 +101,40 @@ pub fn start(map: &Map, data: &Data) -> Result<Start, Vec<Problem>> {
         sort(&mut problems);
         return Err(problems);
     }
-    let terrain = map.ground.iter().map(|ground| match ground {
-        Ground::Land(terrain) => *terrain,
-        Ground::Unknown(_) => unreachable!("unknown ground is an error"),
-    });
-    let board = Board::new(map.width, terrain.collect()).expect("a map has whole rows");
+    let sites = |seat: Option<u8>| {
+        let buildings = map.buildings.iter().filter(move |it| it.1.seat == seat);
+        buildings.filter_map(|(&tile, it)| Some((Building::named(&it.kind)?, tile)))
+    };
     let seats = (0..map.seats).map(|seat| {
-        let mut buildings = map.buildings.iter();
-        let hq = buildings.find(|(_, building)| building.seat == Some(seat));
+        let (hqs, buildings): (Vec<_>, Vec<_>) =
+            sites(Some(seat)).partition(|&(building, _)| building == Building::Hq);
         let units = map.units.iter().filter(|(_, unit)| unit.seat == seat);
         let units = units.map(|(&tile, unit)| {
             let kind = data.unit_id(&unit.kind);
             (kind.expect("unknown units are errors"), tile)
         });
-        (*hq.expect("a missing HQ is an error").0, units.collect())
+        Side {
+            hq: hqs.first().expect("a missing HQ is an error").1,
+            buildings,
+            units: units.collect(),
+        }
     });
     Ok(Start {
-        board,
+        board: board(map),
         seats: seats.collect(),
+        neutral: sites(None).collect(),
     })
+}
+
+/// The land of a map with its Oil Wells. Unknown land counts as Mountain, where little can be.
+fn board(map: &Map) -> Board {
+    let terrain = map.ground.iter().map(|ground| match ground {
+        Ground::Land(terrain) => *terrain,
+        Ground::Unknown(_) => Terrain::Mountain,
+    });
+    let wells = map.buildings.iter().filter(|(_, it)| it.kind == OIL_WELL);
+    let board = Board::new(map.width, terrain.collect()).expect("a map has whole rows");
+    board.with_wells(wells.map(|(&tile, _)| tile).collect())
 }
 
 /// Everything wrong or notable, errors first. Warnings need a map without errors.
@@ -104,6 +143,7 @@ pub fn check(map: &Map, data: &Data) -> Vec<Problem> {
         Err(errors) => errors,
         Ok(start) => {
             let mut found = threats(&start, data);
+            found.extend(narrow(&start, data));
             if uneven(&start, data) {
                 found.push(Problem {
                     what: What::Uneven,
@@ -137,27 +177,49 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
         add(What::UnknownGround(symbol), Some(tile));
     }
 
+    let board = board(map);
     let mut hqs = BTreeSet::new();
     for (&tile, building) in &map.buildings {
-        if building.kind != HQ {
-            add(What::UnknownBuilding(building.kind.clone()), Some(tile));
+        let kind = building.kind.clone();
+        if kind == OIL_WELL {
+            if building.seat.is_some() {
+                add(What::WellWithSeat, Some(tile));
+            }
+            if !site_fits(map, OIL_WELL, tile) {
+                add(What::WellGround, Some(tile));
+            }
             continue;
         }
-        match building.seat {
-            None => add(What::HqWithoutSeat, Some(tile)),
-            Some(seat) if !hqs.insert(seat) => add(What::ExtraHq(seat), Some(tile)),
-            Some(_) => {}
+        let Some(known) = Building::named(&kind) else {
+            add(What::UnknownBuilding(kind), Some(tile));
+            continue;
+        };
+        if known == Building::Hq {
+            match building.seat {
+                None => add(What::HqWithoutSeat, Some(tile)),
+                Some(seat) if !hqs.insert(seat) => add(What::ExtraHq(seat), Some(tile)),
+                Some(_) => {}
+            }
         }
-        if !hq_fits(map, tile) {
-            add(What::HqGround, Some(tile));
+        if !site_fits(map, &kind, tile) {
+            add(What::BuildingGround(kind), Some(tile));
+        } else if building.seat.is_some()
+            && let Some(open) = open_exits(map, data, &board, known, tile, building.seat)
+            && open < if known == Building::Hq { 2 } else { 1 }
+        {
+            add(What::Shut(kind), Some(tile));
         }
     }
     for seat in 0..map.seats {
         if !hqs.contains(&seat) {
             add(What::NoHq(seat), None);
         }
-        if !map.units.values().any(|unit| unit.seat == seat) {
-            add(What::NoUnits(seat), None);
+        let units = map.units.values().filter(|unit| unit.seat == seat);
+        let units = units.filter_map(|unit| data.unit(&unit.kind));
+        let sites = map.buildings.values().filter(|it| it.seat == Some(seat));
+        let sites = sites.filter_map(|it| Building::named(&it.kind));
+        if units.map(|unit| unit.supply).sum::<u32>() > capacity(data, sites) {
+            add(What::Supply(seat), None);
         }
     }
 
@@ -172,7 +234,8 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
             continue;
         }
         let building = map.buildings.get(&tile);
-        if building.is_some_and(|building| building.seat != Some(unit.seat)) {
+        let taken = |it: &&crate::Building| it.kind != OIL_WELL && it.seat != Some(unit.seat);
+        if building.filter(taken).is_some() {
             add(What::UnitOnBuilding(kind.clone()), Some(tile));
         }
         if !unit_fits(map, data, id, tile) {
@@ -182,9 +245,17 @@ fn errors(map: &Map, data: &Data) -> Vec<Problem> {
     found
 }
 
-/// HQs need Plains or Road.
-pub(crate) fn hq_fits(map: &Map, tile: Tile) -> bool {
-    matches!(map.terrain(tile), Some(Terrain::Plains | Terrain::Road))
+/// Whether the land carries a building or Oil Well. Other things on the tile do not matter.
+pub(crate) fn site_fits(map: &Map, kind: &str, tile: Tile) -> bool {
+    let Some(terrain) = map.terrain(tile) else {
+        return false;
+    };
+    if kind == OIL_WELL {
+        return well_fits(terrain);
+    }
+    let board = Board::filled(1, 1, terrain);
+    let here = Tile::new(0, 0);
+    Building::named(kind).is_some_and(|building| ground_fits(&board, building, here))
 }
 
 /// Whether the ground carries this unit.
@@ -193,8 +264,67 @@ pub(crate) fn unit_fits(map: &Map, data: &Data, unit: UnitId, tile: Tile) -> boo
         return false;
     };
     let board = Board::filled(1, 1, terrain);
-    let walker = walker(&board, data, unit);
-    walker.enter(Quarters::default(), Tile::new(0, 0)).is_ok()
+    stands_on(data, &board, data.unit_values(unit).class, Tile::new(0, 0))
+}
+
+/// The class whose exits count for a producer. A Factory needs room for everything it makes, and
+/// aircraft come out on the Airfield itself.
+fn exit_class(building: Building) -> Option<MovementClass> {
+    match building.producer()? {
+        Producer::Hq | Producer::Barracks => Some(MovementClass::Foot),
+        Producer::Factory => Some(MovementClass::Wheeled),
+        Producer::NavalYard => Some(MovementClass::Sea),
+        Producer::Airfield => None,
+    }
+}
+
+/// Sides where a starting producer can put units. Own units do not close one, since they can move
+/// away (10.14). `None` if it needs none.
+fn open_exits(
+    map: &Map,
+    data: &Data,
+    board: &Board,
+    building: Building,
+    tile: Tile,
+    seat: Option<u8>,
+) -> Option<usize> {
+    let class = exit_class(building)?;
+    let open = exits(data, board, class, tile, None).filter(|at| {
+        let site = map.buildings.get(at).filter(|it| it.kind != OIL_WELL);
+        let unit = map.units.get(at);
+        site.is_none_or(|it| it.seat == seat) && unit.is_none_or(|it| Some(it.seat) == seat)
+    });
+    Some(open.count())
+}
+
+/// Producers with a single open side. One enemy could close it.
+fn narrow(start: &Start, data: &Data) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for (seat, side) in start.seats.iter().enumerate() {
+        for &(building, tile) in &side.buildings {
+            let Some(class) = exit_class(building) else {
+                continue;
+            };
+            let open = exits(data, &start.board, class, tile, None).filter(|at| {
+                let others = start.seats.iter().enumerate();
+                let mut others = others.filter(|(other, _)| *other != seat);
+                let theirs = others.any(|(_, side)| {
+                    let mut sites = side.buildings.iter().map(|(_, tile)| tile);
+                    side.hq == *at
+                        || sites.any(|tile| tile == at)
+                        || side.units.iter().any(|(_, tile)| tile == at)
+                });
+                !theirs && !start.neutral.iter().any(|(_, tile)| tile == at)
+            });
+            if open.count() == 1 {
+                found.push(Problem {
+                    what: What::OneExit(building.id().into()),
+                    tile: Some(tile),
+                });
+            }
+        }
+    }
+    found
 }
 
 fn walker<'a>(board: &'a Board, data: &'a Data, unit: UnitId) -> Walker<'a> {
@@ -208,10 +338,11 @@ fn walker<'a>(board: &'a Board, data: &'a Data, unit: UnitId) -> Walker<'a> {
     }
 }
 
-/// Units and HQs that an enemy reaches before their owner may have acted.
+/// Units and buildings that an enemy reaches before their owner may have acted.
 fn threats(start: &Start, data: &Data) -> Vec<Problem> {
     let mut found = BTreeSet::new();
-    for (seat, (_, units)) in start.seats.iter().enumerate() {
+    for (seat, side) in start.seats.iter().enumerate() {
+        let units = &side.units;
         let enemies = || {
             let seats = start.seats.iter().enumerate();
             seats.filter(move |(other, _)| *other != seat)
@@ -220,7 +351,7 @@ fn threats(start: &Start, data: &Data) -> Vec<Problem> {
             let on = |(_, at): &(UnitId, Tile)| *at == tile;
             if units.iter().any(on) {
                 Occupant::Friend
-            } else if enemies().any(|(_, (_, units))| units.iter().any(on)) {
+            } else if enemies().any(|(_, side)| side.units.iter().any(on)) {
                 Occupant::Enemy
             } else {
                 Occupant::None
@@ -234,18 +365,22 @@ fn threats(start: &Start, data: &Data) -> Vec<Problem> {
                 let walker = walker(&start.board, data, unit);
                 places.extend(walker.routes(from, occupant).into_keys());
             }
-            for (other, (hq, targets)) in enemies() {
-                if values.can_capture() && places.contains(hq) {
-                    found.insert((other as u8, *hq));
+            for (other, side) in enemies() {
+                let sites = side.buildings.iter().map(|&(_, tile)| tile);
+                for tile in sites.clone().chain([side.hq]) {
+                    if values.can_capture() && places.contains(&tile) {
+                        found.insert((other as u8, tile));
+                    }
                 }
-                for &(target, at) in targets {
+                let bodies = side.units.iter();
+                let bodies = bodies.map(|&(it, at)| (Body::Unit(data.unit_values(it)), at));
+                for (target, at) in bodies.chain(sites.map(|at| (Body::Building, at))) {
                     // Whoever stood still or the shooter itself must find the target.
                     let seen_before = units.iter().any(|&(unit, from)| {
                         detects(data, &start.board, data.unit_values(unit).sight, from, at)
                     });
                     let hit = places.iter().any(|&place| {
                         let mut weapons = values.weapons.iter();
-                        let target = data.unit_values(target);
                         let hits = weapons.any(|&weapon| {
                             let weapon = data.weapon(weapon);
                             shot(data, &start.board, weapon, target, place, at).is_ok()
@@ -267,20 +402,35 @@ fn threats(start: &Start, data: &Data) -> Vec<Problem> {
     found.collect()
 }
 
-/// The units of one seat.
-type Army = [(UnitId, Tile)];
-
 fn uneven(start: &Start, data: &Data) -> bool {
-    let differs = |value: &dyn Fn(&Army) -> u32| {
-        let values = start.seats.iter().map(|(_, units)| value(units));
+    let differs = |value: &dyn Fn(&Side) -> u32| {
+        let values = start.seats.iter().map(value);
         let (least, most) = values.fold((u32::MAX, 0), |(least, most), value| {
             (least.min(value), most.max(value))
         });
         (most - least) * 5 > most
     };
-    let price = |units: &Army| -> u32 {
-        let prices = units.iter().map(|(unit, _)| data.unit_values(*unit).price);
-        prices.sum()
+    let units = |side: &Side| -> u32 {
+        let prices = side.units.iter();
+        prices.map(|(unit, _)| data.unit_values(*unit).price).sum()
     };
-    differs(&|units| units.len() as u32) || differs(&price)
+    let buildings = |side: &Side| -> u32 {
+        let prices = side.buildings.iter();
+        prices
+            .map(|(building, _)| data.building(*building).price.unwrap_or(0))
+            .sum()
+    };
+    // Whose HQ is nearest. A site as near to another one counts for both.
+    let near = |side: &Side, sites: &mut dyn Iterator<Item = Tile>| {
+        let mine = sites.filter(|&tile| {
+            let mut hqs = start.seats.iter().map(|other| other.hq.distance(tile));
+            hqs.all(|other| side.hq.distance(tile) <= other)
+        });
+        mine.count() as u32
+    };
+    differs(&|side| side.units.len() as u32)
+        || differs(&units)
+        || differs(&buildings)
+        || differs(&|side| near(side, &mut start.board.wells().iter().copied()))
+        || differs(&|side| near(side, &mut start.neutral.iter().map(|&(_, tile)| tile)))
 }

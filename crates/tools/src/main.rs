@@ -1,6 +1,6 @@
 //! Command line for checks that need no graphics.
 
-use std::{env, path::Path, process::ExitCode};
+use std::{collections::BTreeMap, env, path::Path, process::ExitCode};
 
 use rules::actor::{Defeat, Outcome};
 use tools::{each, kill, matches, screens::Folder, twin};
@@ -57,12 +57,18 @@ fn random(count: u64, first: u64) -> Result<(), String> {
             turns,
             record.undos,
             record.captures,
+            record.economy,
         ))
     });
     let (mut hqs, mut units, mut limit, mut nobody, mut stuck) = (0, 0, 0, 0, 0);
     let (mut commands, mut turns, mut undos, mut captures) = (0, 0, 0, 0);
+    let mut economy = BTreeMap::new();
+    let (mut gave_up, mut agreed) = (0, 0);
     for result in results {
-        let (outcome, more_commands, more_turns, more_undos, more_captures) = result?;
+        let (outcome, more_commands, more_turns, more_undos, more_captures, more) = result?;
+        for (name, count) in more {
+            *economy.entry(name).or_insert(0) += count;
+        }
         match outcome {
             Outcome::Won {
                 by: Defeat::HqCaptured,
@@ -72,6 +78,11 @@ fn random(count: u64, first: u64) -> Result<(), String> {
                 by: Defeat::NoUnits,
                 ..
             } => units += 1,
+            Outcome::Won {
+                by: Defeat::Surrendered,
+                ..
+            } => gave_up += 1,
+            Outcome::Agreed => agreed += 1,
             Outcome::TickLimit => limit += 1,
             Outcome::NobodyLeft => nobody += 1,
             Outcome::Stalemate => stuck += 1,
@@ -82,11 +93,12 @@ fn random(count: u64, first: u64) -> Result<(), String> {
         captures += more_captures;
     }
     println!(
-        "{count} matches: {hqs} won by HQ capture, {units} by destroying the last units, {limit} at the tick limit, {nobody} with nobody left, {stuck} with nobody able to act"
+        "{count} matches: {hqs} won by HQ capture, {units} by destroying the last units, {gave_up} by surrender, {agreed} agreed draws, {limit} at the tick limit, {nobody} with nobody left, {stuck} with nobody able to act"
     );
     println!(
         "{commands} commands, {turns} turns, {undos} undos, {captures} captures, every replay the same"
     );
+    println!("{economy:?}");
     Ok(())
 }
 
@@ -108,7 +120,15 @@ fn twins(count: u64, first: u64) -> Result<(), String> {
     }
     println!("{count} pairs with enemies in the woods looked the same, {different} different");
     let results = each(first, count, |seed| {
-        twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}, capture: {error}"))
+        twin::compare_economy(seed, 30).map_err(|error| format!("seed {seed}, economy: {error}"))
+    });
+    let mut different = 0;
+    for differs in results {
+        different += u64::from(differs?);
+    }
+    println!("{count} pairs with a hidden economy looked the same, {different} different");
+    let results = each(first, count, |seed| {
+        twin::compare_captures(seed, 60).map_err(|error| format!("seed {seed}, capture: {error}"))
     });
     let mut different = 0;
     for more in results {

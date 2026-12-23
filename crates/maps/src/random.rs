@@ -13,10 +13,10 @@ use rules::{
     data::{Data, Terrain},
 };
 
-use crate::{Building, Ground, HQ, Map, Problem, SIDES, Unit, check};
+use crate::{Building, Ground, HQ, Map, OIL_WELL, Problem, SIDES, Unit, check};
 
 /// Goes up with every change to the steps, since old seeds then give other maps.
-pub const GENERATOR: u32 = 1;
+pub const GENERATOR: u32 = 2;
 /// Tries until the choices count as impossible.
 const TRIES: u64 = 200;
 /// Between the points of the noise, in tiles.
@@ -52,7 +52,7 @@ pub struct Choices {
     pub forest: Amount,
     /// Hills and mountains.
     pub hills: Amount,
-    /// Only land without this.
+    /// HQs with a Barracks and a Factory, neutral sites and Oil Wells. Only land without this.
     pub buildings: bool,
     pub units: bool,
     pub seed: u32,
@@ -67,7 +67,7 @@ pub fn generate(map: &Map, choices: &Choices, data: &Data) -> Option<Map> {
     // Land alone always lacks HQs, which is no fault of the choices.
     let whole = choices.buildings && choices.units;
     (0..TRIES)
-        .map(|attempt| attempt_at(map, choices, attempt))
+        .map(|attempt| attempt_at(map, choices, data, attempt))
         .find(|found| !whole || !check(found, data).iter().any(Problem::is_error))
 }
 
@@ -108,7 +108,7 @@ fn noise(random: &mut Random, width: usize, height: usize) -> Vec<usize> {
     found
 }
 
-fn attempt_at(map: &Map, choices: &Choices, attempt: u64) -> Map {
+fn attempt_at(map: &Map, choices: &Choices, data: &Data, attempt: u64) -> Map {
     let mut random = Random(u64::from(choices.seed) << 16 ^ attempt);
     let (width, height) = (usize::from(choices.width), usize::from(choices.height));
     let count = width * height;
@@ -187,27 +187,98 @@ fn attempt_at(map: &Map, choices: &Choices, attempt: u64) -> Map {
         }
     }
 
+    let all: Vec<Tile> = (0..count)
+        .map(|place| Tile::new((place % width) as u8, (place / width) as u8))
+        .collect();
     let mut buildings = BTreeMap::new();
     let mut units = BTreeMap::new();
     if choices.buildings {
-        for (seat, tile) in [(0, hq), (1, turned(hq))] {
-            let kind = HQ.into();
-            let seat = Some(seat);
-            buildings.insert(tile, Building { kind, seat });
+        let mut add = |kind: &str, seats: [Option<u8>; 2], tile: Tile| {
+            for (seat, tile) in seats.into_iter().zip([tile, turned(tile)]) {
+                let kind = kind.into();
+                buildings.insert(tile, Building { kind, seat });
+            }
+        };
+        let own = [Some(0), Some(1)];
+        add(HQ, own, hq);
+        let mut taken = BTreeSet::from([hq]);
+        // Picks a free place on this side, at least so far from the HQ and with open sides.
+        let mut pick = |random: &mut Random, land: &[Terrain], least: u32, most: u32, any: bool| {
+            let mut free = all.clone();
+            free.retain(|&tile| {
+                let near = tile.distance(hq);
+                let land = ground(land, tile);
+                let fits = land == Terrain::Plains || any && land != Terrain::Road;
+                fits && (least..=most).contains(&near)
+                    && near < tile.distance(turned(hq))
+                    // Two tiles apart, so nothing closes a way.
+                    && taken.iter().all(|other: &Tile| {
+                        other.distance(tile) >= 2 && turned(*other).distance(tile) >= 2
+                    })
+                    && turned(tile).distance(tile) >= 2
+            });
+            let tile = (!free.is_empty()).then(|| free[random.below(free.len())])?;
+            taken.insert(tile);
+            Some(tile)
+        };
+        let reach = hq.distance(turned(hq));
+        let nobody = [None; 2];
+        let site = ["city", "refinery"][random.below(2)];
+        let sites = [
+            ("barracks", own, 2, 3),
+            ("factory", own, 2, 4),
+            (OIL_WELL, nobody, 3, 6),
+            (OIL_WELL, nobody, reach / 3, reach),
+            (site, nobody, reach / 3, reach),
+        ];
+        for (kind, seats, least, most) in sites {
+            let tile = pick(&mut random, &land, least, most, false);
+            let tile = tile.or_else(|| pick(&mut random, &land, least, most, true));
+            if let Some(tile) = tile {
+                add(kind, seats, tile);
+                // Room to stand and to come out.
+                for x in 0..choices.width {
+                    for y in 0..choices.height {
+                        let near = Tile::new(x, y).distance(tile);
+                        let land = &mut land[place(Tile::new(x, y))];
+                        let blocked = matches!(land, Terrain::Mountain | Terrain::Swamp);
+                        if near == 0 || near == 1 && blocked {
+                            *land = Terrain::Plains;
+                        }
+                    }
+                }
+            }
+        }
+        // Larger maps have more to fight for.
+        for extra in 0..count / 700 {
+            let kind = [OIL_WELL, "city", "refinery"][extra % 3];
+            if let Some(tile) = pick(&mut random, &land, 5, reach, false) {
+                add(kind, nobody, tile);
+            }
         }
     }
     if choices.units {
-        let mut free: Vec<Tile> = (0..count)
-            .map(|place| Tile::new((place % width) as u8, (place / width) as u8))
+        let mut free: Vec<Tile> = all
+            .iter()
+            .copied()
+            .filter(|tile| !buildings.contains_key(tile))
             .filter(|&tile| {
                 let near = tile.distance(hq);
                 (1..=4).contains(&near) && near < tile.distance(turned(hq))
             })
             .filter(|&tile| ground(&land, tile) != Terrain::Mountain)
             .collect();
-        // One more of each on every six hundred tiles.
-        let more = count / 600;
-        for (kind, many) in [("tank", 2 + more), ("infantry", 3 + more)] {
+        // One more of each on every six hundred tiles, as long as an HQ alone can supply them.
+        let army = |more: usize| [("engineer", 1), ("tank", 2 + more), ("infantry", 2 + more)];
+        let supplied = |more: &usize| {
+            let needs = army(*more).into_iter().map(|(kind, many)| {
+                let unit = data.unit(kind).expect("a built-in unit");
+                unit.supply * many as u32
+            });
+            needs.sum::<u32>() <= data.match_values.base_supply
+        };
+        let more = (0..=count / 600).rev().find(supplied).unwrap_or(0);
+        for (kind, many) in army(more) {
             for _ in 0..many.min(free.len()) {
                 let tile = free.swap_remove(random.below(free.len()));
                 let kind = || kind.into();

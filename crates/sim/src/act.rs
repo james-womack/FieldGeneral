@@ -7,16 +7,16 @@ use alloc::{collections::BTreeSet, vec::Vec};
 
 use rules::{
     actor::{Kind, Opening},
-    board::Tile,
-    combat::shot,
+    board::{Board, Tile},
+    combat::{Body, shot},
     command::{ActionNumber, ActorId, Command, GroupOrder, Lock, Order, PlayerId, Reason},
+    data::Building,
     numbers::Quarters,
     route::{Occupant, Walker},
 };
 
 use crate::{
     event::{Attacked, ClosedBy, Event, EventKind, MatchCommand, Moved, Step},
-    setup::Setup,
     state::{Action, Effect, Known, Member, State},
 };
 
@@ -58,6 +58,15 @@ impl State {
         }
         let (group, order) = match &command.order {
             Order::Rest { actor, on } => return self.set_rest(player, *actor, *on, events),
+            Order::Surrender => {
+                self.surrender(player, events);
+                return Ok(());
+            }
+            Order::OfferDraw => return self.offer_draw(player, events),
+            Order::AnswerDraw { agree } => {
+                self.answer_draw(player, *agree, events);
+                return Ok(());
+            }
             Order::InGroup { group, order } => (group, order),
         };
         match self.open_group() {
@@ -73,7 +82,19 @@ impl State {
                 weapon,
                 target,
             } => self.order_attack(player, *actor, *weapon, *target, events),
-            GroupOrder::Capture { actor } => self.order_capture(player, *actor, events),
+            GroupOrder::Work { actor, job } => self.order_work(player, *actor, *job, events),
+            GroupOrder::Claim { actor } => self.order_claim(player, *actor, events),
+            GroupOrder::Repair { actor, target } => {
+                self.order_repair(player, *actor, *target, events)
+            }
+            GroupOrder::Produce { actor, unit, exit } => {
+                self.order_unit(player, *actor, *unit, *exit, events)
+            }
+            GroupOrder::Cancel { producer, order } => {
+                self.cancel_order(player, *producer, *order, events)
+            }
+            GroupOrder::Upgrade { actor } => self.order_upgrade(player, *actor, events),
+            GroupOrder::Scan { actor } => self.order_scan(player, *actor, events),
             GroupOrder::Undo { action } => self.undo(*action, events),
             GroupOrder::End => {
                 self.close_group(ClosedBy::End, events);
@@ -124,7 +145,7 @@ impl State {
             return Occupant::Friend;
         }
         let mut known = self.known(player).values();
-        match known.any(|seen| seen.visible && seen.kind != Kind::Hq && seen.tile == tile) {
+        match known.any(|seen| seen.visible && seen.kind.is_unit() && seen.tile == tile) {
             true => Occupant::Enemy,
             false => Occupant::None,
         }
@@ -134,59 +155,65 @@ impl State {
         self.now.actors.iter().any(|(&id, actor)| {
             id != except
                 && actor.owner == Some(player)
-                && actor.kind != Kind::Hq
+                && actor.kind.is_unit()
                 && actor.tile == tile
         })
     }
 
-    fn walker(&self, id: ActorId, used: Quarters) -> Option<Walker<'_>> {
+    /// A unit about to move over this land, the true one or what its owner knows.
+    fn walker<'a>(&'a self, board: &'a Board, id: ActorId, used: Quarters) -> Option<Walker<'a>> {
         let unit = self.unit(id)?;
         Some(Walker {
             data: &self.setup.data,
-            board: &self.setup.board,
+            board,
             class: unit.class,
             allowance: unit.movement,
             used,
         })
     }
 
-    /// The opening check: whether anything seems possible to the owner. HQs have nothing to do
-    /// before orders come with stage 5a.
+    /// The opening check: whether anything seems possible to the owner.
     pub(crate) fn can_act(&self, player: PlayerId, id: ActorId) -> bool {
-        let Some(walker) = self.walker(id, Quarters::default()) else {
-            return false;
+        let actor = &self.now.actors[&id];
+        if self.can_repair(player, id) {
+            return true;
+        }
+        let board = self.known_board(player);
+        let Some(walker) = self.walker(board, id, Quarters::default()) else {
+            return self.can_manage(player, id);
         };
-        let from = self.now.actors[&id].tile;
         let weapons = 0..self.unit(id).map_or(0, |unit| unit.weapons.len());
-        self.capturable(player, id).is_some()
-            || walker.can_move(from, |tile| self.apparent(player, id, tile))
+        self.can_claim(id)
+            || self.can_work(player, id)
+            || walker.can_move(actor.tile, |tile| self.apparent(player, id, tile))
             || weapons.into_iter().any(|weapon| {
                 let mut targets = self.known(player).keys();
-                targets.any(|&target| self.damage(player, id, weapon, target).is_ok())
+                targets.any(|&target| self.damage(player, id, weapon, target, board).is_ok())
             })
     }
 
-    /// The damage of an attack, or the known limit that stops it.
+    /// The damage of an attack over this land, or the known limit that stops it.
     fn damage(
         &self,
         player: PlayerId,
         shooter: ActorId,
         weapon: usize,
         target: ActorId,
+        board: &Board,
     ) -> Result<u32, Reason> {
         let weapons = &self.unit(shooter).ok_or(Reason::NoSuchWeapon)?.weapons;
-        let weapon = self
-            .setup
-            .data
-            .weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
+        let data = &self.setup.data;
+        let weapon = data.weapon(*weapons.get(weapon).ok_or(Reason::NoSuchWeapon)?);
         let seen = self.known(player).get(&target).filter(|seen| seen.visible);
         let seen = seen.ok_or(Reason::NotInSight)?;
-        let Kind::Unit(unit) = seen.kind else {
-            return Err(Reason::Indestructible);
+        let body = match seen.kind {
+            Kind::Unit(unit) => Body::Unit(data.unit_values(unit)),
+            Kind::Building(Building::Hq) => return Err(Reason::Indestructible),
+            Kind::Building(_) if seen.owner.is_none() => return Err(Reason::Indestructible),
+            Kind::Building(_) => Body::Building,
         };
-        let Setup { data, board, .. } = &self.setup;
         let from = self.now.actors[&shooter].tile;
-        shot(data, board, weapon, data.unit_values(unit), from, seen.tile).map_err(Reason::Attack)
+        shot(data, board, weapon, body, from, seen.tile).map_err(Reason::Attack)
     }
 
     pub(crate) fn next_action(&mut self) -> ActionNumber {
@@ -203,7 +230,9 @@ impl State {
         events: &mut Vec<Event>,
     ) -> Result<(), Reason> {
         let before = self.ready(player, id)?;
-        let walker = self.walker(id, before.used).ok_or(Reason::CannotAct)?;
+        let board = self.known_board(player);
+        let walker = self.walker(board, id, before.used);
+        let walker = walker.ok_or(Reason::CannotAct)?;
         let from = self.now.actors[&id].tile;
         walker
             .check(from, route, |tile| self.apparent(player, id, tile))
@@ -211,6 +240,7 @@ impl State {
 
         // From here on the true board decides.
         let knew = self.known(player).clone();
+        let held = self.now.actors[&id].claims;
         let from_seen = self.others_seeing(player, from);
         let mut seen_so_far: BTreeSet<ActorId> = self.visible_units(player).into_keys().collect();
         let mut used = before.used;
@@ -221,9 +251,12 @@ impl State {
             if contact.is_some() {
                 break;
             }
-            let walker = self.walker(id, used).expect("checked above");
+            // Land cleared unseen is never harder to cross than the land the player knows.
+            let walker = self.walker(&self.now.board, id, used);
+            let walker = walker.expect("checked above");
             used = walker.enter(used, tile).expect("checked above");
-            self.actor_mut(id).tile = tile;
+            let actor = self.actor_mut(id);
+            (actor.tile, actor.claims) = (tile, false);
             self.look(player);
             let visible = self.visible_units(player);
             let sighted: Vec<ActorId> = visible
@@ -281,6 +314,7 @@ impl State {
                 number: moved.action,
                 actor: id,
                 before,
+                held,
                 lock,
                 effect: Effect::Moved(moved),
             },
@@ -293,7 +327,7 @@ impl State {
         let mut actors = self.now.actors.iter();
         actors
             .find(|(_, actor)| {
-                actor.owner != Some(player) && actor.kind != Kind::Hq && actor.tile == tile
+                actor.owner != Some(player) && actor.kind.is_unit() && actor.tile == tile
             })
             .map(|(&id, _)| id)
     }
@@ -307,14 +341,17 @@ impl State {
         events: &mut Vec<Event>,
     ) -> Result<(), Reason> {
         let before = self.ready(player, id)?;
-        let damage = self.damage(player, id, weapon, target)?;
+        self.damage(player, id, weapon, target, self.known_board(player))?;
+        // The land may have been cleared unseen, which never helps the target.
+        let damage = self.damage(player, id, weapon, target, &self.now.board);
+        let damage = damage.expect("open land stops no shot");
         let weapon = self.unit(id).expect("only units have weapons").weapons[weapon];
 
         let knew = self.known(player).clone();
         let (from, shooter_kind) = (self.now.actors[&id].tile, self.now.actors[&id].kind);
         let hit = &self.now.actors[&target];
         let (at, target_kind) = (hit.tile, hit.kind);
-        let target_owner = hit.owner.expect("only HQs lose their owner");
+        let target_owner = hit.owner.expect("neutral buildings are protected");
         let health_left = hit.health.saturating_sub(damage);
         // A direct shot shows its shooter to the defender.
         let mut shooter_seen = self.others_seeing(player, from);
@@ -322,8 +359,9 @@ impl State {
         let mut target_seen = self.others_seeing(player, at);
         target_seen.add(target_owner);
 
+        let mut lost = Vec::new();
         if health_left == 0 {
-            self.now.actors.remove(&target);
+            self.remove(target, &mut lost);
             self.now.players[player.index()].known.remove(&target);
         } else {
             self.actor_mut(target).health = health_left;
@@ -353,16 +391,20 @@ impl State {
         };
         self.push(events, EventKind::Attacked(shot.clone()));
         self.tell(player, &knew, events);
+        let held = self.now.actors[&id].claims;
         self.stand(
             Action {
                 number: shot.action,
                 actor: id,
                 before,
+                held,
                 lock: Some(Lock::Attack),
                 effect: Effect::Attacked(shot),
             },
             events,
         );
+        // The owner sees the loss before what it paid back.
+        events.append(&mut lost);
         Ok(())
     }
 

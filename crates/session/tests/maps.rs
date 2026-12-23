@@ -15,6 +15,7 @@ fn lobby() -> skirmish::Lobby {
         players: vec![person("One", Color::Blue), person("Two", Color::Red)],
         timer: None,
         tick_limit: None,
+        money: 800,
         devices: vec![vec![PlayerId(0), PlayerId(1)]],
     }
 }

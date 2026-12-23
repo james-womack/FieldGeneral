@@ -5,11 +5,13 @@
 //! enemy keeps one observer in place that always sees the watched units. Without it, a far unit due
 //! first could pull a near one into its group, ahead of a watched unit nobody saw (B9).
 
+use std::collections::BTreeSet;
+
 use rules::{
-    actor::{Kind, Opening},
+    actor::Opening,
     board::{Board, Tile},
-    command::{ActorId, Command, GroupOrder, Handle, Order, PlayerId, Reason},
-    data::{BUILT_IN, Data, Terrain},
+    command::{ActorId, Command, GroupOrder, Handle, Job, Order, PlayerId, Reason},
+    data::{BUILT_IN, Building, Data, Terrain},
 };
 use sim::{MatchCommand, Seat, Setup};
 use view::{
@@ -18,7 +20,8 @@ use view::{
 };
 
 use crate::{
-    land::{start_of, twin_map},
+    choose::economy,
+    land::{setup as setup_of, start_of, twin_map},
     matches::Table,
     random::Random,
     screens::{self, Learned},
@@ -39,13 +42,15 @@ enum Plan {
     /// They walk through woods within the watched player's sight, two tiles and more from every
     /// place it goes to. Only the trees hide them.
     Woods,
+    /// They spend money, build, clear, claim, repair and scan far away.
+    Economy,
 }
 
 impl Plan {
     /// Hidden units stay from this column to the east, and which of the columns after it are woods.
     fn zone(self) -> (u8, u8) {
         match self {
-            Self::Far | Self::Capture => (14, 0),
+            Self::Far | Self::Capture | Self::Economy => (14, 0),
             Self::Woods => (8, 5),
         }
     }
@@ -72,6 +77,7 @@ fn capture_setup(random: &mut Random) -> Setup {
     .into();
     seats.push(Seat {
         hq: Tile::new(18, 2),
+        buildings: Vec::new(),
         units: [(infantry, 21, 1)].map(place).into(),
     });
     // The map was made without these pieces. Without a road few captures would ever begin.
@@ -105,6 +111,57 @@ fn capture_setup(random: &mut Random) -> Setup {
     }
 }
 
+/// The enemy has a whole economy behind its lines, and far more money than it needs.
+fn economy_setup(random: &mut Random) -> Setup {
+    let start = setup(random, Plan::Economy);
+    let engineer = start.data.unit_id("engineer").expect("in the data files");
+    let mut seats = start.seats;
+    for (_, tile) in &mut seats[1].units {
+        // The far Tank makes room for the buildings.
+        if *tile == Tile::new(18, 5) {
+            *tile = Tile::new(22, 10);
+        }
+    }
+    let far = Tile::new(17, 3);
+    for (unit, tile) in &mut seats[1].units {
+        if *tile == far {
+            *unit = engineer;
+        }
+    }
+    seats[1].buildings = [
+        (Building::Barracks, 18, 2),
+        (Building::Factory, 20, 6),
+        (Building::Radar, 21, 9),
+        (Building::Refinery, 17, 8),
+    ]
+    .map(|(building, x, y)| (building, Tile::new(x, y)))
+    .into();
+    let neutral = vec![(Building::City, Tile::new(20, 3))];
+    let wells = BTreeSet::from([Tile::new(18, 4), Tile::new(16, 6)]);
+    let sites: BTreeSet<Tile> = seats[1]
+        .buildings
+        .iter()
+        .chain(&neutral)
+        .map(|it| it.1)
+        .collect();
+    let ground = start.board.tiles().map(|(tile, terrain)| {
+        let near = |site: &Tile| site.distance(tile) <= 1;
+        if wells.contains(&tile) || tile == Tile::new(22, 10) || sites.iter().any(near) {
+            Terrain::Plains
+        } else {
+            terrain
+        }
+    });
+    let board = Board::new(start.board.width(), ground.collect()).expect("the same size");
+    Setup {
+        board: board.with_wells(wells),
+        seats,
+        neutral,
+        money: 5000,
+        ..start
+    }
+}
+
 /// A random map from a file, with the armies in fixed places.
 fn setup(random: &mut Random, plan: Plan) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
@@ -115,15 +172,7 @@ fn setup(random: &mut Random, plan: Plan) -> Setup {
         _ => [("tank", 16, 1), ("infantry", 17, 3), ("tank", 18, 5)],
     });
     let map = twin_map(random, plan.zone(), &[((2, 4), own), ((23, 3), enemies)]);
-    let maps::Start { board, seats } = start_of(&map, &data);
-    let seats = seats.into_iter().map(|(hq, units)| Seat { hq, units });
-    Setup {
-        board,
-        seats: seats.collect(),
-        tick_limit: None,
-        seed: random.seed(),
-        data,
-    }
+    setup_of(start_of(&map, &data), data, 0, None, random.seed())
 }
 
 /// A few random orders for some of a group's members, never ending the group.
@@ -163,12 +212,19 @@ fn act(
             }
         } else if let Some(own) = random.pick(&able) {
             if plan == Plan::Capture
-                && own.capturing.is_none()
-                && capture(&data, &view, own).is_some()
+                && own.job.is_none()
+                && let Some(building) = capture(&data, &view, own)
                 && random.percent(70)
             {
-                let actor = own.actor;
-                order_by(table, player, in_group(GroupOrder::Capture { actor }))?;
+                let (actor, job) = (own.actor, Job::Capture(building));
+                order_by(table, player, in_group(GroupOrder::Work { actor, job }))?;
+                continue;
+            }
+            if plan == Plan::Economy
+                && random.percent(75)
+                && let Some(order) = economy(random, &data, &view, own)
+            {
+                order_by(table, player, in_group(order))?;
                 continue;
             }
             let mut shots = attacks(&data, &view, own);
@@ -186,7 +242,7 @@ fn act(
                 GroupOrder::Move { route, .. } => route.iter().all(|&tile| allowed(tile)),
                 _ => false,
             });
-            if plan == Plan::Far
+            if matches!(plan, Plan::Far | Plan::Economy)
                 && random.percent(30)
                 && let Some(shot) = random.pick(&shots)
             {
@@ -232,6 +288,7 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
     let mut random = Random::new(seed);
     let mut table = Table::new(match plan {
         Plan::Capture => capture_setup(&mut random),
+        Plan::Economy => economy_setup(&mut random),
         _ => setup(&mut random, plan),
     });
     let mut near = Random::new(seed ^ 1);
@@ -259,7 +316,9 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
         } else {
             // Only the far units use the other source, so the near plan stays the same.
             let first = plan.zone().0;
-            let is_far = |_: &View, own: &Own| own.tile.x >= first && own.kind != Kind::Hq;
+            let is_far = |_: &View, own: &Own| {
+                own.tile.x >= first && (own.kind.is_unit() || plan == Plan::Economy)
+            };
             let is_near = |_: &View, own: &Own| own.tile.x < first && own.tile != OBSERVER;
             if far.percent(80) {
                 act(
@@ -325,6 +384,12 @@ pub fn compare(seed: u64, turns: usize) -> Result<bool, String> {
 /// The same with enemies hidden only by trees.
 pub fn compare_woods(seed: u64, turns: usize) -> Result<bool, String> {
     let (first, second) = pair(seed, turns, Plan::Woods)?;
+    Ok(first.truth != second.truth)
+}
+
+/// The same with a hidden economy. Returns whether the enemy's units and buildings differed.
+pub fn compare_economy(seed: u64, turns: usize) -> Result<bool, String> {
+    let (first, second) = pair(seed, turns, Plan::Economy)?;
     Ok(first.truth != second.truth)
 }
 
