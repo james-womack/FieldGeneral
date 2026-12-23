@@ -51,6 +51,15 @@ By request this milestone also brings the [economy with buildings](docs/architec
 
 **Exit test** — Build, save, reload and play a new map without editing files by hand. The owner's own play testing starts with this version.
 
+**Play it** — Start the game [as before](#2-play-a-small-3d-match).
+
+- **Build a map** Choose **Map editor**, then **New map** or **Random map**. Paint land, then place one **Standard start** for each seat, which brings an HQ, Barracks, Factory and first units. The line at the bottom says what is still missing. **Save** keeps the map, and **Test play** lets you play every seat, then returns to the editor with nothing changed.
+- **Play a match** Choose **Play on this device**, press the map to pick another, built in or your own, and set how many play. The map's seats are the most that can, up to eight.
+- **Economy** HQs and Refineries bring money, and so do Oil Wells while a unit on them holds the claim. Cities raise the supply limit for units. Engineers build and repair. Barracks, Factories, Airfields and Naval Yards train units, and an upgrade unlocks the stronger ones.
+- **Maps to begin with** Tank Country for land, Island Chain for ships, Two Ridges for aircraft, Three Ways for a mix, Four Corners and Free for All for up to four and eight players.
+
+**Not here yet** Elevation, bridges, overwatch, minimap and event log come with milestone 4, computer opponents, teams and play over the internet with milestone 6. Windows is untested.
+
 ## 4. Make terrain and vision matter
 
 Support elevations −3 through +3 and a match-level fog toggle. Define movement costs, sight and cover by terrain and movement class. All nine [land types](docs/rules/terrain.md#ground) with cover, and lines on level ground, moved to milestone 3. So did water and coastal production tiles.
