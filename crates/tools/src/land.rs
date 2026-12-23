@@ -44,21 +44,30 @@ pub fn twin_map(random: &mut Random, (hidden, woods): (u8, u8), seats: &[Army<'_
     let (mut buildings, mut units) = (String::new(), String::new());
     for (index, ((x, y), army)) in seats.iter().enumerate() {
         let seat = index + 1;
-        rows[usize::from(*y)][usize::from(*x)] = b'.';
+        let (left, top) = (usize::from(*x), usize::from(*y));
+        rows[top][left] = b'.';
+        // New Engineers need a way out.
+        for (x, y) in [(left - 1, top), (left, top - 1), (left, top + 1)] {
+            solid(&mut rows, x, y);
+        }
         buildings.push_str(&format!(
             "(kind: \"hq\", seat: Some({seat}), x: {x}, y: {y}),"
         ));
         for (kind, x, y) in army {
-            let ground = &mut rows[usize::from(*y)][usize::from(*x)];
-            if *ground == b'^' {
-                *ground = b'h';
-            }
+            solid(&mut rows, usize::from(*x), usize::from(*y));
             units.push_str(&format!(
                 "(kind: \"{kind}\", seat: {seat}, x: {x}, y: {y}),"
             ));
         }
     }
     file(random, &rows, &buildings, &units)
+}
+
+/// Hills let everyone on land through.
+fn solid(rows: &mut [Vec<u8>], x: usize, y: usize) {
+    if matches!(rows[y][x], b'^' | b'~') {
+        rows[y][x] = b'h';
+    }
 }
 
 /// Any map without errors from 12 to 18 tiles wide and high, with buildings, neutral sites, Oil

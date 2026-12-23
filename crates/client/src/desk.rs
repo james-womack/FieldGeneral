@@ -20,7 +20,7 @@ use crate::{
     hand::Hand,
     link::Link,
     menu::Menu,
-    playback::{Burst, Flight, PAUSE, PAUSE_BUTTON, Piece, Playback, Puff, Signal, Spot},
+    playback::{Burst, Flight, PAUSE, PAUSE_BUTTON, Piece, Playback, Puff, Signal, Spot, launches},
     settings::Speed,
     sound::{self, Cue},
     text::{Text, fill},
@@ -264,6 +264,10 @@ impl Desk {
             *left -= seconds;
         }
         screen.marks.retain(|(_, left)| *left > 0.);
+        if screen.play.launches.is_empty() {
+            let weapons = info.data.weapons.iter();
+            screen.play.launches = weapons.map(|it| launches(&it.id)).collect();
+        }
         // Only what needs no input can be faster.
         let signals = match (screen.watching(), speed) {
             (true, Speed::Instant) => {
@@ -650,6 +654,11 @@ impl Screen {
                 };
                 plain(&said, Some(*actor))
             }
+            ShownEvent::SeenScan { scanner } => {
+                let name = kind_name(text, scanner.kind);
+                let said = fill(&words.note_sonar_found, &[&name]);
+                Some((said, Some(scanner.actor), true))
+            }
             ShownEvent::Unloaded {
                 contact: Some(enemy),
                 ..
@@ -770,6 +779,9 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
             &words.limit_target
         }
         Reason::Attack(AttackLimit::Immune) => &words.limit_immune,
+        Reason::Attack(AttackLimit::Parked) => &words.limit_parked,
+        Reason::CannotLand => &words.block_land,
+        Reason::CannotDive => &words.block_dive,
         Reason::NotInSight => &words.limit_sight,
         Reason::Indestructible => &words.limit_hq,
         Reason::Finished => &words.limit_ap,

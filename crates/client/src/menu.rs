@@ -137,6 +137,7 @@ pub enum Choice {
     Wide,
     High,
     Forest,
+    Water,
     Hills,
     WithBuildings,
     WithUnits,
@@ -315,6 +316,7 @@ impl Menu {
                     height: 24,
                     forest: Amount::Some,
                     hills: Amount::Some,
+                    water: Amount::Some,
                     buildings: true,
                     units: true,
                     seed: 0,
@@ -693,6 +695,7 @@ impl Menu {
             Choice::Wide => self.draft.wild.width = after(&SIDES, self.draft.wild.width),
             Choice::High => self.draft.wild.height = after(&SIDES, self.draft.wild.height),
             Choice::Forest => self.draft.wild.forest = after(&Amount::ALL, self.draft.wild.forest),
+            Choice::Water => self.draft.wild.water = after(&Amount::ALL, self.draft.wild.water),
             Choice::Hills => self.draft.wild.hills = after(&Amount::ALL, self.draft.wild.hills),
             Choice::WithBuildings => self.draft.wild.buildings ^= true,
             Choice::WithUnits => self.draft.wild.units ^= true,
@@ -1068,6 +1071,11 @@ impl Menu {
                         &words.menu_hills,
                         amount(wild.hills),
                         Choice::Hills,
+                    ));
+                    lines.push(setting(
+                        &words.menu_water,
+                        amount(wild.water),
+                        Choice::Water,
                     ));
                     lines.push(setting(
                         &words.menu_with_buildings,

@@ -39,6 +39,10 @@ pub struct Smoke {
     pub ember: Handle<EffectAsset>,
     /// Leaves an engine along +x. The property `size` is the size of its clouds.
     pub exhaust: Handle<EffectAsset>,
+    /// Water that shoots up and rains down.
+    pub spray: Handle<EffectAsset>,
+    /// Foam that a ship leaves behind.
+    pub wake: Handle<EffectAsset>,
 }
 
 impl Smoke {
@@ -75,6 +79,8 @@ pub fn setup(
         muzzle: add(muzzle()),
         ember: add(ember()),
         exhaust: add(exhaust()),
+        spray: add(spray()),
+        wake: add(wake()),
     };
     commands.insert_resource(smoke);
 }
@@ -423,6 +429,38 @@ fn exhaust() -> EffectAsset {
     trail("exhaust", plan, 4., way, size, &colors)
 }
 
+fn spray() -> EffectAsset {
+    let plan = Plan::new();
+    let n = |value| plan.n(value);
+    let (x, z) = plan.around(plan.odd(0));
+    let out = (n(0.05) + n(0.3) * plan.odd(1)) * plan.ease(plan.age(), 2.);
+    // Up fast, and down again under its own weight.
+    let speed = n(1.6) + n(1.8) * plan.odd(2);
+    let up = plan.age() * (speed - plan.age() * n(2.6));
+    let place = (x * out.clone()).vec3(up.max(n(0.02)), z * out);
+    let size = (n(0.1) + n(0.16) * plan.ease(plan.age(), 2.5)) * plan.swell(plan.age());
+    let colors = [
+        (0., [0.92, 0.97, 1., 0.95]),
+        (0.5, [0.8, 0.91, 0.97, 0.7]),
+        (1., [0.75, 0.88, 0.95, 0.]),
+    ];
+    plan.build("spray", (60, (0.8, 1.5)), place, size, &colors)
+}
+
+fn wake() -> EffectAsset {
+    let plan = Plan::new();
+    let n = |value| plan.n(value);
+    let random = || plan.w.rand(ScalarType::Float) - plan.n(0.5);
+    let way = (random() * n(0.35)).vec3(n(0.), random() * n(0.35));
+    let size = (n(0.1) + n(0.16) * plan.ease(plan.age(), 1.5)) * plan.swell(plan.age());
+    let colors = [
+        (0., [0.93, 0.98, 1., 0.75]),
+        (0.4, [0.88, 0.95, 1., 0.45]),
+        (1., [0.85, 0.94, 1., 0.]),
+    ];
+    trail("wake", plan, 14., way, size, &colors)
+}
+
 #[cfg(test)]
 mod tests {
     use bevy_hanabi::EffectShaderSources;
@@ -441,6 +479,8 @@ mod tests {
             muzzle(),
             ember(),
             exhaust(),
+            spray(),
+            wake(),
         ];
         for look in all {
             if let Err(error) = EffectShaderSources::generate(&look, None, 0) {

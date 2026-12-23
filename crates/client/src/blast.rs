@@ -65,6 +65,7 @@ pub struct Kit {
     burnt: Handle<StandardMaterial>,
     canvas: Handle<StandardMaterial>,
     gold: Handle<StandardMaterial>,
+    foam: Handle<StandardMaterial>,
 }
 
 /// Rattles the camera, from 0 to 1.
@@ -190,6 +191,7 @@ pub fn setup(
     let soil = rough(0.3, 0.22, 0.14);
     let (burnt, canvas) = (rough(0.1, 0.095, 0.09), rough(0.36, 0.37, 0.22));
     let gold = rough(1., 0.72, 0.16);
+    let foam = rough(0.8, 0.92, 1.);
     let plain = rough(1., 1., 1.);
     let glow = materials.add(StandardMaterial {
         base_color: Color::srgb(1., 0.9, 0.62),
@@ -217,6 +219,7 @@ pub fn setup(
         burnt,
         canvas,
         gold,
+        foam,
     });
 }
 
@@ -367,15 +370,91 @@ impl Blaster<'_, '_, '_> {
             MovementClass::Foot => self.kit_of_a_soldier(at, team),
             // It comes apart up there, and the pieces fall.
             MovementClass::Air => {
-                let high = at + Vec3::Y * 0.7;
-                self.fireball(high, 1.2);
-                self.wreck(class, high, team);
+                self.fireball(at, 1.2);
+                self.shake.0 = (self.shake.0 + 0.5).min(1.);
+                self.wreck(class, at, team);
             }
             _ => {
                 self.mushroom(at, 1.);
                 self.wreck(class, at, team);
             }
         }
+    }
+
+    /// A hit up in the air leaves the ground alone.
+    pub fn air_hit(&mut self, at: Vec3, boom: Boom) {
+        let kit = self.kit;
+        let size = if boom == Boom::Dirt { 0.35 } else { 0.7 };
+        self.add(&kit.ball, &kit.glow, (at, size, 0.14), Way::Flash, 0.);
+        if boom == Boom::Dirt {
+            return self.sparks(at, 6);
+        }
+        self.fireball(at, size);
+    }
+
+    /// A torpedo runs just under the surface and leaves a line of bubbles.
+    pub fn torpedo(&mut self, from: Vec3, to: Vec3, seconds: f32) {
+        let kit = self.kit;
+        let [from, to] = [from, to].map(|it| Vec3::new(it.x, crate::water::LEVEL + 0.01, it.z));
+        let way = Way::Fly { to, high: 0. };
+        self.add(&kit.ball, &kit.foam, (from, 0.09, seconds), way, 0.);
+        let bubbles = (from.distance(to) * 9.).ceil().max(4.) as i32;
+        for index in 0..bubbles {
+            let part = index as f32 / bubbles as f32;
+            let aside = |salt| (self.roll(index, salt) - 0.5) * 0.07;
+            let place = from.lerp(to, part) + Vec3::new(aside(43), 0.012, aside(44));
+            let foam = self.tint(
+                Color::srgb(0.86, 0.95, 1.),
+                true,
+                1.3 + part * seconds,
+                0.75,
+            );
+            let size = 0.12 + 0.1 * self.roll(index, 45);
+            self.add(
+                &kit.sheet,
+                &foam,
+                (place, size, 1.3),
+                Way::Scorch,
+                part * seconds,
+            );
+        }
+    }
+
+    /// A column of water with rings around it.
+    pub fn splash(&mut self, at: Vec3, size: f32) {
+        let kit = self.kit;
+        let place = Transform::from_translation(at).with_scale(Vec3::splat(size));
+        self.fume(&self.smoke.spray, place, 1.8);
+        for index in 0..(12. * size) as i32 {
+            let force = (
+                (0.25 + 0.4 * self.roll(index, 46)) * size,
+                (1.7 + 1.3 * self.roll(index, 47)) * size.max(0.7),
+            );
+            let shape = (0.035 + 0.045 * self.roll(index, 48), 0.9);
+            self.throw(&kit.ball, &kit.foam, index, at, force, shape, 0.);
+        }
+        let foam = Color::srgb(0.85, 0.95, 1.);
+        self.circle(at, foam, 1.5 * size, 1., 0.);
+        self.circle(at, foam, 1.9 * size, 1.2, 0.25);
+        self.shake.0 = (self.shake.0 + 0.3 * size).min(1.);
+    }
+
+    /// A ship burns, breaks and goes down among bubbles. Its own clip takes the hull below.
+    pub fn sink(&mut self, at: Vec3, team: &Handle<StandardMaterial>) {
+        let kit = self.kit;
+        self.fireball(at + Vec3::Y * 0.2, 1.1);
+        self.splash(at, 1.1);
+        self.rubble(at, team, 9);
+        let foam = Color::srgb(0.85, 0.95, 1.);
+        for index in 0..14 {
+            let late = 0.3 + index as f32 * 0.09;
+            let aside = |salt| (self.roll(index, salt) - 0.5) * 0.7;
+            let place = at + Vec3::new(aside(49), 0.02, aside(50));
+            let paint = self.tint(foam, true, late + 1.2, 0.8);
+            let size = 0.15 + 0.2 * self.roll(index, 51);
+            self.add(&kit.sheet, &paint, (place, size, 1.2), Way::Scorch, late);
+        }
+        self.circle(at, foam, 2.4, 1.6, 0.5);
     }
 
     /// A building comes down in dust, with its walls all around.
@@ -500,6 +579,22 @@ impl Blaster<'_, '_, '_> {
                     let late = turn as f32 * 0.45;
                     self.circle(at, green, 2. * radius + 1., 1.1, late);
                 }
+            }
+            Puff::Ping => {
+                for turn in 0..3 {
+                    let late = turn as f32 * 0.4;
+                    let blue = Color::srgb(0.45, 0.85, 1.);
+                    self.circle(at, blue, 2. * radius + 1., 1.2, late);
+                }
+            }
+            Puff::TakeOff => self.dusty(at, 4),
+            Puff::TouchDown => self.dusty(at, 3),
+            Puff::Dive | Puff::Rise => {
+                self.splash(at + Vec3::Y * crate::water::LEVEL, 0.45);
+            }
+            Puff::Beach => {
+                self.splash(at + Vec3::Y * crate::water::LEVEL, 0.35);
+                self.dusty(at, 3);
             }
             Puff::Found => self.circle(at, Color::srgb(1., 0.4, 0.3), 1.8, 1.2, 0.),
         }

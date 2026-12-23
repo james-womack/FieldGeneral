@@ -14,9 +14,10 @@ use maps::{
 };
 use rules::{
     actor::Kind,
-    board::{Board, Tile},
+    board::{Board, Layer, Spot, Tile},
     command::{Handle, PlayerId},
-    data::{Building as Site, Data, READY_UNITS, Terrain, UnitId},
+    data::{Building as Site, Data, Terrain, UnitId},
+    economy::start_layer,
 };
 use session::{library, skirmish};
 use view::message::Color as Side;
@@ -27,13 +28,15 @@ use crate::{
     text::{Text, fill},
 };
 
-/// Land in the palette. Beach follows with water.
-pub const LANDS: [Terrain; 8] = [
+/// Land in the palette.
+pub const LANDS: [Terrain; 10] = [
     Terrain::Plains,
     Terrain::Road,
     Terrain::Forest,
     Terrain::Swamp,
     Terrain::Desert,
+    Terrain::Beach,
+    Terrain::Water,
     Terrain::Hill,
     Terrain::Mountain,
     Terrain::Urban,
@@ -114,7 +117,7 @@ pub enum Thing {
 impl Thing {
     pub fn all() -> Vec<Self> {
         let sites = Site::ALL.into_iter().map(Self::Site);
-        let starts = Suggested::ready().map(Self::Start);
+        let starts = Suggested::ALL.into_iter().map(Self::Start);
         sites.chain([Self::Well]).chain(starts).collect()
     }
 
@@ -238,7 +241,7 @@ pub fn colors() -> Vec<Side> {
 impl Bench {
     pub fn new(map: Map, is_saved: bool, folder: &Path) -> Self {
         let data = skirmish::data();
-        let unit = data.unit_id(READY_UNITS[0]).expect("ready units exist");
+        let unit = UnitId(0);
         let mut bench = Self {
             board: Board::filled(1, 1, Terrain::Plains),
             editor: Editor::new(map, is_saved),
@@ -302,11 +305,9 @@ impl Bench {
         unit.into_iter().chain(building).collect()
     }
 
-    /// Units a match accepts, in the order of the roster.
+    /// All units in the order of the roster.
     pub fn units(&self) -> Vec<UnitId> {
-        let units = self.data.units.iter().enumerate();
-        let ready = units.filter(|(_, unit)| READY_UNITS.contains(&unit.id.as_str()));
-        ready.map(|(index, _)| UnitId(index)).collect()
+        (0..self.data.units.len()).map(UnitId).collect()
     }
 
     /// Lets time pass and keeps unsaved work for after a crash.
@@ -355,13 +356,18 @@ impl Bench {
         for (&tile, building) in map.buildings() {
             if let Some(kind) = Site::named(&building.kind) {
                 let owner = building.seat.map(PlayerId);
-                let piece = Piece::new(owner, Kind::Building(kind), tile);
+                let piece = Piece::new(owner, Kind::Building(kind), Spot::ground(tile));
                 pieces.insert(name(tile, false), piece);
             }
         }
         for (&tile, unit) in map.units() {
             if let Some(kind) = self.data.unit_id(&unit.kind) {
-                let piece = Piece::new(Some(PlayerId(unit.seat)), Kind::Unit(kind), tile);
+                let site = map.buildings().get(&tile);
+                let site = site.filter(|site| site.seat == Some(unit.seat));
+                let site = site.and_then(|site| Site::named(&site.kind));
+                let layer = start_layer(&self.data, &self.board, kind, tile, site);
+                let place = Spot::new(tile, layer.unwrap_or(Layer::Ground));
+                let piece = Piece::new(Some(PlayerId(unit.seat)), Kind::Unit(kind), place);
                 pieces.insert(name(tile, true), piece);
             }
         }
@@ -501,9 +507,7 @@ impl Bench {
         self.selected = Some(at);
         let map = self.editor.map();
         if let Some(unit) = map.units().get(&at) {
-            if let Some(kind) = self.data.unit_id(&unit.kind)
-                && READY_UNITS.contains(&unit.kind.as_str())
-            {
+            if let Some(kind) = self.data.unit_id(&unit.kind) {
                 (self.tool, self.unit, self.seat) = (Tool::Unit, kind, Some(unit.seat));
             }
         } else if let Some(building) = map.buildings().get(&at) {
@@ -699,6 +703,7 @@ pub fn refusal(why: Refusal, text: &Text) -> &str {
     match why {
         Refusal::Outside => &words.edit_outside,
         Refusal::Ground => &words.edit_ground,
+        Refusal::NoWater => &words.wrong_no_water,
         Refusal::NotReady => &words.edit_not_ready,
         Refusal::Taken => &words.edit_taken,
         Refusal::Seat => &words.edit_seat,
@@ -739,7 +744,9 @@ pub fn problem(problem: &Problem, data: &Data, text: &Text) -> String {
         What::UnitGround(kind) => fill(&words.wrong_unit_ground, &[&thing(kind)]),
         What::UnitOnBuilding(kind) => fill(&words.wrong_unit_building, &[&thing(kind)]),
         What::SeatsNotReady(count) => fill(&words.wrong_seats, &[count]),
-        What::UnitNotReady(kind) => fill(&words.wrong_not_ready, &[&thing(kind)]),
+        What::NoWater => words.wrong_no_water.clone(),
+        What::CutOff(it) => fill(&words.wrong_cut_off, &[&seat(it)]),
+        What::NoLandRoute => words.warn_no_land.clone(),
         What::UnknownGround(sign) => fill(&words.wrong_unknown, &[sign]),
         What::UnknownUnit(kind) | What::UnknownBuilding(kind) => {
             fill(&words.wrong_unknown, &[kind])
@@ -837,6 +844,18 @@ mod tests {
         for thing in Thing::all() {
             let (mut bench, mut rig, text) = bench();
             let at = Tile::new(6, 1);
+            let yard =
+                thing == Thing::Site(Site::NavalYard) || thing == Thing::Start(Suggested::Coastal);
+            if yard {
+                bench.tap(Tap::Tool(Tool::Land), &mut rig, &text);
+                bench.land = Terrain::Water;
+                for y in 0..bench.map().height() {
+                    bench.point(Some(Tile::new(7, y)), &text);
+                    bench.press(&text);
+                    bench.release(&text);
+                }
+            }
+            let before = bench.map().clone();
             bench.tap(Tap::Thing(thing), &mut rig, &text);
             bench.point(Some(at), &text);
             assert!(!thing.name(&text).is_empty());
@@ -850,7 +869,7 @@ mod tests {
             };
             assert_eq!((bench.tool, bench.thing), (Tool::Building, same));
             bench.tap(Tap::Undo, &mut rig, &text);
-            assert_eq!(*bench.map(), maps::crossroads(), "a start is one step");
+            assert_eq!(*bench.map(), before, "a start is one step");
         }
     }
 

@@ -102,7 +102,8 @@ Requested at stage 3: a few maps around land, sea and air, and a few open to any
 | Tank Country | 20 × 16 | **Land** Wide desert and a highway for Tanks | Stage 3 |
 | Three Ways | 20 × 18 | **Any strategy** Woods in the north, a town in the middle, open desert in the south | Stage 3 |
 | High Pass | 24 × 16 | **Any strategy** Mountains with a road through, a swamp and a wood as ways around, and Infantry can climb over | Stage 3 |
-| A sea map and an air map | Open | **Sea**, **Air** | Stage 3, with [all units](../architecture/plan.md#all-units) |
+| Island Chain | 24 × 16 | **Sea** Two home islands with a Naval Yard each and small islands between. No way by land | Stage 3 |
+| Two Ridges | 24 × 16 | **Air** An Airfield for each side, with mountains between that slow down everyone on the ground | Stage 3 |
 
 ## Editor
 

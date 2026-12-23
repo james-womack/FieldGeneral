@@ -37,6 +37,7 @@ pub fn name(terrain: Terrain) -> Name {
         Terrain::Hill => "Hill",
         Terrain::Mountain => "Mountain",
         Terrain::Urban => "Urban",
+        Terrain::Water => WATER,
     }
 }
 
@@ -425,7 +426,8 @@ mod tests {
     fn all_land_has_ground_and_all_strewn_things_exist() {
         let list = list();
         for terrain in Terrain::ALL.map(name) {
-            let found = terrain == "Road" || !list.of("ground", terrain).is_empty();
+            let found =
+                terrain == "Road" || terrain == WATER || !list.of("ground", terrain).is_empty();
             assert!(found, "{terrain}");
         }
         for (name, _) in list.scatter.iter().flat_map(|it| &it.props) {

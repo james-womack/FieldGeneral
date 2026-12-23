@@ -13,7 +13,7 @@ use bevy::{
 use rules::{
     actor::Kind,
     board::{Board, Tile},
-    combat::blast_tiles,
+    combat::{blast_tiles, sonar_tiles},
     command::GroupOrder,
 };
 use view::{
@@ -25,7 +25,7 @@ use crate::{
     bench::Bench,
     board::around,
     desk::{Desk, Screen},
-    hand::{Aim, Preview},
+    hand::{Aim, Deed, Preview},
     land::Land,
     menu::Menu,
 };
@@ -131,7 +131,7 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
         waypoints: hand.waypoints.clone(),
         held: hand.held.and_then(|aim| match aim {
             Aim::At(target, _) => place(target),
-            Aim::Ground(tile, _) | Aim::Land(tile, _) => Some(tile),
+            Aim::Ground(tile, _) | Aim::Off(tile, _) | Aim::Land(tile) => Some(tile),
         }),
         results: screen
             .marks
@@ -143,6 +143,13 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
     // The other one that a deed waiting for its second press is about.
     if let (Some(deed), Some(actor)) = (hand.asked, hand.selected) {
         marks.aim.extend(deed.place(view, actor));
+        if let (Deed::Scan, Some(own)) = (deed, hand.own(view)) {
+            let radius = data.match_values.radar_radius;
+            match own.kind.is_unit() {
+                true => marks.aim.extend(sonar_tiles(data, &view.board, own.tile)),
+                false => marks.aim.extend(blast_tiles(&view.board, radius, own.tile)),
+            }
+        }
     }
     let own = hand.own(view).map(|own| own.tile);
     marks.selected = own.or_else(|| hand.selected.and_then(place));

@@ -9,14 +9,14 @@ use std::collections::BTreeSet;
 
 use rules::{
     actor::Opening,
-    board::{Board, Tile},
+    board::{Board, Layer, Tile},
     command::{ActorId, Command, GroupOrder, Handle, Job, Order, PlayerId, Reason},
     data::{BUILT_IN, Building, Data, Terrain},
 };
 use sim::{MatchCommand, Seat, Setup};
 use view::{
     Own, View,
-    orders::{attacks, bombards, capture, moves, ready},
+    orders::{attacks, bombards, can_scan, capture, depth, moves, ready},
 };
 
 use crate::{
@@ -31,6 +31,10 @@ const WATCHED: PlayerId = PlayerId(0);
 const OTHER: PlayerId = PlayerId(1);
 const OBSERVER: Tile = Tile::new(3, 3);
 
+/// First column of the sea, and the first one nobody on the shore can see.
+const SHORE: u8 = 7;
+const OFFING: u8 = 14;
+
 /// What the hidden units do differently.
 #[derive(Clone, Copy, PartialEq)]
 enum Plan {
@@ -44,6 +48,9 @@ enum Plan {
     Woods,
     /// They spend money, build, clear, claim, repair and scan far away.
     Economy,
+    /// Submarines dive out of sight, then pass under water right before the watched player, and
+    /// listen with sonar that finds nobody.
+    Sea,
 }
 
 impl Plan {
@@ -52,6 +59,7 @@ impl Plan {
         match self {
             Self::Far | Self::Capture | Self::Economy => (14, 0),
             Self::Woods => (8, 5),
+            Self::Sea => (SHORE, 0),
         }
     }
 
@@ -97,7 +105,9 @@ fn capture_setup(random: &mut Random) -> Setup {
             Terrain::Plains
         } else if road.contains(&(tile.x, tile.y)) {
             Terrain::Road
-        } else if terrain == Terrain::Mountain && units.any(|(_, at)| *at == tile) {
+        } else if matches!(terrain, Terrain::Mountain | Terrain::Water)
+            && units.any(|(_, at)| *at == tile)
+        {
             Terrain::Hill
         } else {
             terrain
@@ -162,6 +172,48 @@ fn economy_setup(random: &mut Random) -> Setup {
     }
 }
 
+/// Submarines take the place of the far army, on a sea that begins where the near units never go.
+fn sea_setup(random: &mut Random) -> Setup {
+    let start = setup(random, Plan::Sea);
+    let submarine = start.data.unit_id("submarine").expect("in the data files");
+    let mut seats = start.seats;
+    for (unit, tile) in &mut seats[1].units {
+        if tile.x >= OFFING {
+            *unit = submarine;
+        }
+    }
+    let ground = start.board.tiles().map(|(tile, terrain)| {
+        let sea = (SHORE..21).contains(&tile.x);
+        if sea { Terrain::Water } else { terrain }
+    });
+    let board = Board::new(start.board.width(), ground.collect()).expect("the same size");
+    Setup {
+        board,
+        seats,
+        ..start
+    }
+}
+
+/// Something a submarine can do that nobody sees.
+fn dive(random: &mut Random, data: &Data, view: &View, own: &Own) -> Option<GroupOrder<Handle>> {
+    let actor = own.actor;
+    if own.layer == Layer::Submerged && random.percent(75) {
+        let mut steps = moves(data, view, own);
+        steps.retain(|(tile, _)| (SHORE..21).contains(&tile.x));
+        let nearest = steps.iter().min_by_key(|(tile, _)| tile.x);
+        let step = match random.percent(50) {
+            true => nearest,
+            false => random.pick(&steps),
+        };
+        return step.map(|(_, order)| order.clone());
+    }
+    if random.percent(20) && can_scan(data, own) {
+        return Some(GroupOrder::Scan { actor });
+    }
+    let hidden = own.tile.x >= OFFING;
+    depth(data, view, own).filter(|_| hidden)
+}
+
 /// A random map from a file, with the armies in fixed places.
 fn setup(random: &mut Random, plan: Plan) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
@@ -224,6 +276,12 @@ fn act(
             {
                 let (actor, job) = (own.actor, Job::Capture(building));
                 order_by(table, player, in_group(GroupOrder::Work { actor, job }))?;
+                continue;
+            }
+            if plan == Plan::Sea {
+                if let Some(order) = dive(random, &data, &view, own) {
+                    order_by(table, player, in_group(order))?;
+                }
                 continue;
             }
             if plan == Plan::Economy
@@ -295,6 +353,8 @@ struct Sent {
     learned: [Learned; 2],
     truth: String,
     captures: usize,
+    /// How often a submerged submarine was within the sight of the shore when its turn came.
+    passes: usize,
 }
 
 /// Plays until the watched player has had this many turns, and returns all they were sent.
@@ -303,13 +363,14 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
     let mut table = Table::new(match plan {
         Plan::Capture => capture_setup(&mut random),
         Plan::Economy => economy_setup(&mut random),
+        Plan::Sea => sea_setup(&mut random),
         _ => setup(&mut random, plan),
     });
     let mut near = Random::new(seed ^ 1);
     let mut far = Random::new(hidden);
     let around = |tile: Tile| tile.distance(OBSERVER) <= 3;
     let mut views = String::new();
-    let mut turn = 0;
+    let (mut turn, mut passes) = (0, 0);
     while let Some((player, group)) = table.state.open_group() {
         let mut timer = false;
         if player == WATCHED {
@@ -317,6 +378,10 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
                 break;
             }
             turn += 1;
+            let mut all = table.state.actors().iter();
+            passes += usize::from(
+                all.any(|(_, actor)| actor.layer == Layer::Submerged && actor.tile.x < SHORE + 2),
+            );
             views.push_str(&format!("{:?}\n", table.view(WATCHED)));
             act(
                 &mut table,
@@ -384,6 +449,7 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
         screen,
         learned,
         truth,
+        passes,
         captures: table.logs.concat().matches("CaptureWarning").count(),
     })
 }
@@ -405,6 +471,15 @@ pub fn compare_woods(seed: u64, turns: usize) -> Result<bool, String> {
 pub fn compare_economy(seed: u64, turns: usize) -> Result<bool, String> {
     let (first, second) = pair(seed, turns, Plan::Economy)?;
     Ok(first.truth != second.truth)
+}
+
+/// The same with submarines under water. Returns how often one was right before the shore.
+pub fn compare_sea(seed: u64, turns: usize) -> Result<usize, String> {
+    let (first, second) = pair(seed, turns, Plan::Sea)?;
+    if first.truth == second.truth {
+        return Ok(0);
+    }
+    Ok(first.passes + second.passes)
 }
 
 /// The same with hidden captures. Returns how many more began in one match than in the other.

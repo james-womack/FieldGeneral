@@ -74,6 +74,8 @@ pub enum Refusal {
     Outside,
     /// Nothing of this kind can stand on this land.
     Ground,
+    /// A Naval Yard needs water beside it.
+    NoWater,
     /// A match does not have it yet.
     NotReady,
     /// The tile holds a building or unit of someone else.
@@ -459,8 +461,11 @@ pub fn can_build(map: &Map, data: &Data, tile: Tile, building: &Building) -> Res
     {
         return Err(Refusal::Seat);
     }
-    if !site_fits(map, &building.kind, tile) {
+    if !land_fits(map, &building.kind, tile) {
         return Err(Refusal::Ground);
+    }
+    if !site_fits(map, &building.kind, tile) {
+        return Err(Refusal::NoWater);
     }
     // Aircraft start above it.
     let blocks = |unit: &&Unit| !well && !flies(data, &unit.kind);

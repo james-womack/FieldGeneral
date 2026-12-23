@@ -16,8 +16,8 @@ use bevy::{
     window::PrimaryWindow,
 };
 use rules::{
-    actor::{Defeat, Kind, Opening, Outcome},
-    board::Direction,
+    actor::{Defeat, Kind, Opening, Outcome, Placed},
+    board::{Direction, Layer},
     combat::AttackLimit,
     command::{Handle as Name, Job, PlayerId},
     data::{Cover as Shelter, Data, MovementClass, Terrain, TerrainValues},
@@ -33,7 +33,7 @@ use view::{
 };
 
 use crate::{
-    board::{shade, spot},
+    board::{ALTITUDE, shade, spot},
     camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, scene, why},
     focus::Focus,
@@ -2113,6 +2113,7 @@ fn card_of(
             let names: Vec<String> = names.collect();
             lines.push(fill(&text.aboard, &[&names.join(", ")]));
         }
+        lines.extend(place_line(data, own.placed(), text).cloned());
         lines.extend(own.landed.then(|| text.just_landed.clone()));
         lines.extend(own.claims.then(|| text.claims_well.clone()));
         lines.extend(own.advanced.then(|| text.advanced.clone()));
@@ -2141,6 +2142,7 @@ fn card_of(
         if !other.in_sight {
             lines.push(text.last_seen.clone());
         }
+        lines.extend(place_line(data, other.placed(), text).cloned());
         lines.extend(other.working.then(|| text.at_work.clone()));
         lines.extend(other.claims.then(|| text.claims_well.clone()));
         lines.extend(other.advanced.then(|| text.advanced.clone()));
@@ -2187,6 +2189,18 @@ fn card_of(
         card.waypoint = matches!(found, Some(Preview::Move(_)));
     }
     card
+}
+
+/// What is special about where a unit is.
+fn place_line<'a>(data: &Data, it: Placed, text: &'a crate::text::Words) -> Option<&'a String> {
+    let class = data.unit_values(it.kind.unit()?).class;
+    Some(match (it.spot.layer, class) {
+        (Layer::Submerged, _) => &text.state_submerged,
+        (Layer::Aboard, _) => &text.state_aboard,
+        (Layer::Ground, MovementClass::Air) => &text.state_parked,
+        (Layer::Ground, MovementClass::Sea) => &text.state_beached,
+        _ => return None,
+    })
 }
 
 /// What an order waits for.
@@ -2329,6 +2343,32 @@ fn offer(
                     fill(&text.deed_unload, &[name]),
                     fill(&text.about_unload, &[&left]),
                 )
+            }
+            Deed::Land(at) => {
+                let mut all = view.own.iter().filter(|it| it.tile == at);
+                let place = all.find(|it| {
+                    let ship = it.kind.unit().map(|unit| data.unit_values(unit).hangar());
+                    it.kind.is_building() || ship.is_some_and(|room| room > 0)
+                });
+                let name = place.map_or("", |it| kind_name(words, it.kind));
+                shot = place.and_then(|it| picture(it.kind));
+                (fill(&text.deed_land, &[&name]), text.about_land.clone())
+            }
+            Deed::Dive => {
+                let cost = data.match_values.dive_ap;
+                (text.deed_dive.clone(), fill(&text.about_dive, &[&cost]))
+            }
+            Deed::Surface => {
+                let cost = data.match_values.surface_ap;
+                (
+                    text.deed_surface.clone(),
+                    fill(&text.about_surface, &[&cost]),
+                )
+            }
+            Deed::Scan if own.kind.is_unit() => {
+                let values = &data.match_values;
+                let said: [&dyn std::fmt::Display; 2] = [&values.sonar_ap, &values.sonar_radius];
+                (text.deed_sonar.clone(), fill(&text.about_sonar, &said))
             }
             Deed::Scan => {
                 let radius = data.match_values.radar_radius;
@@ -2508,10 +2548,33 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             let unit = aboard.find(|it| it.actor == passenger).map(|it| it.unit);
             let name = unit.map_or("", |unit| &words.names.units[unit.0]);
             let mut lines = vec![(fill(&text.unload_preview, &[&name]), false)];
-            if screen.hand.held == Some(Aim::Land(at, passenger)) {
+            if screen.hand.held == Some(Aim::Off(at, passenger)) {
                 lines.push((text.press_again_here.clone(), true));
             }
             lines
+        }
+        Preview::Land(at) => {
+            let mut all = view.own.iter().filter(|it| it.tile == at);
+            let place = all.find(|it| {
+                let ship = it.kind.unit().map(|unit| data.unit_values(unit).hangar());
+                it.kind.is_building() || ship.is_some_and(|room| room > 0)
+            });
+            let name = place.map_or("", |it| kind_name(words, it.kind));
+            let mut lines = vec![(fill(&text.land_preview, &[&name]), false)];
+            if screen.hand.held == Some(Aim::Land(at)) {
+                lines.push((text.press_again_here.clone(), true));
+            }
+            lines
+        }
+        Preview::Select(actor) => {
+            // Alone it goes without saying.
+            if screen.hand.options(data, view).len() < 2 {
+                return Vec::new();
+            }
+            let mut all = view.own.iter();
+            let name = all.find(|it| it.actor == actor);
+            let name = name.map_or("", |it| kind_name(words, it.kind));
+            vec![(fill(&text.select_preview, &[&name]), false)]
         }
         Preview::NoAttack(_, why) => refused(match why {
             NoAttack::Unarmed => &text.limit_unarmed,
@@ -2523,6 +2586,7 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
                 &text.limit_target
             }
             NoAttack::Limit(AttackLimit::Immune) => &text.limit_immune,
+            NoAttack::Limit(AttackLimit::Parked) => &text.limit_parked,
         }),
         // The card says so already.
         Preview::Finished => Vec::new(),
@@ -3021,8 +3085,12 @@ pub fn labels(
             if piece.suspended {
                 lines.push(text.occupied.clone());
             }
+            if piece.layer == Layer::Aboard && lines.is_empty() {
+                continue;
+            }
             let height = match piece.kind {
                 Kind::Building(_) => 1.15,
+                _ if piece.layer == Layer::Air && !piece.marker => 0.6 + ALTITUDE,
                 _ if piece.marker => 0.1,
                 _ => 0.78,
             };

@@ -80,6 +80,9 @@ words! {
     out_of_ap capture_half occupied
     move_preview move_targets old_information attack_preview destroys blast_point
     blast_area blast_hit blast_own blast_more blast_nobody press_again cannot_attack
+    deed_land about_land deed_dive about_dive deed_surface about_surface deed_sonar about_sonar land_preview select_preview
+    state_submerged state_parked state_aboard state_beached limit_parked block_land block_dive note_sonar_found
+    wrong_no_water wrong_cut_off warn_no_land menu_water
     limit_unarmed limit_hq limit_sight limit_range limit_blocked limit_target limit_immune limit_ap lock_repair lock_scan note_woke_orders
     route_far route_blocked route_taken
     lock_sighting lock_contact lock_attack lock_needed lock_ended needed_by
@@ -118,7 +121,7 @@ words! {
     edit_size_value edit_units edit_units_value edit_maker edit_give edit_remove
     edit_west edit_north edit_east edit_south edit_wheel_form edit_wheel_size
     edit_wheel seat wrong_no_hq wrong_extra_hq wrong_hq_seat wrong_building_ground
-    wrong_well_ground wrong_well_seat wrong_shut wrong_supply warn_one_exit oil_well wrong_unit_ground wrong_unit_building wrong_seats wrong_not_ready wrong_unknown
+    wrong_well_ground wrong_well_seat wrong_shut wrong_supply warn_one_exit oil_well wrong_unit_ground wrong_unit_building wrong_seats wrong_unknown
     warn_threatened warn_uneven wrong_at menu_editor menu_new_map menu_map_name
     menu_wide menu_high menu_tiles menu_create menu_own_maps menu_built_in
     menu_no_maps menu_map_line menu_map_version menu_map_bad menu_map_errors menu_recovered

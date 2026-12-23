@@ -15,7 +15,7 @@ use rules::{
     actor::Kind,
     board::Tile,
     command::Handle as Name,
-    data::{Building, Data, READY_UNITS, Terrain, UnitId},
+    data::{Building, Data, MovementClass, Terrain, UnitId},
 };
 use view::message::{Color as Side, Match};
 
@@ -56,7 +56,21 @@ struct Shot {
     done: bool,
 }
 
+/// The land in a picture. Ships swim, also those still in their yard, and whoever flies over water
+/// is as easy to know over grass.
+fn stage(kind: Kind, land: Terrain, data: &Data) -> Terrain {
+    let sea = matches!(kind, Kind::Unit(unit)
+        if data.unit_values(unit).class == MovementClass::Sea);
+    match land {
+        Terrain::Beach => land,
+        _ if sea => Terrain::Water,
+        Terrain::Water => Terrain::Plains,
+        _ => land,
+    }
+}
+
 fn subject(kind: Kind, side: Option<Side>, land: Terrain, data: &Data) -> Subject {
+    let land = stage(kind, land, data);
     let id = model_id(kind, data).to_owned();
     (id, side.map(|it| it as usize), land as usize)
 }
@@ -245,9 +259,8 @@ fn in_match(screen: &Screen, info: &Match) -> Vec<(Kind, Option<Side>, Terrain)>
     // Cards also show what can be ordered and built.
     let data = &info.data;
     let units = (0..data.units.len()).map(UnitId);
-    let ready = units.filter(|unit| READY_UNITS.contains(&data.unit_values(*unit).id.as_str()));
     let offered = Building::ALL.map(Kind::Building).into_iter();
-    let offered = offered.chain(ready.map(Kind::Unit));
+    let offered = offered.chain(units.map(Kind::Unit));
     let mine = Some(info.players[screen.known.you.index()].color);
     let offered = offered.map(|kind| (kind, mine, Terrain::Plains));
     wanted.chain(offered).collect()
@@ -306,6 +319,7 @@ pub fn take(
         return;
     };
     for (kind, side, terrain) in wanted {
+        let terrain = stage(kind, terrain, data);
         let subject = subject(kind, side, terrain, data);
         if portraits.0.contains_key(&subject) {
             continue;

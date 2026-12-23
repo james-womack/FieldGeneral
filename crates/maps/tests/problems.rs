@@ -229,6 +229,10 @@ fn every_map_of_the_game_is_fair() {
         if map.id() == crossroads().id() {
             found.retain(Problem::is_error);
         }
+        // Islands need ships or aircraft, and that is what this map is about.
+        if map.name() == "Island Chain" {
+            found.retain(|problem| problem.what != What::NoLandRoute);
+        }
         assert_eq!(found, [], "{}", map.name());
 
         // Turned by half or mirrored, each side has the same land and army as the other.

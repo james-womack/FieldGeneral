@@ -9,10 +9,10 @@ use std::{
 use bevy::{light::NotShadowCaster, prelude::*};
 use rules::{
     actor::Kind,
-    board::{Board, Tile},
+    board::{Board, Direction, Layer, Tile},
     combat::blast_tiles,
     command::{Handle as Name, PlayerId},
-    data::{Data, Fire, MovementClass},
+    data::{Building, Data, Fire, MovementClass, Terrain},
 };
 use view::message::Color as Side;
 
@@ -22,7 +22,7 @@ use crate::{
     desk::{Desk, scene},
     land::{self, Land},
     menu::Menu,
-    playback::{Piece, Spot},
+    playback::{Piece, Puff, Spot},
     scenery::{self, Shape},
     smoke::Smoke,
     sound::{self, Sounds},
@@ -34,6 +34,14 @@ const PART: u8 = 16;
 const HALT: f32 = 0.12;
 /// Seconds between two strokes of someone at work.
 const STROKE: f32 = 2.4;
+/// How high aircraft fly over the ground.
+pub const ALTITUDE: f32 = 0.95;
+/// How fast a unit rises and falls.
+const CLIMB: f32 = 4.5;
+/// Places on a flight deck, along the ship and to its right, and how small aircraft are there.
+const DECK: [(f32, f32); 2] = [(0.16, 0.05), (-0.24, 0.05)];
+const DECK_HEIGHT: f32 = 0.135;
+const DECK_SCALE: f32 = 0.45;
 
 pub fn shade(side: Side) -> Color {
     match side {
@@ -50,6 +58,8 @@ pub struct Look {
     nobody: Handle<StandardMaterial>,
     dark: Handle<StandardMaterial>,
     remembered: Handle<StandardMaterial>,
+    /// Marks the tile below an aircraft.
+    below: Handle<StandardMaterial>,
     cube: Handle<Mesh>,
     disc: Handle<Mesh>,
 }
@@ -91,6 +101,11 @@ pub struct Model {
     acts: u32,
     /// Seconds since its last stroke of work.
     idle: f32,
+    layer: Layer,
+    /// How far above or below the ground of its layer it is now.
+    up: f32,
+    /// A line down to the tile it flies over, and a mark there.
+    stem: Option<[Entity; 2]>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -140,11 +155,18 @@ pub fn setup(
         perceptual_roughness: 1.,
         ..default()
     });
+    let below = materials.add(StandardMaterial {
+        base_color: Color::srgba(1., 1., 1., 0.55),
+        alpha_mode: AlphaMode::Blend,
+        unlit: true,
+        ..default()
+    });
     commands.insert_resource(Look {
         teams: BTreeMap::new(),
         nobody,
         dark,
         remembered,
+        below,
         cube: meshes.add(Cuboid::from_length(1.)),
         disc: meshes.add(Cylinder::new(0.5, 1.)),
     });
@@ -153,6 +175,56 @@ pub fn setup(
 /// A place on the ground. Whoever stands on a mountain is on top of it.
 pub fn spot(land: &Land, board: &Board, at: Spot) -> Vec3 {
     world(at) + Vec3::Y * land.height(&around(board), at.0, at.1)
+}
+
+/// Where a layer lies, compared with the ground.
+fn level(layer: Layer) -> f32 {
+    match layer {
+        Layer::Ground => 0.,
+        Layer::Surface | Layer::Submerged | Layer::Aboard => water::LEVEL,
+        Layer::Air => ALTITUDE,
+    }
+}
+
+/// The same place in a layer.
+fn layered(land: &Land, board: &Board, at: Spot, layer: Layer) -> Vec3 {
+    spot(land, board, at) + Vec3::Y * level(layer)
+}
+
+fn terrain_at(board: &Board, at: Spot) -> Option<Terrain> {
+    board.terrain(Tile::new(at.0.round() as u8, at.1.round() as u8))
+}
+
+/// Which way a building looks. A Naval Yard faces its water.
+fn front(board: &Board, piece: &Piece) -> f32 {
+    if piece.kind != Kind::Building(Building::NavalYard) {
+        return 0.;
+    }
+    let tile = Tile::new(piece.at.0.round() as u8, piece.at.1.round() as u8);
+    let wet = |side: &Direction| {
+        let beside = tile.step(*side).and_then(|it| board.terrain(it));
+        beside == Some(Terrain::Water)
+    };
+    match Direction::ALL.into_iter().find(wet) {
+        Some(Direction::South) => PI / 2.,
+        Some(Direction::West) => PI,
+        Some(Direction::North) => -PI / 2.,
+        Some(Direction::East) | None => 0.,
+    }
+}
+
+/// The clips of something that goes from one layer to another, and how it stays there.
+fn passage(from: Layer, to: Layer) -> Option<&'static str> {
+    Some(match (from, to) {
+        (Layer::Air, Layer::Air) => return None,
+        (_, Layer::Air) => "TakeOff",
+        (Layer::Air, _) => "Land",
+        (Layer::Surface, Layer::Submerged) => "Dive",
+        (Layer::Submerged, Layer::Surface) => "Surface",
+        (Layer::Surface, Layer::Ground) => "Beach",
+        (Layer::Ground, Layer::Surface) => "Refloat",
+        _ => return None,
+    })
 }
 
 fn world(at: Spot) -> Vec3 {
@@ -304,14 +376,46 @@ pub fn models(
     let ground = |at: Spot| spot(&land, scene.board, at);
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
+    // The deck an aircraft is on: how the ship heads, and its place there.
+    let deck = |piece: &Piece| {
+        let near = |it: &&Piece| it.at == piece.at && it.layer == Layer::Surface;
+        let ship = pieces.values().find(near)?;
+        let mut aboard = pieces
+            .values()
+            .filter(|it| it.at == piece.at && it.layer == Layer::Aboard);
+        let place = aboard.position(|it| std::ptr::eq(it, piece))?;
+        Some((ship.facing, DECK[place % DECK.len()]))
+    };
     // What a unit shares its tile with.
     let under = |piece: &Piece| {
+        if piece.layer != Layer::Ground {
+            return None;
+        }
         let here = |it: &&Piece| it.kind.is_building() && it.at == piece.at;
-        let building = pieces.values().find(here).map(|it| model_id(it.kind, data));
+        let site = pieces.values().find(here);
+        let building = site.map(|it| model_id(it.kind, data));
         let tile = Tile::new(piece.at.0.round() as u8, piece.at.1.round() as u8);
         let well = scene.board.has_well(tile) && piece.at == (tile.x.into(), tile.y.into());
         let id = building.or(well.then_some(maps::OIL_WELL));
-        cast.sheet(id.or(piece.site.then_some("work_site"))?)
+        let sheet = cast.sheet(id.or(piece.site.then_some("work_site"))?)?;
+        Some((sheet, site.map_or(0., |site| front(scene.board, site))))
+    };
+    let stand = |piece: &Piece, facing: f32, up: f32| {
+        let at = ground(piece.at) + Vec3::Y * up;
+        if piece.kind.is_building() {
+            let turn = Quat::from_rotation_y(-front(scene.board, piece));
+            return Transform::from_translation(at).with_rotation(turn);
+        }
+        if piece.layer == Layer::Aboard
+            && let Some((heading, (along, aside))) = deck(piece)
+        {
+            let turn = Quat::from_rotation_y(-heading);
+            let place = at + turn * Vec3::new(along, DECK_HEIGHT, aside);
+            return Transform::from_translation(place)
+                .with_rotation(turn)
+                .with_scale(Vec3::splat(DECK_SCALE));
+        }
+        self::stand(at, facing, under(piece))
     };
     for (entity, mut model, mut place) in &mut models {
         let same = pieces
@@ -330,7 +434,20 @@ pub fn models(
             None => piece.aim.unwrap_or(piece.facing),
         };
         model.facing = toward(model.facing, ahead, turn);
-        *place = stand(ground(piece.at), piece, model.facing, under(piece));
+        let goal = level(piece.layer);
+        let climb = 1. - (-CLIMB * time.delta_secs()).exp();
+        model.up += (goal - model.up) * climb;
+        if (goal - model.up).abs() < 0.002 {
+            model.up = goal;
+        }
+        *place = stand(piece, model.facing, model.up);
+        if let Some(parts) = model.stem {
+            for (part, wanted) in parts.into_iter().zip(stem(model.up, piece.layer)) {
+                if let Ok(mut part) = turrets.get_mut(part) {
+                    *part = wanted;
+                }
+            }
+        }
         if let Some(mut turret) = turret.and_then(|it| turrets.get_mut(it).ok()) {
             let aim = piece.aim.unwrap_or(piece.facing) - model.facing;
             model.aim = toward(model.aim, aim, turn);
@@ -356,28 +473,55 @@ pub fn models(
             puppet.once = Some(clip);
             model.idle = 0.;
         }
+        if model.layer != piece.layer {
+            let change = passage(model.layer, piece.layer);
+            puppet.once = change.or(puppet.once);
+            model.layer = piece.layer;
+        }
+        let class = piece.kind.unit().map(|unit| data.unit_values(unit).class);
+        let moves = model.halted < HALT && piece.driven > 0.;
         puppet.steady = match piece.kind {
+            Kind::Unit(_) if class == Some(MovementClass::Air) && piece.layer != Layer::Air => {
+                "Parked"
+            }
+            Kind::Unit(_) if piece.layer == Layer::Submerged => match moves {
+                true => "MoveSubmerged",
+                false => "Submerged",
+            },
+            Kind::Unit(_) if class == Some(MovementClass::Sea) && piece.layer == Layer::Ground => {
+                match moves {
+                    true => "MoveBeached",
+                    false => "Beached",
+                }
+            }
             Kind::Building(_) if piece.suspended => "Suspended",
             Kind::Building(_) if piece.owner.is_none() => "Neutral",
             Kind::Building(_) if piece.busy => "Produce",
-            Kind::Unit(_) if model.halted < HALT && piece.driven > 0. => "Move",
+            Kind::Unit(_) if moves => "Move",
             _ => "Idle",
         };
         if piece.left < 1. && !model.falling {
             model.falling = true;
             puppet.once = Some("Destroyed");
         }
-        // A vehicle is in pieces as soon as the fire hides it.
-        let vehicle = matches!(piece.kind, Kind::Unit(unit)
-            if data.unit_values(unit).class != MovementClass::Foot);
+        // A vehicle is in pieces as soon as the fire hides it. Ships go down as a whole.
+        let vehicle =
+            class.is_some_and(|class| !matches!(class, MovementClass::Foot | MovementClass::Sea));
         if vehicle && piece.left < 0.8 {
             commands.entity(entity).insert(Visibility::Hidden);
         }
         if model.shots != piece.shots {
             model.shots = piece.shots;
-            puppet.once = Some("Fire");
+            let weapons = piece
+                .kind
+                .unit()
+                .map(|unit| &data.unit_values(unit).weapons);
+            let second =
+                weapons.is_some_and(|all| all.len() > 1 && all.get(1) == piece.weapon.as_ref());
+            puppet.once = Some(if second { "Fire2" } else { "Fire" });
             let way = piece.aim.unwrap_or(piece.facing);
-            let front = ground(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
+            let high = model.up + if piece.layer == Layer::Air { 0.1 } else { 0.34 };
+            let front = ground(piece.at) + Vec3::new(way.cos() * 0.55, high, way.sin() * 0.55);
             let foot = matches!(piece.kind, Kind::Unit(unit)
                 if data.unit_values(unit).class == MovementClass::Foot);
             let mut blaster = Blaster {
@@ -390,13 +534,17 @@ pub fn models(
                 menu: false,
                 seed: piece.shots as i32,
             };
-            blaster.muzzle(front, way, if foot { 0.2 } else { 0.42 });
+            // Nothing flashes under water.
+            if piece.layer != Layer::Submerged {
+                blaster.muzzle(front, way, if foot { 0.2 } else { 0.42 });
+            }
         }
     }
     for actor in missing {
         let piece = &pieces[&actor];
         let team = look.team(scene.side(piece.owner), &mut materials);
-        let place = stand(ground(piece.at), piece, piece.facing, under(piece));
+        let up = level(piece.layer);
+        let place = stand(piece, piece.facing, up);
         let root = commands.spawn((place, Visibility::default())).id();
         // Flat and gray, so nobody takes a memory for a unit (12.22). Buildings stay in place, so
         // theirs is a gray model.
@@ -437,6 +585,21 @@ pub fn models(
             }
             Some(model)
         };
+        let flies = piece.kind.unit().is_some_and(|unit| {
+            data.unit_values(unit).class == MovementClass::Air && !piece.marker
+        });
+        let stem = flies.then(|| {
+            stem(up, piece.layer).map(|place| {
+                let mark = (
+                    ChildOf(root),
+                    Mesh3d(look.disc.clone()),
+                    MeshMaterial3d(look.below.clone()),
+                    place,
+                    NotShadowCaster,
+                );
+                commands.spawn(mark).id()
+            })
+        });
         commands.entity(root).insert(Model {
             actor,
             form: form(piece),
@@ -449,6 +612,9 @@ pub fn models(
             falling: false,
             acts: piece.act.0,
             idle: 0.,
+            layer: piece.layer,
+            up,
+            stem,
         });
     }
 }
@@ -514,17 +680,30 @@ fn toward(from: f32, to: f32, share: f32) -> f32 {
     from + way * share
 }
 
-/// With `on`, the unit shares its tile with that building and stands on its free place.
-fn stand(at: Vec3, piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform {
-    if piece.kind.is_building() {
-        return Transform::from_translation(at);
-    }
-    let (aside, scale) = on.map_or((Vec3::ZERO, 1.), |sheet| {
-        (Vec3::from(sheet.stand) * sheet.scale, sheet.stand_scale)
+/// With `on`, the unit shares its tile with that building, which looks that way, and stands on its
+/// free place.
+fn stand(at: Vec3, facing: f32, on: Option<(&Sheet, f32)>) -> Transform {
+    let (aside, scale) = on.map_or((Vec3::ZERO, 1.), |(sheet, front)| {
+        let turn = Quat::from_rotation_y(-front);
+        (
+            turn * Vec3::from(sheet.stand) * sheet.scale,
+            sheet.stand_scale,
+        )
     });
     Transform::from_translation(at + aside)
         .with_rotation(Quat::from_rotation_y(-facing))
         .with_scale(Vec3::splat(scale))
+}
+
+/// The line from an aircraft down to its tile and the mark there. Without them nobody could tell
+/// which tile it is over. They hang from the aircraft, and vanish when it is down.
+fn stem(up: f32, layer: Layer) -> [Transform; 2] {
+    let high = if layer == Layer::Air { up } else { 0. };
+    let shown = if high > 0.05 { 1. } else { 0. };
+    [
+        Transform::from_xyz(0., -high / 2., 0.).with_scale(Vec3::new(0.018, high, 0.018) * shown),
+        Transform::from_xyz(0., 0.03 - high, 0.).with_scale(Vec3::new(0.3, 0.008, 0.3) * shown),
+    ]
 }
 
 /// Shows what weapons do where the player on the screen sees it.
@@ -562,7 +741,12 @@ pub fn effects(
             menu: false,
             seed: *count,
         };
-        blaster.puff(puff, at, &team, info.data.match_values.radar_radius as f32);
+        let values = &info.data.match_values;
+        let radius = match puff {
+            Puff::Ping => values.sonar_radius,
+            _ => values.radar_radius,
+        };
+        blaster.puff(puff, at, &team, radius as f32);
         if let Some((key, gain)) = sound::small(puff) {
             sounds.effect(key, at, gain);
         }
@@ -570,7 +754,11 @@ pub fn effects(
     for flight in std::mem::take(&mut screen.flights) {
         *count += 1;
         let board = &screen.known.board;
-        let [from, to] = [flight.from, flight.to].map(|place| spot(&land, board, place));
+        let [from, to] = [flight.from, flight.to].map(|(place, layer)| {
+            let at = layered(&land, board, place, layer);
+            let wet = layer == Layer::Ground && terrain_at(board, place) == Some(Terrain::Water);
+            at + Vec3::Y * if wet { water::LEVEL } else { 0. }
+        });
         let weapon = &info.data.weapons[flight.weapon.0];
         let mut blaster = Blaster {
             commands: &mut commands,
@@ -587,12 +775,23 @@ pub fn effects(
         } else {
             0.1
         };
-        blaster.shell_flight(from, to, high, flight.seconds);
+        if weapon.id.contains("torpedo") {
+            blaster.torpedo(from, to, flight.seconds);
+        } else {
+            blaster.shell_flight(from, to, high, flight.seconds);
+        }
     }
     for burst in std::mem::take(&mut screen.bursts) {
         *count += 1;
         let board = &screen.known.board;
-        let at = spot(&land, board, burst.at);
+        let ground = terrain_at(board, burst.at);
+        // Whatever comes down on the sea throws up water instead of dirt.
+        let wet = burst.layer != Layer::Air && ground == Some(Terrain::Water);
+        let at = match (burst.layer, wet) {
+            (Layer::Ground, true) => layered(&land, board, burst.at, Layer::Surface),
+            (Layer::Aboard, _) => layered(&land, board, burst.at, Layer::Surface),
+            (layer, _) => layered(&land, board, burst.at, layer),
+        };
         let kind = info.data.weapons[burst.weapon.0].damage_type;
         let boom = Boom::of(&info.data.damage_types[kind.0].id);
         let end = burst.killed.map(|(kind, owner)| {
@@ -618,8 +817,17 @@ pub fn effects(
             .as_ref()
             .is_none_or(|(class, _)| *class == Some(MovementClass::Foot))
         {
-            blaster.hit(boom, at);
-            sounds.effect(sound::impact(boom), at, 0.9);
+            match burst.layer {
+                _ if wet => blaster.splash(at, if boom == Boom::Dirt { 0.5 } else { 1. }),
+                Layer::Air => blaster.air_hit(at, boom),
+                _ => blaster.hit(boom, at),
+            }
+            let heard = if wet {
+                "effect/splash"
+            } else {
+                sound::impact(boom)
+            };
+            sounds.effect(heard, at, 0.9);
             let radius = info.data.weapon(burst.weapon).blast.filter(|_| burst.wide);
             if let Some(radius @ 1..) = radius {
                 // Everything around is torn up as well, so the whole area shows.
@@ -627,16 +835,32 @@ pub fn effects(
                 for tile in blast_tiles(board, radius, middle).filter(|it| *it != middle) {
                     let near = tile.distance(middle) == 1;
                     let at = spot(&land, board, (tile.x.into(), tile.y.into()));
+                    if board.terrain(tile) == Some(Terrain::Water) {
+                        let size = if near { 0.9 } else { 0.5 };
+                        blaster.splash(at + Vec3::Y * water::LEVEL, size);
+                        continue;
+                    }
                     blaster.hit(if near { Boom::Shell } else { Boom::Dirt }, at);
                 }
             }
         }
         if let Some((class, team)) = &end {
             match class {
+                Some(MovementClass::Sea) if wet => blaster.sink(at, team),
+                Some(MovementClass::Air) if burst.layer == Layer::Air => {
+                    blaster.kill(MovementClass::Air, at, team);
+                }
+                // Parked, or aground.
+                Some(MovementClass::Air | MovementClass::Sea) => {
+                    blaster.kill(MovementClass::Wheeled, at, team);
+                }
                 Some(class) => blaster.kill(*class, at, team),
                 None => blaster.collapse(at, team),
             }
-            if *class == Some(MovementClass::Foot) {
+            if *class == Some(MovementClass::Sea) && wet {
+                sounds.effect(sound::impact(Boom::Mushroom), at, 0.9);
+                sounds.later("effect/sink", at, 0.9, 0.5);
+            } else if *class == Some(MovementClass::Foot) {
                 sounds.later("effect/kit", at, 0.6, 0.35);
             } else {
                 sounds.effect(sound::impact(Boom::Mushroom), at, 1.);

@@ -94,6 +94,8 @@ pub struct Puppet {
     tracks: Vec<Handle<StandardMaterial>>,
     exhausts: Vec<Entity>,
     engines: Vec<Entity>,
+    /// The foam behind a ship.
+    wake: Option<Entity>,
     /// What only an upgraded producer shows, and whether it shows now.
     tier: Option<Entity>,
     pub advanced: bool,
@@ -118,6 +120,7 @@ impl Puppet {
             tracks: Vec::new(),
             exhausts: Vec::new(),
             engines: Vec::new(),
+            wake: None,
             tier: None,
             advanced: false,
             raised: None,
@@ -378,6 +381,19 @@ pub fn smoke(
         let Some(role) = cast.roles.get(&puppet.id) else {
             continue;
         };
+        let sails = role.sheet.domain == "sea" && puppet.layer != STUDIO;
+        if sails && puppet.begun && puppet.dull.is_none() {
+            let layer = puppet.layer;
+            let wake = *puppet.wake.get_or_insert_with(|| {
+                let stern = Transform::from_xyz(-2.6, 0.12, 0.);
+                let wake = smoke.emitter(&smoke.wake);
+                let layer = RenderLayers::layer(layer);
+                commands.spawn((ChildOf(root), wake, stern, layer)).id()
+            });
+            if let Ok(mut spawner) = engines.get_mut(wake) {
+                spawner.active = puppet.steady.starts_with("Move");
+            }
+        }
         let runs = role.sheet.track_length != 0. || !puppet.exhausts.is_empty();
         if !puppet.begun || puppet.dull.is_some() || puppet.layer == STUDIO || !runs {
             continue;

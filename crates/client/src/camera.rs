@@ -88,7 +88,8 @@ impl Rig {
         let point = Vec3::new(at.0, 0., at.1) - from.translation;
         let far = point.dot(*from.forward()) * (FIELD / 2.).tan();
         let (x, y) = (point.dot(*from.right()), point.dot(*from.up()));
-        x.abs() < far * aspect * 0.8 && y.abs() < far * 0.72
+        // The card of the selected unit covers the lower part.
+        x.abs() < far * aspect * 0.8 && y < far * 0.72 && y > far * -0.42
     }
 
     pub fn look(&mut self, at: Spot) {

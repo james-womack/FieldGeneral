@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use rules::{
     actor::Kind,
-    board::Tile,
+    board::{Layer, Spot as Place, Tile},
     command::{Handle, Job, PlayerId},
     data::WeaponId,
 };
@@ -20,8 +20,9 @@ const AIM: f32 = 0.5;
 const SHOT: f32 = 1.5;
 /// Extra time when the target is destroyed.
 const DESTROYED: f32 = 1.;
-/// How long a shell flies before it falls on an area.
+/// How long a shell flies before it falls on an area, and a missile or torpedo to its target.
 const FLIGHT: f32 = 0.7;
+const MISSILE: f32 = 0.55;
 const SHORT: f32 = 0.5;
 /// A sighting or contact holds the move this long unless the player goes on.
 pub const PAUSE: f32 = 5.;
@@ -32,6 +33,7 @@ pub struct Piece {
     pub owner: Option<PlayerId>,
     pub kind: Kind,
     pub at: Spot,
+    pub layer: Layer,
     /// Direction of travel in radians, 0 east and growing toward south.
     pub facing: f32,
     /// Where the turret points, if not ahead.
@@ -65,6 +67,8 @@ pub struct Piece {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Burst {
     pub at: Spot,
+    /// Where the target is above or below that place.
+    pub layer: Layer,
     pub weapon: WeaponId,
     /// The impact of an area weapon, which tears up the tiles around it too.
     pub wide: bool,
@@ -75,8 +79,8 @@ pub struct Burst {
 /// A shell on its way, for the board to draw.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flight {
-    pub from: Spot,
-    pub to: Spot,
+    pub from: (Spot, Layer),
+    pub to: (Spot, Layer),
     pub weapon: WeaponId,
     pub seconds: f32,
 }
@@ -101,9 +105,16 @@ pub enum Puff {
     Upgraded,
     Claimed,
     Taken,
-    /// A Radar looks around, and what it finds.
+    /// A Radar looks around, a ship listens, and what they find.
     Scan,
+    Ping,
     Found,
+    TakeOff,
+    TouchDown,
+    Dive,
+    Rise,
+    /// A lander runs onto the beach or leaves it.
+    Beach,
 }
 
 /// What the screen has to do because of the playback.
@@ -124,7 +135,7 @@ pub enum Signal {
 enum Beat {
     Move {
         actor: Handle,
-        path: Vec<Tile>,
+        path: Vec<Place>,
         /// Enemies found at a point of the path, which hold the move there.
         stops: Vec<(usize, Vec<(Handle, Piece)>)>,
         own: bool,
@@ -181,6 +192,28 @@ pub struct Playback {
     stops: usize,
     /// Whether the first beat has begun.
     begun: bool,
+    /// Which weapons launch something that takes its time to arrive.
+    pub launches: Vec<bool>,
+}
+
+/// Whether a weapon fires something with an engine of its own.
+pub fn launches(weapon: &str) -> bool {
+    ["rocket", "missile", "torpedo"]
+        .iter()
+        .any(|it| weapon.contains(it))
+}
+
+/// What a change from one layer to another looks like.
+fn change(from: Layer, to: Layer) -> Option<Puff> {
+    Some(match (from, to) {
+        (Layer::Air, Layer::Air) => return None,
+        (_, Layer::Air) => Puff::TakeOff,
+        (Layer::Air, _) => Puff::TouchDown,
+        (Layer::Surface, Layer::Submerged) => Puff::Dive,
+        (Layer::Submerged, Layer::Surface) => Puff::Rise,
+        (Layer::Surface, Layer::Ground) | (Layer::Ground, Layer::Surface) => Puff::Beach,
+        _ => return None,
+    })
 }
 
 fn spot(tile: Tile) -> Spot {
@@ -192,11 +225,12 @@ fn angle(from: Spot, to: Spot) -> f32 {
 }
 
 impl Piece {
-    pub fn new(owner: Option<PlayerId>, kind: Kind, tile: Tile) -> Self {
+    pub fn new(owner: Option<PlayerId>, kind: Kind, place: Place) -> Self {
         Self {
             owner,
             kind,
-            at: spot(tile),
+            at: spot(place.tile),
+            layer: place.layer,
             facing: if owner.is_some_and(|owner| owner.0 % 2 == 1) {
                 std::f32::consts::PI
             } else {
@@ -224,13 +258,13 @@ impl Piece {
         Self {
             health,
             marker,
-            ..Self::new(seen.owner, seen.kind, seen.tile)
+            ..Self::new(seen.owner, seen.kind, Place::new(seen.tile, seen.layer))
         }
     }
 }
 
 /// What building, producing and paying looks like, before its notice.
-fn economy(event: &ShownEvent, me: PlayerId) -> Vec<Beat> {
+fn economy(event: &ShownEvent, now: &View) -> Vec<Beat> {
     let puff = |actor: Handle, puff| Beat::Puff(Where::Actor(actor), puff);
     match event {
         ShownEvent::TurnStarted { received, .. } => {
@@ -305,12 +339,23 @@ fn economy(event: &ShownEvent, me: PlayerId) -> Vec<Beat> {
             Beat::Act(*building, "Upgrade", 0.8),
         ],
         ShownEvent::Scanned { actor, found } => {
-            let mut beats = vec![puff(*actor, Puff::Scan), Beat::Act(*actor, "Deploy", 1.2)];
+            let ship = now
+                .own
+                .iter()
+                .any(|it| it.actor == *actor && it.kind.is_unit());
+            let (look, clip) = match ship {
+                true => (Puff::Ping, "Scan"),
+                false => (Puff::Scan, "Deploy"),
+            };
+            let mut beats = vec![puff(*actor, look), Beat::Act(*actor, clip, 1.2)];
             beats.extend(found.iter().map(|&enemy| puff(enemy, Puff::Found)));
             beats
         }
+        ShownEvent::SeenScan { scanner } => {
+            vec![Beat::Puff(Where::Tile(scanner.tile), Puff::Ping)]
+        }
         ShownEvent::Captured { building } => vec![
-            Beat::Set(*building, Set::Owner(me)),
+            Beat::Set(*building, Set::Owner(now.you)),
             puff(*building, Puff::Taken),
             Beat::Act(*building, "Captured", 0.8),
         ],
@@ -333,7 +378,7 @@ impl Playback {
                 site: matches!(own.job, Some(Job::Build(_))),
                 advanced: own.advanced,
                 busy: !own.orders.is_empty(),
-                ..Piece::new(Some(view.you), own.kind, own.tile)
+                ..Piece::new(Some(view.you), own.kind, own.placed().spot)
             };
             (own.actor, piece)
         });
@@ -344,7 +389,7 @@ impl Playback {
                 claims: other.claims,
                 works: other.working.then_some("Build"),
                 advanced: other.advanced,
-                ..Piece::new(other.owner, other.kind, other.tile)
+                ..Piece::new(other.owner, other.kind, other.placed().spot)
             };
             (other.actor, piece)
         });
@@ -377,11 +422,11 @@ impl Playback {
                         let other = now.others.iter().find(|other| other.actor == enemy)?;
                         let piece = Piece {
                             health: other.health,
-                            ..Piece::new(other.owner, other.kind, other.tile)
+                            ..Piece::new(other.owner, other.kind, other.placed().spot)
                         };
                         Some((enemy, piece))
                     };
-                    let mut path: Vec<Tile> = steps.iter().map(|step| step.tile).collect();
+                    let mut path: Vec<Place> = steps.iter().map(|step| step.spot).collect();
                     let mut stops: Vec<_> = steps
                         .iter()
                         .enumerate()
@@ -454,7 +499,7 @@ impl Playback {
                 ShownEvent::Undone { actor, .. } => {
                     // Straight back, since it never happened.
                     if let Some(own) = now.own.iter().find(|own| own.actor == actor) {
-                        let mut piece = Piece::new(Some(me), own.kind, own.tile);
+                        let mut piece = Piece::new(Some(me), own.kind, own.placed().spot);
                         piece.health = own.health;
                         self.beats.push_back(Beat::Place(actor, Box::new(piece)));
                     }
@@ -486,7 +531,7 @@ impl Playback {
                     let found = found.map(|other| {
                         let piece = Piece {
                             health: other.health,
-                            ..Piece::new(other.owner, other.kind, other.tile)
+                            ..Piece::new(other.owner, other.kind, other.placed().spot)
                         };
                         (enemy, piece)
                     });
@@ -511,7 +556,7 @@ impl Playback {
                     self.beats.push_back(Beat::Note(note));
                 }
                 other => {
-                    self.beats.extend(economy(&other, me));
+                    self.beats.extend(economy(&other, now));
                     self.beats.push_back(Beat::Note(note));
                 }
             }
@@ -526,7 +571,7 @@ impl Playback {
         if let Some(tile) = place {
             self.beats.push_back(Beat::Move {
                 actor: passenger,
-                path: vec![tile],
+                path: vec![Place::ground(tile)],
                 stops: Vec::new(),
                 own: false,
             });
@@ -549,7 +594,7 @@ impl Playback {
         if craft.is_some() {
             self.beats.push_back(Beat::Move {
                 actor: passenger.actor,
-                path: vec![passenger.tile],
+                path: vec![Place::ground(passenger.tile)],
                 stops: Vec::new(),
                 own: false,
             });
@@ -663,8 +708,12 @@ impl Playback {
                 let mut done = (before / step).floor() as usize;
                 let mut within = before - done as f32 * step;
                 let mut moved = at - before;
+                let (was, mut puffs) = (piece.at, Vec::new());
                 while moved > 0. && done < path.len() {
-                    let goal = spot(path[done]);
+                    let goal = spot(path[done].tile);
+                    let layer = std::mem::replace(&mut piece.layer, path[done].layer);
+                    let look = change(layer, piece.layer);
+                    puffs.extend(look.map(|look| Signal::Puff(piece.at, look)));
                     let rest = step - within;
                     let part = moved.min(rest);
                     let share = if rest > 0. { part / rest } else { 1. };
@@ -685,6 +734,15 @@ impl Playback {
                     }
                 }
                 let place = piece.at;
+                let carries = piece.layer == Layer::Surface;
+                signals.append(&mut puffs);
+                if carries && was != place {
+                    // Aircraft on its deck come along.
+                    let riders = self.pieces.values_mut();
+                    for rider in riders.filter(|it| it.layer == Layer::Aboard && it.at == was) {
+                        rider.at = place;
+                    }
+                }
                 if let Some((_, found)) = stop {
                     if self.time < end {
                         return 0.;
@@ -717,41 +775,59 @@ impl Playback {
                 {
                     piece.aim = Some(angle(from, at));
                 }
-                let fires = before < AIM && self.time >= AIM;
-                if fires {
-                    if let Some(seen) = shot.shooter {
-                        let kept = self.pieces.entry(seen.actor);
-                        let piece = kept.or_insert_with(|| Piece::seen(&seen, None, false));
-                        piece.shots += 1;
-                        piece.weapon = Some(shot.weapon);
-                    }
-                    if let Some((seen, _, left)) = shot.target {
-                        if let Some(piece) = self.pieces.get_mut(&seen.actor) {
-                            piece.health = Some(left);
-                            if left > 0 {
-                                piece.act = (piece.act.0 + 1, "Hit");
-                            }
-                        }
-                        signals.push(Signal::Burst(Burst {
-                            at: spot(seen.tile),
+                let flight = match self.launches.get(shot.weapon.0) {
+                    Some(true) if from.is_some() && at.is_some() => MISSILE,
+                    _ => 0.,
+                };
+                if before < AIM
+                    && self.time >= AIM
+                    && let Some(seen) = shot.shooter
+                {
+                    let kept = self.pieces.entry(seen.actor);
+                    let piece = kept.or_insert_with(|| Piece::seen(&seen, None, false));
+                    piece.shots += 1;
+                    piece.weapon = Some(shot.weapon);
+                    if let (Some(from), Some(to), true) = (from, at, flight > 0.) {
+                        let target = shot.target.map_or(seen.layer, |(target, ..)| target.layer);
+                        signals.push(Signal::Flight(Flight {
+                            from: (from, seen.layer),
+                            to: (to, target),
                             weapon: shot.weapon,
-                            wide: false,
-                            killed: (left == 0).then_some((seen.kind, seen.owner)),
+                            seconds: flight,
                         }));
                     }
                 }
+                let lands = AIM + flight;
+                if before < lands
+                    && self.time >= lands
+                    && let Some((seen, _, left)) = shot.target
+                {
+                    if let Some(piece) = self.pieces.get_mut(&seen.actor) {
+                        piece.health = Some(left);
+                        if left > 0 {
+                            piece.act = (piece.act.0 + 1, "Hit");
+                        }
+                    }
+                    signals.push(Signal::Burst(Burst {
+                        at: spot(seen.tile),
+                        layer: seen.layer,
+                        weapon: shot.weapon,
+                        wide: false,
+                        killed: (left == 0).then_some((seen.kind, seen.owner)),
+                    }));
+                }
                 let killed = shot.target.filter(|(_, _, left)| *left == 0);
                 if let Some((seen, ..)) = killed {
-                    let gone = (self.time - AIM) / DESTROYED;
+                    let gone = (self.time - lands) / DESTROYED;
                     if let Some(piece) = self.pieces.get_mut(&seen.actor) {
                         piece.left = (1. - gone).clamp(0., 1.);
                     }
-                    if self.time >= SHOT + DESTROYED {
+                    if self.time >= SHOT + flight + DESTROYED {
                         self.pieces.remove(&seen.actor);
                     }
-                    SHOT + DESTROYED
+                    SHOT + flight + DESTROYED
                 } else {
-                    SHOT
+                    SHOT + flight
                 }
             }
             Beat::Blast(blast) => {
@@ -773,7 +849,10 @@ impl Playback {
                         piece.shots += 1;
                         piece.weapon = Some(blast.weapon);
                     }
-                    if let (Some(from), Some(to)) = (from, blast.at.map(spot)) {
+                    let ends = from.zip(blast.shooter).zip(blast.at);
+                    if let Some(((from, seen), at)) = ends {
+                        let to = (spot(at), Layer::Ground);
+                        let from = (from, seen.layer);
                         signals.push(Signal::Flight(Flight {
                             from,
                             to,
@@ -784,16 +863,17 @@ impl Playback {
                 }
                 let lands = AIM + FLIGHT;
                 if before < lands && self.time >= lands {
-                    let burst = |tile, wide, killed| {
+                    let burst = |tile, layer, wide, killed| {
                         Signal::Burst(Burst {
                             at: spot(tile),
+                            layer,
                             weapon: blast.weapon,
                             wide,
                             killed,
                         })
                     };
                     if let Some(at) = blast.at {
-                        signals.push(burst(at, true, None));
+                        signals.push(burst(at, Layer::Ground, true, None));
                     }
                     for (seen, _, left) in &blast.hits {
                         if let Some(piece) = self.pieces.get_mut(&seen.actor) {
@@ -803,9 +883,10 @@ impl Playback {
                             }
                         }
                         if *left == 0 {
-                            signals.push(burst(seen.tile, false, Some((seen.kind, seen.owner))));
+                            let killed = Some((seen.kind, seen.owner));
+                            signals.push(burst(seen.tile, seen.layer, false, killed));
                         } else if blast.at.is_none() {
-                            signals.push(burst(seen.tile, false, None));
+                            signals.push(burst(seen.tile, seen.layer, false, None));
                         }
                     }
                 }
@@ -929,6 +1010,7 @@ mod tests {
                 actor: Handle(0),
                 kind: Kind::Unit(rules::data::UnitId(0)),
                 tile,
+                layer: Layer::Ground,
                 health: Some(100),
                 rest: false,
                 suspended: false,
@@ -946,6 +1028,7 @@ mod tests {
                 owner: Some(PlayerId(1)),
                 kind: Kind::Unit(rules::data::UnitId(0)),
                 tile: Tile::new(6, 0),
+                layer: Layer::Ground,
                 health: Some(100),
                 in_sight: true,
                 claims: false,
@@ -970,7 +1053,7 @@ mod tests {
         let mut play = Playback::default();
         play.settle(&before);
         let step = |x, sighted| ShownStep {
-            tile: Tile::new(x, 0),
+            spot: Place::ground(Tile::new(x, 0)),
             sighted,
         };
         let event = ShownEvent::Moved {
@@ -978,7 +1061,7 @@ mod tests {
             actor: Handle(0),
             steps: vec![step(1, vec![]), step(2, vec![Handle(1)]), step(3, vec![])],
             contact: None,
-            stop: Tile::new(3, 0),
+            stop: Place::ground(Tile::new(3, 0)),
         };
         play.add(vec![Shown { number: 0, event }], &view(Tile::new(3, 0)));
         play
@@ -1031,6 +1114,7 @@ mod tests {
             owner: Some(PlayerId(1)),
             kind: Kind::Unit(rules::data::UnitId(0)),
             tile: Tile::new(x, 0),
+            layer: Layer::Ground,
         };
         let bursts = |shooter, target| {
             let mut play = Playback::default();
@@ -1053,5 +1137,56 @@ mod tests {
         assert!(hit.len() == 1 && hit[0].killed.is_none());
         let end = bursts(None, Some((seen(1, 6), 60, 0)));
         assert!(end[0].killed.is_some() && end[0].at == (6., 0.));
+    }
+
+    #[test]
+    fn a_landing_goes_down_on_its_last_tile_and_a_deck_takes_its_aircraft_along() {
+        let mut before = view(Tile::new(0, 0));
+        before.others.clear();
+        let mut rider = before.own[0].clone();
+        (rider.actor, rider.layer) = (Handle(5), Layer::Aboard);
+        before.own[0].layer = Layer::Surface;
+        before.own.push(rider);
+        let mut play = Playback::default();
+        play.settle(&before);
+        let step = |x, layer| ShownStep {
+            spot: Place::new(Tile::new(x, 0), layer),
+            sighted: vec![],
+        };
+        let moved = |actor, steps: Vec<ShownStep>| ShownEvent::Moved {
+            action: ActionNumber(1),
+            actor: Handle(actor),
+            stop: steps.last().unwrap().spot,
+            steps,
+            contact: None,
+        };
+        let sail = moved(0, vec![step(1, Layer::Surface), step(2, Layer::Surface)]);
+        play.add(
+            vec![Shown {
+                number: 0,
+                event: sail,
+            }],
+            &before,
+        );
+        play.play(1., 1.);
+        assert_eq!(play.pieces[&Handle(5)].at, (2., 0.));
+        let fly = moved(5, vec![step(3, Layer::Air), step(3, Layer::Ground)]);
+        play.add(
+            vec![Shown {
+                number: 1,
+                event: fly,
+            }],
+            &before,
+        );
+        let puffs = play
+            .play(2., 1.)
+            .into_iter()
+            .filter_map(|signal| match signal {
+                Signal::Puff(at, puff) => Some((at, puff)),
+                _ => None,
+            });
+        let wanted = [((2., 0.), Puff::TakeOff), ((3., 0.), Puff::TouchDown)];
+        assert_eq!(puffs.collect::<Vec<_>>(), wanted);
+        assert_eq!(play.pieces[&Handle(5)].layer, Layer::Ground);
     }
 }

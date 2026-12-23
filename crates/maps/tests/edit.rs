@@ -377,7 +377,7 @@ fn ships_need_water_and_aircraft_need_nothing() {
     assert_eq!(apply(&unit("fighter", 2, 2, 0)), Ok(()));
     assert_eq!(
         apply(&site("naval_yard", 6, 6, Some(0))),
-        Err(Refusal::Ground)
+        Err(Refusal::NoWater)
     );
     assert_eq!(apply(&site("naval_yard", 4, 2, Some(0))), Ok(()));
     // An aircraft starts above whatever is there.

@@ -213,6 +213,8 @@ pub fn built_in() -> Vec<Map> {
         include_str!("../data/tank_country.ron"),
         include_str!("../data/three_ways.ron"),
         include_str!("../data/high_pass.ron"),
+        include_str!("../data/island_chain.ron"),
+        include_str!("../data/two_ridges.ron"),
     ];
     let others = others.map(|text| read(text).expect("the built-in maps are correct"));
     [crossroads()].into_iter().chain(others).collect()

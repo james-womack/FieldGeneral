@@ -75,6 +75,7 @@ const MANY: &[(&str, u32)] = &[
     ("effect/rocket", 3),
     ("effect/missile", 2),
     ("effect/torpedo", 2),
+    ("effect/splash", 3),
     ("effect/dirt", 4),
     ("effect/shell", 4),
     ("effect/mushroom", 3),
@@ -183,7 +184,10 @@ impl Cue {
     /// The answer to an order that was just given.
     pub fn order(order: &GroupOrder<Actor>, unit: UnitId) -> Option<Self> {
         match order {
-            GroupOrder::Move { .. } => Some(Self::Moves(unit)),
+            GroupOrder::Move { .. }
+            | GroupOrder::Land { .. }
+            | GroupOrder::Dive { .. }
+            | GroupOrder::Surface { .. } => Some(Self::Moves(unit)),
             GroupOrder::Attack { .. } | GroupOrder::Bombard { .. } => Some(Self::Attacks(unit)),
             GroupOrder::Work {
                 job: rules::command::Job::Capture(_),
@@ -223,6 +227,7 @@ pub fn table(event: &ShownEvent, me: PlayerId, mine: impl Fn(Actor) -> bool) -> 
             contact.map(|_| Cue::Sighting)
         }
         ShownEvent::CargoLost { .. } => Some(Cue::Loss),
+        ShownEvent::SeenScan { .. } => Some(Cue::Sighting),
         ShownEvent::Spotted { seen, .. } if seen.kind.is_unit() && seen.owner != Some(me) => {
             Some(Cue::Sighting)
         }
@@ -282,6 +287,12 @@ pub fn small(puff: Puff) -> Option<(&'static str, f32)> {
         Puff::Taken => ("effect/capture", 0.8),
         Puff::Scan => ("effect/radar", 0.8),
         Puff::Found => ("effect/found", 0.6),
+        Puff::Ping => ("effect/sonar", 0.9),
+        Puff::TakeOff => ("effect/takeoff", 0.8),
+        Puff::TouchDown => ("effect/touchdown", 0.8),
+        Puff::Dive => ("effect/dive", 0.8),
+        Puff::Rise => ("effect/rise", 0.8),
+        Puff::Beach => ("effect/beach", 0.8),
     })
 }
 
@@ -539,6 +550,13 @@ fn everything(data: &Data) -> Vec<String> {
         "effect/capture",
         "effect/radar",
         "effect/found",
+        "effect/sonar",
+        "effect/takeoff",
+        "effect/touchdown",
+        "effect/dive",
+        "effect/rise",
+        "effect/beach",
+        "effect/sink",
     ];
     let menus = ["menu/move", "menu/choose", "menu/back", "menu/ready"];
     let steady = ["environment/field", "environment/water"];
@@ -1027,6 +1045,7 @@ mod tests {
             owner: Some(owner),
             kind: Kind::Unit(UnitId(0)),
             tile: Tile::new(1, 1),
+            layer: rules::board::Layer::Ground,
         };
         let shot = |shooter, target| {
             ShownEvent::Shot(SeenShot {

@@ -29,6 +29,7 @@ pub fn tone(terrain: Terrain) -> [u8; 3] {
         Terrain::Hill => [166, 150, 92],
         Terrain::Mountain => [128, 124, 120],
         Terrain::Urban => [168, 142, 126],
+        Terrain::Water => [74, 116, 142],
     }
 }
 

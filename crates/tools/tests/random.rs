@@ -42,6 +42,17 @@ fn enemies_in_the_woods_look_the_same_as_empty_woods() {
 }
 
 #[test]
+fn submarines_under_water_look_the_same_as_an_empty_sea() {
+    let results = each(0, 500, |seed| {
+        twin::compare_sea(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let passes: Result<Vec<usize>, String> = results.into_iter().collect();
+    let passes = passes.unwrap_or_else(|error| panic!("{error}"));
+    let near = passes.iter().filter(|&&passes| passes > 2).count();
+    assert!(near > 250, "too few came near the shore: {near}");
+}
+
+#[test]
 fn a_hidden_economy_looks_the_same_as_an_idle_one() {
     let results = each(0, 500, |seed| {
         twin::compare_economy(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
@@ -74,6 +85,6 @@ fn twenty_matches_give_the_stored_fingerprint() {
     let found = Fingerprint::of(&ends).to_string();
     assert_eq!(
         found,
-        "525ca7634bfd7105fb9193655cdf1d94c6fdb7273d78860f91b3077b8ef6cd27"
+        "1d1508a2cfb3257d6177ae09ec0f2b5888b95eeaebb06544da33f772399022cd"
     );
 }

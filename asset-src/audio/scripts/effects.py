@@ -289,6 +289,70 @@ def radar():
     return room(mix(1.8, *parts), 0.8, 0.35)
 
 
+def sonar():
+    """A submarine's ping, clear and long, that comes back faintly from far away."""
+    def ping(loud):
+        at = span(1.5)
+        return (np.sin(2 * np.pi * 1180 * at) + 0.25 * np.sin(2 * np.pi * 2360 * at)) * fall(1.5, 0.22 * loud, 0.006)
+    return room(mix(2.6, (0, 1, ping(1)), (0.75, 0.32, ping(0.8)), (1.35, 0.14, ping(0.7))), 1.2, 0.3)
+
+
+def takeoff():
+    """Engines run up and the aircraft is gone overhead."""
+    at = span(1.7)
+    up = np.minimum(at / 0.75, 1) ** 2 * np.minimum((1.7 - at) / 0.8, 1)
+    whine = np.sin(2 * np.pi * np.cumsum(420 + 900 * np.minimum(at / 1.1, 1)) / RATE)
+    return mix(1.7, (0, 1, band(noise(1.7), 160, 3600) * up), (0, 0.18, whine * up))
+
+
+def touchdown():
+    """Tires squeal twice, and the engines run down."""
+    squeal = lambda high: band(noise(0.18), high, high * 1.5) * fall(0.18, 0.05, 0.01)
+    run = band(noise(1.3), 120, 2200) * fall(1.3, 0.3, 0.12)
+    return mix(1.6, (0.1, 1, run), (0.05, 0.6, squeal(1500)), (0.2, 0.45, squeal(1700)), (0.05, 0.5, slide(0.2, 120, 55, 0.05) * fall(0.2, 0.05)))
+
+
+def bubbles(count, first, last, up):
+    """Small round tones, each rising, at random moments."""
+    return [(odd.uniform(first, last), odd.uniform(0.15, 0.5), slide(0.14, high, high * up, 0.05) * fall(0.14, 0.03, 0.01))
+            for high in odd.uniform(180, 520, count)]
+
+
+def dive():
+    """Two calls of the klaxon, then air leaves the tanks."""
+    at = span(0.34)
+    horn = warm(np.sin(2 * np.pi * np.cumsum(230 + 190 * np.minimum(at / 0.2, 1)) / RATE) * (1 + 0.5 * np.sin(2 * np.pi * 47 * at)), 2) * fall(0.34, 0.3, 0.02)
+    air = band(noise(1.3), 300, 3000) * fall(1.3, 0.35, 0.15)
+    return room(mix(2.4, (0, 0.6, horn), (0.42, 0.6, horn), (0.8, 0.8, air), *bubbles(16, 1.0, 2.2, 0.6)), loud=0.2)
+
+
+def rise():
+    """Bubbles, and water that runs off the hull."""
+    water = band(noise(1.4), 250, 3800) * np.hanning(int(1.4 * RATE))
+    return mix(1.9, *bubbles(18, 0, 0.9, 1.8), (0.4, 0.9, water), (0.45, 0.5, slide(0.4, 60, 110, 0.1) * fall(0.4, 0.15, 0.08)))
+
+
+def beach():
+    """A wave breaks and the hull grinds over sand."""
+    wave = band(noise(1.1), 200, 2600) * np.hanning(int(1.1 * RATE))
+    sand = band(noise(0.8), 500, 2200) * (0.6 + 0.4 * np.sin(2 * np.pi * 23 * span(0.8))) * fall(0.8, 0.25, 0.05)
+    return mix(1.7, (0, 0.8, wave), (0.5, 0.8, sand), (0.5, 0.7, slide(0.4, 95, 45, 0.08) * fall(0.4, 0.09)))
+
+
+def splash(n):
+    """A shell throws up a column of water, which rains down again."""
+    rain = band(noise(1.3), 900, 6000) * np.minimum(span(1.3) / 0.35, 1) * fall(1.3, 0.28)
+    return mix(1.7, (0, 1, boom(0.6, 44 + 6 * n, 0.07)), (0.02, 0.8, band(noise(0.7), 250, 2600) * fall(0.7, 0.13, 0.02)), (0.25, 0.4, rain))
+
+
+def sink():
+    """Steel groans, and the last air comes up."""
+    at = span(1.5)
+    groan = warm(np.sin(2 * np.pi * np.cumsum(92 - 26 * at / 1.5 + 5 * np.sin(2 * np.pi * 2.3 * at)) / RATE), 3) * fall(1.5, 0.6, 0.2)
+    air = band(noise(1.8), 120, 1300) * fall(1.8, 0.6, 0.4)
+    return room(mix(2.8, (0, 0.6, groan), (0.4, 0.7, air), *bubbles(30, 0.7, 2.6, 1.7)), 0.8, 0.25)
+
+
 ALL = {
     'effect/rifle': lambda n: burst(3, 0.1, half=0.014 + 0.002 * n),
     'effect/machine-gun': lambda n: burst(8 + n, 0.066, half=0.016, body=90 + 8 * n),
@@ -334,11 +398,19 @@ ALL = {
     'effect/claim': lambda n: pump(),
     'effect/capture': lambda n: flag(),
     'effect/radar': lambda n: radar(),
+    'effect/sonar': lambda n: sonar(),
+    'effect/takeoff': lambda n: takeoff(),
+    'effect/touchdown': lambda n: touchdown(),
+    'effect/dive': lambda n: dive(),
+    'effect/rise': lambda n: rise(),
+    'effect/beach': lambda n: beach(),
+    'effect/splash': splash,
+    'effect/sink': lambda n: sink(),
     'effect/found': lambda n: tone([1319, 1319], 0.13, 0.05),
 }
 MANY = {'effect/rifle': 4, 'effect/machine-gun': 3, 'effect/sniper': 2, 'effect/cannon': 3, 'effect/heavy-gun': 3,
         'effect/mortar': 2, 'effect/rocket': 3, 'effect/missile': 2, 'effect/torpedo': 2, 'effect/dirt': 4, 'effect/shell': 4,
-        'effect/mushroom': 3, 'effect/wreck': 3, 'effect/kit': 3, 'effect/build': 3, 'effect/repair': 2, 'effect/collapse': 2}
+        'effect/splash': 3, 'effect/mushroom': 3, 'effect/wreck': 3, 'effect/kit': 3, 'effect/build': 3, 'effect/repair': 2, 'effect/collapse': 2}
 MANY |= {name: 2 for name in ALL if name.startswith('move/')}
 
 if __name__ == '__main__':

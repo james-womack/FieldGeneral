@@ -3,7 +3,7 @@
 
 use rules::{
     actor::{Kind, Opening},
-    board::{Direction, Tile},
+    board::{Direction, Layer, Tile},
     combat::aim,
     command::{GroupOrder, Handle, Job, OrderNumber, Reason},
     data::{Ability, Building, Data, UnitId},
@@ -32,13 +32,17 @@ pub enum Deed {
     },
     /// Lets a passenger off on this tile.
     Unload(Handle, Tile),
+    /// Flies to this Airfield or Carrier and touches down.
+    Land(Tile),
+    Dive,
+    Surface,
 }
 
 impl Deed {
     /// Whether it can never be undone, so it takes a second press (12.14).
     fn is_final(self, view: &View) -> bool {
         match self {
-            Self::Work(_) | Self::Claim => false,
+            Self::Work(_) | Self::Claim | Self::Land(_) | Self::Dive | Self::Surface => false,
             Self::Repair(target) => {
                 let mut own = view.own.iter();
                 own.any(|it| it.actor == target && it.kind.is_unit())
@@ -52,8 +56,19 @@ impl Deed {
         }
     }
 
-    fn order(self, actor: Handle, exit: Option<Direction>) -> GroupOrder<Handle> {
-        match self {
+    /// `None` if a landing is no longer possible.
+    fn order(
+        self,
+        data: &Data,
+        view: &View,
+        own: &Own,
+        exit: Option<Direction>,
+    ) -> Option<GroupOrder<Handle>> {
+        let actor = own.actor;
+        Some(match self {
+            Self::Land(tile) => return landing(data, view, own, tile),
+            Self::Dive => GroupOrder::Dive { actor },
+            Self::Surface => GroupOrder::Surface { actor },
             Self::Work(job) => GroupOrder::Work { actor, job },
             Self::Claim => GroupOrder::Claim { actor },
             Self::Repair(target) => GroupOrder::Repair { actor, target },
@@ -74,7 +89,7 @@ impl Deed {
                 passenger,
                 at,
             },
-        }
+        })
     }
 
     /// The tile it is about, if that is not the actor's own.
@@ -83,12 +98,18 @@ impl Deed {
             Self::Board { passenger, craft } if passenger == actor => craft,
             Self::Board { passenger, .. } => passenger,
             Self::Repair(target) => target,
-            Self::Unload(_, at) => return Some(at),
+            Self::Unload(_, at) | Self::Land(at) => return Some(at),
             _ => return None,
         };
         let mut own = view.own.iter();
         own.find(|it| it.actor == other).map(|it| it.tile)
     }
+}
+
+/// The order that lands an aircraft on this tile, if it can.
+fn landing(data: &Data, view: &View, own: &Own, at: Tile) -> Option<GroupOrder<Handle>> {
+    let mut all = orders::landings(data, view, own).into_iter();
+    all.find(|(tile, _)| *tile == at).map(|(_, order)| order)
 }
 
 /// Every deed to offer for this actor in the player's own turn, with what stands in its way now.
@@ -128,8 +149,29 @@ pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)>
                 }
             }
         }
-        if orders::claims(view, own) {
+        if orders::claims(data, view, own) {
             found.push(free(Deed::Claim));
+        }
+        let landings = orders::landings(data, view, own).into_iter();
+        found.extend(landings.map(|(tile, _)| free(Deed::Land(tile))));
+        let values = own.kind.unit().map(|unit| data.unit_values(unit));
+        if values.is_some_and(|unit| unit.can(Ability::Dive)) {
+            let (deed, cost) = match own.layer {
+                Layer::Submerged => (Deed::Surface, data.match_values.surface_ap),
+                _ => (Deed::Dive, data.match_values.dive_ap),
+            };
+            let block = if ap < cost {
+                Some(Reason::NotEnoughAp)
+            } else if orders::depth(data, view, own).is_none() {
+                Some(Reason::CannotDive)
+            } else {
+                None
+            };
+            found.push((deed, block));
+        }
+        if values.is_some_and(|unit| unit.can(Ability::Sonar)) {
+            let block = (!orders::can_scan(data, own)).then_some(Reason::NotEnoughAp);
+            found.push((Deed::Scan, block));
         }
         for order in orders::boards(data, view, own) {
             if let GroupOrder::Board {
@@ -172,7 +214,7 @@ pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)>
                 found.push((Deed::Upgrade, block));
             }
             if building == Building::Radar {
-                let block = (!orders::can_scan(own)).then_some(Reason::NotEnoughAp);
+                let block = (!orders::can_scan(data, own)).then_some(Reason::NotEnoughAp);
                 found.push((Deed::Scan, block));
             }
         }
@@ -193,7 +235,9 @@ pub enum Aim {
     At(Handle, usize),
     Ground(Tile, usize),
     /// Lets this passenger off there.
-    Land(Tile, Handle),
+    Off(Tile, Handle),
+    /// Touches down there.
+    Land(Tile),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -225,6 +269,10 @@ pub enum Preview {
     },
     /// A passenger gets off at the pointed tile.
     Unload(Handle, Tile),
+    /// The selected aircraft lands on the pointed tile.
+    Land(Tile),
+    /// Someone of the player's stands there too.
+    Select(Handle),
     NoAttack(Handle, NoAttack),
     /// The selected unit has nothing left to do with this target.
     Finished,
@@ -295,7 +343,7 @@ impl Hand {
         self.selected = self.selected.filter(exists);
         self.held = self.held.filter(|aim| match aim {
             Aim::At(target, _) => exists(target),
-            Aim::Ground(..) | Aim::Land(..) => true,
+            Aim::Ground(..) | Aim::Off(..) | Aim::Land(..) => true,
         });
         self.asked = None;
     }
@@ -307,7 +355,7 @@ impl Hand {
         if !offered.contains(&(deed, None)) {
             return None;
         }
-        let order = deed.order(own.actor, self.exit);
+        let order = deed.order(data, view, own, self.exit)?;
         self.held = None;
         if deed.is_final(view) && self.asked.replace(deed) != Some(deed) {
             return None;
@@ -350,12 +398,17 @@ impl Hand {
         let (Some(tile), Some(own)) = (self.pointed, self.own(view)) else {
             return Vec::new();
         };
-        if own.tile == tile || view.turn.is_none() || own.kind.is_building() {
+        // An aircraft also deals with whatever is right below it.
+        let here = own.tile == tile;
+        if here && own.layer == Layer::Ground || view.turn.is_none() || own.kind.is_building() {
             return Vec::new();
         }
         let enemies = enemies_at(view, tile);
         let unit = enemies.iter().find(|enemy| enemy.kind.is_unit());
         if self.able(view).is_none() {
+            if here {
+                return Vec::new();
+            }
             return unit.map(|_| Preview::Finished).into_iter().collect();
         }
         let (mut attacks, mut limit) = (Vec::new(), None);
@@ -379,7 +432,7 @@ impl Hand {
             if values.blast.is_none() || !visible_tiles(data, view).contains(&tile) {
                 continue;
             }
-            match aim(data, &view.board, values, own.tile, tile) {
+            match aim(data, &view.board, values, own.placed(), tile) {
                 Ok(()) => {
                     let hits = preview::blast(data, view, own, weapon, tile);
                     let good = hits.iter().any(|hit| !hit.own);
@@ -397,14 +450,25 @@ impl Hand {
                 Err(_) => {}
             }
         }
-        let mut options: Vec<_> = attacks
+        let mine = self.pick(view, tile).filter(|_| !here);
+        let lands = landing(data, view, own, tile).filter(|_| !here);
+        let mut options: Vec<_> = lands
+            .map(|_| Preview::Land(tile))
             .into_iter()
-            .map(|(enemy, found)| Preview::Attack(enemy, found))
+            .chain(
+                attacks
+                    .into_iter()
+                    .map(|(enemy, found)| Preview::Attack(enemy, found)),
+            )
             .chain(blasts)
+            .chain(mine.map(Preview::Select))
             .collect();
         let mut through = self.waypoints.clone();
         through.push(tile);
-        let way = preview::route(data, view, own, &through).filter(|_| unit.is_none());
+        let way = match here {
+            true => None,
+            false => preview::route(data, view, own, &through),
+        };
         if let Some(found) = way {
             // Whoever can take a building most likely wants to go there.
             let takes = matches!(own.kind, Kind::Unit(it) if data.unit_values(it).can_capture());
@@ -420,7 +484,7 @@ impl Hand {
         }));
         // Firing at nobody is allowed, but hardly ever meant.
         options.extend(wide);
-        if options.is_empty() {
+        if options.is_empty() && !here {
             let far = || preview::blocked(data, view, own, tile).map(Preview::NoMove);
             options.extend(limit.or_else(far));
         }
@@ -431,11 +495,30 @@ impl Hand {
     pub fn press(&mut self, data: &Data, view: &View) -> Option<GroupOrder<Handle>> {
         let tile = self.pointed?;
         self.asked = None;
-        if let Some(actor) = self.pick(view, tile) {
+        let preview = self.preview(data, view);
+        let acts = matches!(
+            preview,
+            Some(
+                Preview::Attack(..)
+                    | Preview::Blast { .. }
+                    | Preview::Land(_)
+                    | Preview::Move(_)
+                    | Preview::Unload(..)
+            )
+        );
+        if let Some(actor) = self.pick(view, tile).filter(|_| !acts) {
             self.select(Some(actor));
             return None;
         }
-        match self.preview(data, view) {
+        match preview {
+            Some(Preview::Land(at)) => {
+                let aim = Aim::Land(at);
+                if self.held.replace(aim) != Some(aim) {
+                    return None;
+                }
+                self.held = None;
+                landing(data, view, self.own(view)?, at)
+            }
             Some(Preview::Attack(target, found)) => {
                 let aim = Aim::At(target, found.weapon);
                 if self.held.replace(aim) != Some(aim) {
@@ -461,7 +544,7 @@ impl Hand {
                 })
             }
             Some(Preview::Unload(passenger, at)) => {
-                let aim = Aim::Land(at, passenger);
+                let aim = Aim::Off(at, passenger);
                 if self.held.replace(aim) != Some(aim) {
                     return None;
                 }
@@ -494,7 +577,7 @@ impl Hand {
     /// An own unit or building to select at this tile. Pressing again picks what else is there.
     fn pick(&self, view: &View, tile: Tile) -> Option<Handle> {
         let mut here: Vec<&Own> = view.own.iter().filter(|own| own.tile == tile).collect();
-        here.sort_by_key(|own| own.kind.is_building());
+        here.sort_by_key(|own| (own.kind.is_building(), order(own.layer)));
         let at = here.iter().position(|own| Some(own.actor) == self.selected);
         match at {
             Some(at) => here.get(at + 1).or(here.first()).map(|own| own.actor),
@@ -543,6 +626,17 @@ impl Hand {
     }
 }
 
+/// Who comes first where several share a tile: from the top down, and whoever is aboard after its
+/// ship.
+fn order(layer: Layer) -> u8 {
+    match layer {
+        Layer::Air => 0,
+        Layer::Ground | Layer::Surface => 1,
+        Layer::Aboard => 2,
+        Layer::Submerged => 3,
+    }
+}
+
 /// Everything of others in sight there, whether or not a weapon could harm it.
 fn enemies_at(view: &View, tile: Tile) -> Vec<&Other> {
     let others = view.others.iter();
@@ -573,6 +667,7 @@ mod tests {
             actor: Handle(actor),
             kind: unit(&data, id),
             tile: Tile::new(x, 0),
+            layer: Layer::Ground,
             health: Some(100),
             rest: false,
             suspended: false,
@@ -595,6 +690,7 @@ mod tests {
             owner: Some(PlayerId(1)),
             kind,
             tile: Tile::new(x, 0),
+            layer: Layer::Ground,
             health,
             in_sight: true,
             claims: false,
@@ -623,6 +719,7 @@ mod tests {
                 group: GroupNumber(1),
                 actions: vec![],
                 scanned: vec![],
+                pinged: vec![],
             }),
             next_command: 0,
             hq: Handle(9),
