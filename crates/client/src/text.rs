@@ -74,7 +74,7 @@ impl<'de> Deserialize<'de> for Words {
 
 words! {
     title north neutral ready_title ready_note ready wait_title
-    end end_unused undo undo_list undo_nothing next capture rest wake skip go_on
+    end end_unused undo undo_list undo_nothing redo_nothing next capture rest wake skip go_on
     your_turn waiting connection_lost no_timer ticks_left
     health ap points remaining frozen speed sight weapon_range of span land cover cover_value entry hidden move_land move_open move_hidden last_seen resting skipped attacked
     out_of_ap capture_half occupied

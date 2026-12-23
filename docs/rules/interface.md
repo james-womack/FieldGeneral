@@ -20,7 +20,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 
 **12.3** The first playtest fully supports gamepad as well as mouse and keyboard. Every action works on a gamepad alone, and on mouse and keyboard. Nothing depends on hover, precise pointing or a chord that only one device has.
 
-- Changing device mid-match is allowed at any time. Button prompts follow the device last used.
+- Changing device mid-match is allowed at any time. Button prompts follow the device last used, with the names and signs of an Xbox or a PlayStation controller.
 - The gamepad moves a tile cursor that snaps to tiles, units and timeline entries. Whatever a mouse shows on hover, the cursor shows on focus.
 - On a [shared device](visibility.md#playback) players may share one controller or use one each. Only the player in control can give input.
 

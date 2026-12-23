@@ -48,7 +48,7 @@ use crate::{
     desk::Desk,
     focus::Focus,
     hand::Deed,
-    input::{Action, OnPad, Pressed},
+    input::{Action, Device, Pressed},
     link::{Link, News, data_folder},
     menu::{Choice, Menu},
     settings::Settings,
@@ -164,7 +164,7 @@ fn main() {
         .init_resource::<UiScale>()
         .init_resource::<Link>()
         .init_resource::<Focus>()
-        .init_resource::<OnPad>()
+        .init_resource::<Device>()
         .init_resource::<Pressed>()
         .init_resource::<portrait::Portraits>()
         .init_resource::<Desk>()

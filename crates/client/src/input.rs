@@ -81,9 +81,76 @@ pub enum Action {
 #[derive(Default, Resource)]
 pub struct Pressed(pub Vec<Action>);
 
-/// Whether the player last used a gamepad, for the names on the buttons.
-#[derive(Default, Resource, PartialEq)]
-pub struct OnPad(pub bool);
+/// What the player last used, for the names on the buttons.
+#[derive(Clone, Copy, Debug, Default, Resource, PartialEq, Eq)]
+pub enum Device {
+    #[default]
+    Keys,
+    /// Any gamepad without names of its own here.
+    Xbox,
+    DualShock,
+    DualSense,
+}
+
+impl Device {
+    pub fn is_pad(self) -> bool {
+        self != Device::Keys
+    }
+
+    /// The kind of a gamepad, by the numbers that it gives over USB and Bluetooth.
+    fn of(vendor: Option<u16>, product: Option<u16>) -> Device {
+        const SONY: u16 = 0x054c;
+        match (vendor, product) {
+            // Both models of the PlayStation 4 and its wireless adapter.
+            (Some(SONY), Some(0x05c4 | 0x09cc | 0x0ba0)) => Device::DualShock,
+            (Some(SONY), _) => Device::DualSense,
+            _ => Device::Xbox,
+        }
+    }
+
+    /// The name of a button that an Xbox gamepad calls `name`. The four signs of a PlayStation
+    /// are drawn, see [`Shape`].
+    fn name(self, name: &'static str) -> &'static str {
+        if !matches!(self, Device::DualShock | Device::DualSense) {
+            return name;
+        }
+        match name {
+            "A" => "✕",
+            "B" => "○",
+            "X" => "□",
+            "hold X" => "hold □",
+            "Y" => "△",
+            "LB" => "L1",
+            "RB" => "R1",
+            "View" if self == Device::DualShock => "Share",
+            "View" => "Create",
+            "Menu" => "Options",
+            _ => name,
+        }
+    }
+}
+
+/// The signs on a PlayStation's buttons, which the fonts of the game do not have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    Cross,
+    Circle,
+    Square,
+    Triangle,
+}
+
+impl Shape {
+    pub const ALL: [Shape; 4] = [Shape::Cross, Shape::Circle, Shape::Square, Shape::Triangle];
+
+    pub fn sign(self) -> char {
+        match self {
+            Shape::Cross => '✕',
+            Shape::Circle => '○',
+            Shape::Square => '□',
+            Shape::Triangle => '△',
+        }
+    }
+}
 
 const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::Enter, Action::Confirm, "Enter"),
@@ -163,7 +230,12 @@ const HOLD: f32 = 0.4;
 const EDGE: f32 = 2.;
 
 /// The key or gamepad button to show on a button.
-pub fn key(action: Action, pad: bool) -> Option<&'static str> {
+pub fn key(action: Action, device: Device) -> Option<&'static str> {
+    let name = key_of(action, device.is_pad())?;
+    Some(device.name(name))
+}
+
+fn key_of(action: Action, pad: bool) -> Option<&'static str> {
     // Skipping and going on are on the main button there, as nothing else can be done meanwhile.
     match (action, pad) {
         (Action::Undo, false) => return Some("U"),
@@ -229,11 +301,11 @@ pub fn read_keys(
     mut settings: ResMut<Settings>,
     mut undo: Local<Hold>,
     mut since_ctrl: Local<f32>,
-    mut pad: ResMut<OnPad>,
+    mut device: ResMut<Device>,
     mut pressed: ResMut<Pressed>,
 ) {
     if keys.get_just_pressed().next().is_some() {
-        pad.set_if_neq(OnPad(false));
+        device.set_if_neq(Device::Keys);
     }
     if menu.editing.is_some() {
         for key in typed.read().filter(|key| key.state.is_pressed()) {
@@ -333,7 +405,7 @@ pub fn read_pad(
     mut settings: ResMut<Settings>,
     mut undo: Local<Hold>,
     mut stick: Local<Option<(i32, f32)>>,
-    mut on_pad: ResMut<OnPad>,
+    mut device: ResMut<Device>,
     mut pressed: ResMut<Pressed>,
 ) {
     let time = time.delta_secs();
@@ -388,7 +460,22 @@ pub fn read_pad(
     let zoom =
         f32::from(any(GamepadButton::LeftTrigger2)) - f32::from(any(GamepadButton::RightTrigger2));
     if pressed.0.len() > before || right.length() > 0.2 || zoom != 0. {
-        on_pad.set_if_neq(OnPad(true));
+        // Two people may use different ones.
+        let used = |pad: &&Gamepad| {
+            let sticks = pad.left_stick().length().max(pad.right_stick().length());
+            sticks > 0.2 || pad.get_pressed().next().is_some()
+        };
+        if let Some(pad) = pads.iter().find(used) {
+            device.set_if_neq(Device::of(pad.vendor_id(), pad.product_id()));
+        } else {
+            // A button let go, such as the one for undo.
+            let changed = pads
+                .iter()
+                .find(|pad| pad.get_just_released().next().is_some());
+            if let Some(pad) = changed {
+                device.set_if_neq(Device::of(pad.vendor_id(), pad.product_id()));
+            }
+        }
     }
     if menu.editing.is_some() {
         for action in pressed.0.drain(before..) {
@@ -425,7 +512,7 @@ pub fn read_mouse(
     mut desk: ResMut<Desk>,
     mut last: Local<Option<Vec2>>,
     mut drag: Local<Drag>,
-    mut on_pad: ResMut<OnPad>,
+    mut device: ResMut<Device>,
     mut pressed: ResMut<Pressed>,
 ) {
     let on_panel = hover
@@ -435,7 +522,7 @@ pub fn read_mouse(
     let moved = place != *last;
     *last = place;
     if moved || buttons.get_just_pressed().next().is_some() {
-        on_pad.set_if_neq(OnPad(false));
+        device.set_if_neq(Device::Keys);
     }
     let bench = menu.editor().filter(|_| menu.page.is_none());
     let board = bench.map(|bench| &bench.board);
@@ -552,7 +639,39 @@ mod tests {
             Action::Menu,
             Action::Panels,
         ] {
-            assert!(key(action, false).is_some() && key(action, true).is_some());
+            for device in [
+                Device::Keys,
+                Device::Xbox,
+                Device::DualShock,
+                Device::DualSense,
+            ] {
+                assert!(key(action, device).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn a_gamepad_is_known_and_its_own_buttons_are_named() {
+        let of = |vendor, product| Device::of(Some(vendor), Some(product));
+        assert_eq!(of(0x045e, 0x028e), Device::Xbox);
+        assert_eq!(of(0x054c, 0x0ce6), Device::DualSense);
+        assert_eq!(of(0x054c, 0x0df2), Device::DualSense);
+        assert_eq!(of(0x054c, 0x09cc), Device::DualShock);
+        assert_eq!(Device::of(None, None), Device::Xbox);
+        assert_eq!(key(Action::Confirm, Device::Xbox), Some("A"));
+        assert_eq!(key(Action::Confirm, Device::DualSense), Some("✕"));
+        assert_eq!(key(Action::Undo, Device::DualSense), Some("□"));
+        assert_eq!(key(Action::End, Device::DualSense), Some("Create"));
+        assert_eq!(key(Action::End, Device::DualShock), Some("Share"));
+        // Every name of an Xbox gamepad has another one here, but for the sticks and the pad.
+        for (button, _, name) in PAD {
+            let same = Device::DualSense.name(name) == *name;
+            use GamepadButton::*;
+            let shared = matches!(
+                button,
+                RightThumb | LeftThumb | DPadUp | DPadRight | DPadDown | DPadLeft
+            );
+            assert_eq!(same, shared, "{name}");
         }
     }
 

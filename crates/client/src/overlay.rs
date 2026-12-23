@@ -430,8 +430,11 @@ fn paint(marks: &Marks, corner: Tile, wide: usize, high: usize) -> Vec<u8> {
         });
     }
     if let Some(tile) = marks.pointed {
-        canvas.tile(tile, |x, y| {
-            (1..3).contains(&edge(x, y)).then_some([1., 1., 1., 0.65])
+        // White between dark lines, to stand out on every land. A gamepad has no other pointer.
+        canvas.tile(tile, |x, y| match edge(x, y) {
+            1..4 => Some([1., 1., 1., 0.95]),
+            0 | 4 => Some([0., 0., 0., 0.55]),
+            _ => None,
         });
     }
     if let Some(tile) = marks.selected {

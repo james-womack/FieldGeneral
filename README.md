@@ -24,18 +24,18 @@ Show reachable tiles, path cost, target preview and the visible initiative list.
 
 **Exit test** — Finish a match from either side without developer controls.
 
-**Play it** — Run `cargo run --release --locked -p client`. Every button shows its key or gamepad button.
+**Play it** — Run `cargo run --release --locked -p client`. Every button shows its key or gamepad button, with the signs of the controller in use: Xbox, PlayStation 4 or PlayStation 5. Steam may present a PlayStation controller as an Xbox one. Turn off Steam Input for the game to see its own signs.
 
-| | Mouse and keyboard | Gamepad |
-| --- | --- | --- |
-| Select, then preview, then press again to act | Click, or arrows and Enter | D-pad or left stick and A |
-| Cancel | Right click or Escape | B |
-| Next unit | Tab | RB |
-| Undo, or hold for the list | U | X |
-| End turn | E | View |
-| Reach the other buttons | G | Y |
-| Menu | M | Menu |
-| Move, turn and zoom the camera | Drag or screen edge, Z and X, wheel | Right stick, press it, LT and RT |
+| | Mouse and keyboard | Xbox | PlayStation |
+| --- | --- | --- | --- |
+| Select, then preview, then press again to act | Click, or arrows and Enter | D-pad or left stick and A | The same and ✕ |
+| Cancel | Right click or Escape | B | ○ |
+| Next unit | Tab | RB | R1 |
+| Undo, or hold for the list | U | X | □ |
+| End turn | E | View | Create, or Share on PS4 |
+| Reach the other buttons | G | Y | △ |
+| Menu | M | Menu | Options |
+| Move, turn and zoom the camera | Drag or screen edge, Z and X, wheel | Right stick, press it, LT and RT | Right stick, press it, L2 and R2 |
 
 With two players at one screen, only music and menu sounds play, so no sound gives anything away. Turn on **Headphones** in the lobby to hear everything. Volume sliders are under **Settings**, **Sound**.
 

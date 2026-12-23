@@ -14,6 +14,7 @@
     undo: "Undo",
     undo_list: "Undo list",
     undo_nothing: "Nothing to undo",
+    redo_nothing: "Nothing to redo",
     next: "Next unit",
     capture: "Capture",
     rest: "Rest",

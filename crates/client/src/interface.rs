@@ -38,7 +38,7 @@ use crate::{
     desk::{Desk, Note, Screen, kind_name, scene, why},
     focus::Focus,
     hand::{Aim, Deed, Preview, deeds},
-    input::{Action, OnPad, Pressed, key},
+    input::{Action, Device, Pressed, Shape, key},
     land::Land,
     menu::{Choice, Line, Menu, Page, speed_name},
     picture::Picture,
@@ -125,7 +125,9 @@ pub struct Art {
     /// Slanted warning stripes, one repeat.
     stripes: Handle<Image>,
     emblems: [Handle<Image>; 8],
-    pub pad: bool,
+    /// The signs of a PlayStation's buttons.
+    signs: [Handle<Image>; 4],
+    pub device: Device,
 }
 
 pub fn setup(
@@ -140,7 +142,8 @@ pub fn setup(
         stencil: server.load("fonts/BlackOpsOne-Regular.ttf"),
         stripes: images.add(stripes()),
         emblems: Side::ALL.map(|side| images.add(emblem(side))),
-        pad: false,
+        signs: Shape::ALL.map(|shape| images.add(sign(shape))),
+        device: Device::Keys,
     });
     let at = |panel, node| (panel, node, Pickable::IGNORE);
     let row = |justify| Node {
@@ -501,9 +504,9 @@ pub fn scroll(
 }
 
 /// Names on buttons follow the device that was used last.
-pub fn device(pad: Res<OnPad>, mut art: ResMut<Art>) {
-    if art.pad != pad.0 {
-        art.pad = pad.0;
+pub fn device(device: Res<Device>, mut art: ResMut<Art>) {
+    if art.device != *device {
+        art.device = *device;
     }
 }
 
@@ -515,35 +518,56 @@ const BACK: Color = Color::srgb(0.05, 0.058, 0.043);
 
 /// Eight shapes that differ without their color.
 fn emblem(side: Side) -> Image {
+    drawn(|x, y| match side {
+        Side::Blue => {
+            let angle = x.atan2(-y).rem_euclid(std::f32::consts::TAU / 5.);
+            let point = (angle - std::f32::consts::TAU / 10.).abs() / (std::f32::consts::TAU / 10.);
+            x.hypot(y) - (0.42 + 0.53 * point.powf(1.4))
+        }
+        Side::Red => x.abs() + y.abs() - 0.92,
+        Side::Green => x.hypot(y) - 0.8,
+        Side::Purple => (x.abs() * 1.7 - (y + 0.85)).max(y - 0.72) * 0.7,
+        Side::Orange => x.abs().max(y.abs()) - 0.72,
+        // A cross.
+        Side::Yellow => {
+            let (x, y) = (x.abs(), y.abs());
+            (x.max(y) - 0.86).max(x.min(y) - 0.3)
+        }
+        Side::Pink => {
+            (x.abs().max(x.abs() * 0.5 + y.abs() * 0.87) - 0.78).max(-(x.hypot(y) - 0.34))
+        }
+        // A crescent.
+        Side::Black => (x.hypot(y) - 0.86).max(-((x - 0.42).hypot(y + 0.12) - 0.66)),
+    })
+}
+
+/// The outline of a sign on a PlayStation's button.
+fn sign(shape: Shape) -> Image {
+    const THICK: f32 = 0.11;
+    drawn(|x, y| match shape {
+        Shape::Cross => {
+            let (along, across) = ((x + y).abs() / 1.4143, (x - y).abs() / 1.4143);
+            along.min(across).max(along.max(across) - 0.98) - THICK
+        }
+        Shape::Circle => (x.hypot(y) - 0.78).abs() - THICK,
+        Shape::Square => (x.abs().max(y.abs()) - 0.7).abs() - THICK,
+        Shape::Triangle => {
+            // Three sides, each as far from the middle.
+            let y = y - 0.2;
+            ((x.abs() * 0.866 - y * 0.5).max(y) - 0.48).abs() - THICK
+        }
+    })
+}
+
+/// A white picture of a shape. `away` is below 0 inside it, for places from -1 to 1.
+fn drawn(away: impl Fn(f32, f32) -> f32) -> Image {
     const SIZE: usize = 48;
     let mut bytes = Vec::with_capacity(SIZE * SIZE * 4);
     for y in 0..SIZE {
         for x in 0..SIZE {
             let place = |v: usize| (v as f32 + 0.5) / SIZE as f32 * 2. - 1.;
             let (x, y) = (place(x), place(y));
-            // Below 0 is inside.
-            let away = match side {
-                Side::Blue => {
-                    let angle = x.atan2(-y).rem_euclid(std::f32::consts::TAU / 5.);
-                    let point =
-                        (angle - std::f32::consts::TAU / 10.).abs() / (std::f32::consts::TAU / 10.);
-                    x.hypot(y) - (0.42 + 0.53 * point.powf(1.4))
-                }
-                Side::Red => x.abs() + y.abs() - 0.92,
-                Side::Green => x.hypot(y) - 0.8,
-                Side::Purple => (x.abs() * 1.7 - (y + 0.85)).max(y - 0.72) * 0.7,
-                Side::Orange => x.abs().max(y.abs()) - 0.72,
-                // A cross.
-                Side::Yellow => {
-                    let (x, y) = (x.abs(), y.abs());
-                    (x.max(y) - 0.86).max(x.min(y) - 0.3)
-                }
-                Side::Pink => {
-                    (x.abs().max(x.abs() * 0.5 + y.abs() * 0.87) - 0.78).max(-(x.hypot(y) - 0.34))
-                }
-                // A crescent.
-                Side::Black => (x.hypot(y) - 0.86).max(-((x - 0.42).hypot(y + 0.12) - 0.66)),
-            };
+            let away = away(x, y);
             let alpha = (0.5 - away * SIZE as f32 / 4.).clamp(0., 1.);
             bytes.extend([255, 255, 255, (alpha * 255.) as u8]);
         }
@@ -1251,6 +1275,41 @@ impl Pen<'_> {
             });
     }
 
+    /// The key of a button, with the signs of a PlayStation drawn in the line.
+    pub fn hint(&self, parts: &mut Parts, hint: &str, size: f32, color: Color) {
+        let sign_at = |letter: char| Shape::ALL.iter().position(|it| it.sign() == letter);
+        if !hint.contains(|letter| sign_at(letter).is_some()) {
+            self.write(parts, hint, size, color);
+            return;
+        }
+        let row = Node {
+            align_items: AlignItems::Center,
+            column_gap: px(2),
+            ..default()
+        };
+        parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+            for piece in hint.split_inclusive(|letter| sign_at(letter).is_some()) {
+                let last = piece.chars().next_back().and_then(sign_at);
+                let words = match last {
+                    Some(index) => piece.trim_end_matches(Shape::ALL[index].sign()),
+                    None => piece,
+                };
+                if !words.is_empty() {
+                    self.write(parts, words, size, color);
+                }
+                if let Some(index) = last {
+                    let node = Node {
+                        width: px(size),
+                        height: px(size),
+                        ..default()
+                    };
+                    let picture = ImageNode::new(self.art.signs[index].clone()).with_color(color);
+                    parts.spawn((picture, node, Pickable::IGNORE));
+                }
+            }
+        });
+    }
+
     pub fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
         let size = if strong { 18. } else { 14. };
         let node = Node {
@@ -1267,12 +1326,12 @@ impl Pen<'_> {
             (_, true) => (INK, Color::srgb(0.3, 0.21, 0.05)),
             _ => (WHITE, SOFT),
         };
-        let hint = action.and_then(|action| key(action, self.art.pad));
+        let hint = action.and_then(|action| key(action, self.art.device));
         let label = |parts: &mut Parts| {
             self.stencil(parts, text, size, color);
             if let Some(hint) = hint {
                 let hint = fill(&self.words.words.key_note, &[&hint]);
-                self.write(parts, &hint, size - 2., soft);
+                self.hint(parts, &hint, size - 2., soft);
             }
         };
         match action {
@@ -1405,7 +1464,7 @@ impl Pen<'_> {
                         self.write(parts, &offer.note, 13., soft);
                     }
                 });
-            if let Some(key) = offer.key.filter(|_| !self.art.pad) {
+            if let Some(key) = offer.key.filter(|_| !self.art.device.is_pad()) {
                 let hint = fill(&self.words.words.key_note, &[&key]);
                 self.write(parts, &hint, 12., soft);
             }
@@ -1603,8 +1662,8 @@ pub fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
     )
 }
 
-/// What a panel shows, and whether its buttons name a gamepad's.
-pub type Last<T> = Option<(T, bool)>;
+/// What a panel shows, and the device that its buttons name.
+pub type Last<T> = Option<(T, Device)>;
 
 /// Builds a panel again if what it shows has changed.
 pub fn rebuild<T: PartialEq>(
@@ -1616,7 +1675,7 @@ pub fn rebuild<T: PartialEq>(
     now: T,
     build: impl FnOnce(&mut Parts, &T),
 ) {
-    let now = (now, art.pad);
+    let now = (now, art.device);
     if last.as_ref() == Some(&now) {
         return;
     }
@@ -2735,7 +2794,7 @@ pub fn card(
     now.room = width - left - right;
     now.tight = tight(&window, &scale);
     now.speed = matches!(now.go_on, Some((false, _))).then_some(settings.speed);
-    now.waypoint &= art.pad;
+    now.waypoint &= art.device.is_pad();
     // The land gives way to what can be done.
     if now.tight && !(now.preview.is_empty() && now.offers.is_empty()) {
         now.land.clear();

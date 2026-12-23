@@ -573,7 +573,11 @@ impl Bench {
                     _ => self.editor.redo(),
                 };
                 if !done {
-                    self.say(words.undo_nothing.clone());
+                    let nothing = match tap {
+                        Tap::Undo => &words.undo_nothing,
+                        _ => &words.redo_nothing,
+                    };
+                    self.say(nothing.clone());
                     return After::Refused;
                 }
                 self.refresh();

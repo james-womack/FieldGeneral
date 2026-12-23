@@ -119,12 +119,12 @@ impl Craft<'_> {
             align_items: AlignItems::Center,
             ..default()
         };
-        let hint = action.and_then(|action| key(action, self.0.art.pad));
+        let hint = action.and_then(|action| key(action, self.0.art.device));
         parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
             self.0.stencil(parts, text, 14., WARM);
             if let Some(hint) = hint {
                 let hint = fill(&self.0.words.words.key_note, &[&hint]);
-                self.0.write(parts, &hint, 12., SOFT);
+                self.0.hint(parts, &hint, 12., SOFT);
             }
         });
     }
