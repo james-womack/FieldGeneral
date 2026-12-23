@@ -125,6 +125,11 @@ impl Link {
         });
     }
 
+    /// Whether a match or a lobby is running.
+    pub fn is_open(&self) -> bool {
+        self.0.is_some()
+    }
+
     fn wish(&self, wish: Wish) {
         if let Some(running) = &self.0 {
             let _ = running.wishes.send(wish);

@@ -17,13 +17,15 @@ use rules::{
     command::Handle as Name,
     data::{Data, Terrain},
 };
-use view::message::Color as Side;
+use view::message::{Color as Side, Match};
 
 use crate::{
+    bench::colors,
     board::{model_id, shade},
     cast::{Cast, Puppet, STUDIO, cloud},
     desk::{Desk, Screen},
     land::{self, Land},
+    menu::Menu,
     scenery::Shape,
 };
 
@@ -227,9 +229,26 @@ fn points(
     }
 }
 
+/// Everything the player on the screen knows about.
+fn in_match(screen: &Screen, info: &Match) -> Vec<(Kind, Option<Side>, Terrain)> {
+    let own = screen.known.own.iter();
+    let own = own.map(|it| (it.actor, it.kind, Some(screen.known.you)));
+    let others = screen.known.others.iter();
+    let others = others.map(|it| (it.actor, it.kind, it.owner));
+    let shown = screen.play.pieces.iter();
+    let shown = shown.map(|(actor, it)| (*actor, it.kind, it.owner));
+    let all = own.chain(others).chain(shown);
+    let wanted = all.map(|(actor, kind, owner)| {
+        let side = owner.map(|owner| info.players[owner.index()].color);
+        (kind, side, land_under(screen, actor))
+    });
+    wanted.collect()
+}
+
 /// Takes a picture of everything the player on the screen knows about.
 pub fn take(
     desk: Res<Desk>,
+    menu: Res<Menu>,
     cast: Res<Cast>,
     land: Res<Land>,
     mut portraits: ResMut<Portraits>,
@@ -255,22 +274,29 @@ pub fn take(
             }
         }
     }
-    let (Some(screen), Some(info)) = (&desk.screen, &desk.info) else {
-        return;
-    };
     if !land.ready() {
         return;
     }
-    let own = screen.known.own.iter();
-    let own = own.map(|it| (it.actor, it.kind, Some(screen.known.you)));
-    let others = screen.known.others.iter();
-    let others = others.map(|it| (it.actor, it.kind, it.owner));
-    let shown = screen.play.pieces.iter();
-    let shown = shown.map(|(actor, it)| (*actor, it.kind, it.owner));
-    for (actor, kind, owner) in own.chain(others).chain(shown) {
-        let side = owner.map(|owner| info.players[owner.index()].color);
-        let terrain = land_under(screen, actor);
-        let subject = subject(kind, side, terrain, &info.data);
+    let mut wanted: Vec<(Kind, Option<Side>, Terrain)> = Vec::new();
+    let mut data = None;
+    if let Some(bench) = menu.editor() {
+        // The palette shows everything that can be placed.
+        let units = bench.units().into_iter().map(Kind::Unit);
+        let all = units.chain([Kind::Hq]);
+        let sides = colors().into_iter().take(bench.map().seats().into());
+        for side in sides {
+            wanted.extend(all.clone().map(|kind| (kind, Some(side), Terrain::Plains)));
+        }
+        data = Some(bench.data());
+    } else if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
+        wanted = in_match(screen, info);
+        data = Some(&info.data);
+    }
+    let Some(data) = data else {
+        return;
+    };
+    for (kind, side, terrain) in wanted {
+        let subject = subject(kind, side, terrain, data);
         if portraits.0.contains_key(&subject) {
             continue;
         }
@@ -290,7 +316,7 @@ pub fn take(
             perceptual_roughness: 0.6,
             ..default()
         });
-        let id = model_id(kind, &info.data);
+        let id = model_id(kind, data);
         let scale = cast.sheet(id).map_or(1., |sheet| sheet.scale);
         let stand = Transform::from_translation(floor).with_rotation(Quat::from_rotation_y(-0.6));
         let mut shape = Shape::default();

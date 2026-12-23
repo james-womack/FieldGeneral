@@ -1,11 +1,15 @@
 //! Terrain, units, buildings and effects. All of it comes from the picture in `playback`.
 
-use std::{collections::BTreeMap, f32::consts::PI};
+use std::{
+    collections::BTreeMap,
+    f32::consts::PI,
+    hash::{DefaultHasher, Hash, Hasher},
+};
 
 use bevy::{light::NotShadowCaster, prelude::*};
 use rules::{
     actor::Kind,
-    board::Tile,
+    board::{Board, Tile},
     command::{Handle as Name, PlayerId},
     data::{Data, MovementClass},
 };
@@ -14,7 +18,7 @@ use view::message::Color as Side;
 use crate::{
     blast::{Blaster, Boom, Kit, Shake},
     cast::{Cast, Puppet, Sheet},
-    desk::Desk,
+    desk::{Desk, scene},
     land::{self, Land},
     menu::Menu,
     playback::{Piece, Spot},
@@ -90,8 +94,26 @@ struct Form {
     marker: bool,
 }
 
+/// A part of the ground, by its corner, with a number that changes with what it shows.
 #[derive(Component)]
-pub struct Ground(usize);
+pub struct Ground(Option<(u8, u8)>, u64);
+
+/// Land this far around a part has a say in how the part looks.
+const SAY: i32 = 3;
+
+fn number(what: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    what.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Changes with everything that a part is made of.
+fn part_number(board: &Board, x: u8, y: u8) -> u64 {
+    let near = |from: u8| i32::from(from) - SAY..i32::from(from) + i32::from(PART) + SAY;
+    let at = around(board);
+    let land = near(x).flat_map(|x| near(y).map(move |y| (x, y)));
+    number(land.map(|(x, y)| at(x, y)).collect::<Vec<_>>())
+}
 
 pub fn setup(
     mut commands: Commands,
@@ -122,7 +144,7 @@ pub fn setup(
 }
 
 /// A place on the ground. Whoever stands on a mountain is on top of it.
-pub fn spot(land: &Land, board: &rules::board::Board, at: Spot) -> Vec3 {
+pub fn spot(land: &Land, board: &Board, at: Spot) -> Vec3 {
     world(at) + Vec3::Y * land.height(&around(board), at.0, at.1)
 }
 
@@ -130,52 +152,79 @@ fn world(at: Spot) -> Vec3 {
     Vec3::new(at.0, 0., at.1)
 }
 
-/// Builds the ground when a board appears. The map is no secret, so it stays under the cover.
+/// Builds the ground when a board appears, and again wherever the editor changes it. The map is no
+/// secret, so it stays under the cover.
 pub fn terrain(
     desk: Res<Desk>,
+    menu: Res<Menu>,
     look: Res<Look>,
     land: Res<Land>,
     water: Res<Water>,
     parts: Query<(Entity, &Ground)>,
+    mut last: Local<Option<Board>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
 ) {
-    let Some(screen) = desk.screen.as_ref().filter(|_| land.ready()) else {
+    let bench = menu.editor().map(|bench| &bench.board);
+    let board = bench.or(desk.screen.as_ref().map(|screen| &screen.known.board));
+    let Some(board) = board.filter(|_| land.ready()) else {
         return;
     };
-    let board = &screen.known.board;
-    let size = usize::from(board.width()) << 8 | usize::from(board.height());
-    if parts.iter().next().is_some_and(|(_, part)| part.0 == size) {
+    if last.as_ref() == Some(board) {
         return;
     }
-    for (part, _) in &parts {
-        commands.entity(part).despawn();
-    }
+    *last = Some(board.clone());
+    let mut wanted = BTreeMap::new();
     for x in (0..board.width()).step_by(PART.into()) {
         for y in (0..board.height()).step_by(PART.into()) {
-            commands.spawn((
-                Ground(size),
-                Mesh3d(meshes.add(part_mesh(&land, board, x, y))),
-                MeshMaterial3d(land.paint.clone()),
-            ));
-            let tiles = part_tiles(board, x, y);
-            if let Some(surface) = water::surface(tiles, &around(board)) {
-                commands.spawn((
-                    Ground(size),
-                    Mesh3d(meshes.add(surface)),
-                    MeshMaterial3d(water.0.clone()),
-                    NotShadowCaster,
-                ));
-            }
+            wanted.insert(Some((x, y)), part_number(board, x, y));
         }
     }
+    // Beyond the edge only the size and the land along the edge count.
+    let (width, height) = (board.width(), board.height());
+    let edge =
+        |tile: &Tile| tile.x == 0 || tile.y == 0 || tile.x == width - 1 || tile.y == height - 1;
+    let rim = board.tiles().filter(|(tile, _)| edge(tile));
+    wanted.insert(None, number((width, height, rim.collect::<Vec<_>>())));
+    let mut done = std::collections::BTreeSet::new();
+    for (entity, part) in &parts {
+        if wanted.get(&part.0) == Some(&part.1) {
+            done.insert(part.0);
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    for (part, number) in wanted {
+        let Some((x, y)) = part.filter(|_| !done.contains(&part)) else {
+            continue;
+        };
+        commands.spawn((
+            Ground(part, number),
+            Mesh3d(meshes.add(part_mesh(&land, board, x, y))),
+            MeshMaterial3d(land.paint.clone()),
+        ));
+        let tiles = part_tiles(board, x, y);
+        if let Some(surface) = water::surface(tiles, &around(board)) {
+            commands.spawn((
+                Ground(part, number),
+                Mesh3d(meshes.add(surface)),
+                MeshMaterial3d(water.0.clone()),
+                NotShadowCaster,
+            ));
+        }
+    }
+    if done.contains(&None) {
+        return;
+    }
+    let rim = board.tiles().filter(|(tile, _)| edge(tile));
+    let rim = Ground(None, number((width, height, rim.collect::<Vec<_>>()))).1;
     commands.spawn((
-        Ground(size),
+        Ground(None, rim),
         Mesh3d(meshes.add(scenery::outskirts(board))),
         MeshMaterial3d(land.paint.clone()),
     ));
     // A dark rim marks where the board ends and the land around it begins.
-    let (width, height) = (f32::from(board.width()), f32::from(board.height()));
+    let (width, height) = (f32::from(width), f32::from(height));
     let middle = Vec3::new((width - 1.) / 2., -0.26, (height - 1.) / 2.);
     for (way, along) in [(Vec3::X * width, height), (Vec3::Z * height, width)] {
         for side in [-0.5, 0.5] {
@@ -183,7 +232,7 @@ pub fn terrain(
             let at = middle + way * side + outward * 0.15 * side;
             let across = (Vec3::ONE - Vec3::Y - outward) * (along + 0.3);
             commands.spawn((
-                Ground(size),
+                Ground(None, rim),
                 Mesh3d(look.cube.clone()),
                 MeshMaterial3d(look.dark.clone()),
                 Transform::from_translation(at).with_scale(across + outward * 0.15 + Vec3::Y * 0.5),
@@ -193,19 +242,19 @@ pub fn terrain(
 }
 
 /// The land on any tile, for whatever builds the ground.
-fn around(board: &rules::board::Board) -> impl Fn(i32, i32) -> Option<land::Name> {
+pub fn around(board: &Board) -> impl Fn(i32, i32) -> Option<land::Name> {
     |x, y| {
         let tile = Tile::new(u8::try_from(x).ok()?, u8::try_from(y).ok()?);
         board.terrain(tile).map(land::name)
     }
 }
 
-fn part_tiles(board: &rules::board::Board, x: u8, y: u8) -> impl Iterator<Item = (i32, i32)> {
+fn part_tiles(board: &Board, x: u8, y: u8) -> impl Iterator<Item = (i32, i32)> {
     let (right, low) = (board.width().min(x + PART), board.height().min(y + PART));
     (x..right).flat_map(move |x| (y..low).map(move |y| (x.into(), y.into())))
 }
 
-fn part_mesh(land: &Land, board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
+fn part_mesh(land: &Land, board: &Board, x0: u8, y0: u8) -> Mesh {
     let mut shape = Shape::default();
     for tile in part_tiles(board, x0, y0) {
         land.tile(&mut shape, tile, &around(board));
@@ -238,14 +287,14 @@ pub fn models(
     mut turrets: Query<&mut Transform, Without<Model>>,
     mut commands: Commands,
 ) {
-    let (Some(screen), Some(info)) = (desk.drawn(&menu), &desk.info) else {
+    let Some(scene) = scene(&desk, &menu) else {
         for (entity, ..) in &models {
             commands.entity(entity).despawn();
         }
         return;
     };
-    let pieces = &screen.play.pieces;
-    let ground = |at: Spot| spot(&land, &screen.known.board, at);
+    let (pieces, data) = (scene.pieces, scene.data);
+    let ground = |at: Spot| spot(&land, scene.board, at);
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
     let hq_at = |at: Spot| pieces.values().any(|it| it.kind == Kind::Hq && it.at == at);
@@ -299,7 +348,7 @@ pub fn models(
         }
         // A vehicle is in pieces as soon as the fire hides it.
         let vehicle = matches!(piece.kind, Kind::Unit(unit)
-            if info.data.unit_values(unit).class != MovementClass::Foot);
+            if data.unit_values(unit).class != MovementClass::Foot);
         if vehicle && piece.left < 0.8 {
             commands.entity(entity).insert(Visibility::Hidden);
         }
@@ -309,7 +358,7 @@ pub fn models(
             let way = piece.aim.unwrap_or(piece.facing);
             let front = ground(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
             let foot = matches!(piece.kind, Kind::Unit(unit)
-                if info.data.unit_values(unit).class == MovementClass::Foot);
+                if data.unit_values(unit).class == MovementClass::Foot);
             let mut blaster = Blaster {
                 commands: &mut commands,
                 kit: &kit,
@@ -325,8 +374,7 @@ pub fn models(
     }
     for actor in missing {
         let piece = &pieces[&actor];
-        let side = piece.owner.map(|owner| info.players[owner.index()].color);
-        let team = look.team(side, &mut materials);
+        let team = look.team(scene.side(piece.owner), &mut materials);
         let place = stand(
             ground(piece.at),
             piece,
@@ -346,7 +394,7 @@ pub fn models(
             ));
             None
         } else {
-            let id = model_id(piece.kind, &info.data);
+            let id = model_id(piece.kind, data);
             let scale = cast.sheet(id).map_or(1., |sheet| sheet.scale);
             let mut puppet = Puppet::new(id, team);
             if piece.marker {

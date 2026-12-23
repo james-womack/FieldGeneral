@@ -46,6 +46,27 @@ words! {
     menu_portraits menu_fullscreen menu_moving menu_edge menu_shake menu_blur menu_player_note menu_speed_note
     group_sound menu_headphones menu_headphones_note menu_sound_note
     sound_all sound_music sound_environment sound_effects sound_voices sound_alerts sound_menus
+    menu_random menu_forest menu_hills menu_with_buildings menu_with_units menu_seed menu_other_seed menu_generate
+    menu_random_note menu_random_replaces menu_random_none amount_none amount_little amount_some amount_much
+    tool_land tool_building tool_unit tool_owner tool_erase tool_pick
+    form_brush form_line form_rectangle form_fill edit_tools edit_shape
+    edit_brush edit_side edit_saved edit_not_saved edit_errors_first edit_outside
+    edit_ground edit_not_ready edit_taken edit_seat edit_size edit_name
+    edit_nothing edit_undo edit_redo edit_save edit_play edit_unsaved
+    edit_version edit_never edit_fine edit_errors edit_warnings edit_more
+    edit_removed edit_keep edit_take_back edit_map edit_tile edit_size_now
+    edit_size_value edit_units edit_units_value edit_maker edit_give edit_remove
+    edit_west edit_north edit_east edit_south edit_wheel_form edit_wheel_size
+    edit_wheel seat wrong_no_hq wrong_extra_hq wrong_hq_seat wrong_hq_ground
+    wrong_no_units wrong_unit_ground wrong_unit_building wrong_seats wrong_not_ready wrong_unknown
+    warn_threatened warn_uneven wrong_at menu_editor menu_new_map menu_map_name
+    menu_wide menu_high menu_tiles menu_create menu_own_maps menu_built_in
+    menu_no_maps menu_map_line menu_map_version menu_map_bad menu_map_errors menu_recovered
+    menu_open_map menu_recover menu_forget menu_copy_map menu_copy_open menu_delete_map
+    menu_delete_sure menu_delete_yes menu_copy_name menu_map_name_new menu_map_failed menu_editing
+    menu_go_on_editing menu_save_map menu_leave_editor menu_unsaved menu_save_leave menu_drop_leave
+    menu_choose_map menu_change_map menu_test menu_test_note menu_test_start menu_test_leave
+    menu_test_open
 }
 
 #[derive(Debug, Resource)]

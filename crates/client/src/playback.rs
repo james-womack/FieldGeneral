@@ -109,7 +109,7 @@ fn angle(from: Spot, to: Spot) -> f32 {
 }
 
 impl Piece {
-    fn new(owner: Option<PlayerId>, kind: Kind, tile: Tile) -> Self {
+    pub fn new(owner: Option<PlayerId>, kind: Kind, tile: Tile) -> Self {
         Self {
             owner,
             kind,

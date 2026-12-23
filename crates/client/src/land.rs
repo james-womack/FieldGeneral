@@ -225,6 +225,23 @@ impl Land {
         piece.map_or(0., |piece| piece.stand * climb(away))
     }
 
+    /// The surface of a tile that is not flat, as triangles, for marks that lie on it.
+    pub fn slopes(&self, at: &dyn Fn(i32, i32) -> Option<Name>, (x, z): (i32, i32)) -> Vec<Vec3> {
+        let Some(land) = at(x, z) else {
+            return Vec::new();
+        };
+        let ground = self.list.of("ground", land);
+        let piece = pick(&ground, chance(x, z, 61)).filter(|piece| piece.stand > 0.05);
+        let Some(piece) = piece else {
+            return Vec::new();
+        };
+        let turn = quarter((chance(x, z, 62) * piece.turns as f32) as usize);
+        let part = &self.parts[&piece.mesh];
+        let middle = Vec3::new(x as f32, 0., z as f32);
+        let point = |index: &u32| turn * Vec3::from(part.places[*index as usize]) + middle;
+        part.order.iter().map(point).collect()
+    }
+
     /// Lays one tile. `at` tells the land around it, with nothing beyond the edge.
     pub fn tile(
         &self,

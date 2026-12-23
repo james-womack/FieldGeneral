@@ -8,12 +8,18 @@ use bevy::{
     prelude::*,
     window::PrimaryWindow,
 };
-use rules::command::{ActionNumber, Handle};
+use rules::{
+    board::Tile,
+    command::{ActionNumber, Handle},
+};
 
 use crate::{
-    camera::{Gliding, Rig, ground, tile_at},
+    bench::{Tap, Tool, WHEEL},
+    board::spot,
+    camera::{Gliding, Rig, ground, on_land, tile_at},
     desk::Desk,
     focus::Focus,
+    land::Land,
     menu::{Choice, Menu},
     settings::Settings,
 };
@@ -52,6 +58,14 @@ pub enum Action {
     Speed,
     CloseSince,
     Choose(Choice),
+    // Only in the map editor, where a press and its end count apart, so a drag paints.
+    Edit(Tap),
+    Point(Option<Tile>),
+    Release,
+    /// Takes what is on the pointed tile into the hand.
+    Pick,
+    /// Turns the wheel of tools.
+    Spoke(Option<usize>),
 }
 
 /// Actions of this frame, in order.
@@ -84,6 +98,22 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::ArrowRight, Action::Cursor(1), "Right"),
     (KeyCode::ArrowDown, Action::Cursor(2), "Down"),
     (KeyCode::ArrowLeft, Action::Cursor(3), "Left"),
+];
+/// More keys in the map editor. The others keep their sense: next, undo, look and so on.
+const BENCH: &[(KeyCode, Tap, &str)] = &[
+    (KeyCode::Digit1, Tap::Tool(Tool::Land), "1"),
+    (KeyCode::Digit2, Tap::Tool(Tool::Building), "2"),
+    (KeyCode::Digit3, Tap::Tool(Tool::Unit), "3"),
+    (KeyCode::Digit4, Tap::Tool(Tool::Owner), "4"),
+    (KeyCode::Digit5, Tap::Tool(Tool::Erase), "5"),
+    (KeyCode::Digit6, Tap::Tool(Tool::Pick), "6"),
+    (KeyCode::KeyP, Tap::Play, "P"),
+];
+/// The same with Ctrl held.
+const BENCH_CTRL: &[(KeyCode, Tap, &str)] = &[
+    (KeyCode::KeyS, Tap::Save, "Ctrl S"),
+    (KeyCode::KeyY, Tap::Redo, "Ctrl Y"),
+    (KeyCode::KeyZ, Tap::Undo, "Ctrl Z"),
 ];
 const PAD: &[(GamepadButton, Action, &str)] = &[
     (GamepadButton::South, Action::Confirm, "A"),
@@ -119,6 +149,13 @@ pub fn key(action: Action, pad: bool) -> Option<&'static str> {
         (Action::GoOn, true) => return Some("A"),
         (Action::Ready, false) => return Some("Enter"),
         (Action::Ready, true) => return Some("A"),
+        (Action::Edit(Tap::Wheel), true) => return Some("View"),
+        (Action::Edit(Tap::Undo), true) => return Some("X"),
+        (Action::Edit(Tap::Redo), true) => return Some("hold X"),
+        (Action::Edit(tap), false) => {
+            let mut all = BENCH.iter().chain(BENCH_CTRL);
+            return all.find(|(_, other, _)| *other == tap).map(|it| it.2);
+        }
         _ => {}
     }
     if pad {
@@ -169,6 +206,7 @@ pub fn read_keys(
     mut menu: ResMut<Menu>,
     mut settings: ResMut<Settings>,
     mut undo: Local<Hold>,
+    mut since_ctrl: Local<f32>,
     mut pad: ResMut<OnPad>,
     mut pressed: ResMut<Pressed>,
 ) {
@@ -189,6 +227,29 @@ pub fn read_keys(
         return;
     }
     typed.clear();
+    let bench = menu.building() && menu.page.is_none();
+    if bench {
+        // Ctrl counts a moment longer, since quick fingers let go of it before the other key.
+        let ctrl = [KeyCode::ControlLeft, KeyCode::ControlRight];
+        if keys.any_pressed(ctrl) || keys.any_just_released(ctrl) {
+            *since_ctrl = 0.;
+        } else {
+            *since_ctrl += time.delta_secs();
+        }
+        let ctrl = *since_ctrl < 0.1;
+        let own = if ctrl { BENCH_CTRL } else { BENCH };
+        for (code, tap, _) in own {
+            if keys.just_pressed(*code) {
+                pressed.0.push(Action::Edit(*tap));
+            }
+        }
+        if ctrl {
+            return;
+        }
+        if keys.any_just_released([KeyCode::Enter, KeyCode::NumpadEnter]) {
+            pressed.0.push(Action::Release);
+        }
+    }
     for (code, action, _) in KEYS {
         if keys.just_pressed(*code) {
             pressed.0.push(*action);
@@ -255,6 +316,14 @@ pub fn read_pad(
             pressed.0.push(*action);
         }
     }
+    let bench = menu.building() && menu.page.is_none();
+    if bench
+        && pads
+            .iter()
+            .any(|pad| pad.just_released(GamepadButton::South))
+    {
+        pressed.0.push(Action::Release);
+    }
     let undone = undo.undo(new(PAD_UNDO), any(PAD_UNDO), time);
     pressed.0.extend(undone);
     // Whichever stick is pushed furthest, so either of two gamepads works.
@@ -264,7 +333,15 @@ pub fn read_pad(
             .unwrap_or_default()
     };
     let left = furthest(Gamepad::left_stick);
-    match (stick_way(left, !focus.on), &mut *stick) {
+    let wheel = bench && menu.editor().is_some_and(|bench| bench.wheel.is_some());
+    if wheel && left.length() > DEAD {
+        // Clockwise from the top.
+        let part = left.x.atan2(left.y) / std::f32::consts::TAU * WHEEL.len() as f32;
+        let spoke = (part.round() as i32).rem_euclid(WHEEL.len() as i32) as usize;
+        pressed.0.push(Action::Spoke(Some(spoke)));
+    }
+    let way = stick_way(left, !focus.on).filter(|_| !wheel);
+    match (way, &mut *stick) {
         (None, held) => *held = None,
         (Some(way), Some((last, wait))) if *last == way => {
             *wait -= time;
@@ -313,6 +390,8 @@ pub fn read_mouse(
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<Gliding>>,
     settings: Res<Settings>,
+    menu: Res<Menu>,
+    land: Res<Land>,
     mut rig: ResMut<Rig>,
     mut desk: ResMut<Desk>,
     mut last: Local<Option<Vec2>>,
@@ -329,20 +408,26 @@ pub fn read_mouse(
     if moved || buttons.get_just_pressed().next().is_some() {
         on_pad.set_if_neq(OnPad(false));
     }
-    let Some(screen) = &mut desk.screen else {
+    let bench = menu.editor().filter(|_| menu.page.is_none());
+    let board = bench.map(|bench| &bench.board);
+    let board = board.or(desk.screen.as_ref().map(|screen| &screen.known.board));
+    let Some(board) = board else {
         *drag = Drag::default();
         return;
     };
     let (camera, transform) = *camera;
     let point = place.and_then(|place| ground(camera, transform, place));
+    let height = |x, z| spot(&land, board, (x, z)).y;
+    let tile = place.and_then(|place| on_land(camera, transform, place, height));
+    let tile = tile.and_then(|point| tile_at(point, board));
     // The cursor keys keep their tile until the mouse moves again.
-    if on_panel {
-        if moved {
-            screen.hand.point(None);
+    let tile = tile.filter(|_| !on_panel);
+    if moved || !on_panel && buttons.get_just_pressed().next().is_some() {
+        match &mut desk.screen {
+            _ if bench.is_some() => pressed.0.push(Action::Point(tile)),
+            Some(screen) => screen.hand.point(tile),
+            None => {}
         }
-    } else if moved || buttons.get_just_pressed().next().is_some() {
-        let tile = point.and_then(|point| tile_at(point, &screen.known.board));
-        screen.hand.point(tile);
     }
     drag.inside |= place.is_some_and(|place| {
         let far = |value: f32, size: f32| value > 20. && value < size - 20.;
@@ -351,11 +436,26 @@ pub fn read_mouse(
     if scroll.delta.y != 0. && !on_panel {
         rig.zoom((-scroll.delta.y.clamp(-3., 3.) * 0.12).exp(), point);
     }
-    if buttons.just_pressed(MouseButton::Right) && !on_panel {
+    // In the editor the left button paints, so the others move the map.
+    let mut hand = MouseButton::Left;
+    if let Some(bench) = bench {
+        if buttons.just_pressed(MouseButton::Left) && !on_panel {
+            pressed.0.push(Action::Press);
+        }
+        if buttons.just_released(MouseButton::Left) && (bench.stroking() || !on_panel) {
+            pressed.0.push(Action::Release);
+        }
+        hand = match buttons.pressed(MouseButton::Middle)
+            || buttons.just_released(MouseButton::Middle)
+        {
+            true => MouseButton::Middle,
+            false => MouseButton::Right,
+        };
+    } else if buttons.just_pressed(MouseButton::Right) && !on_panel {
         pressed.0.push(Action::Cancel);
     }
     // A press that moves the map is no press on a tile.
-    if buttons.just_pressed(MouseButton::Left) && !on_panel {
+    if buttons.just_pressed(hand) && !on_panel {
         (drag.from, drag.moved) = (place, false);
     }
     let Some(from) = drag.from else {
@@ -384,9 +484,12 @@ pub fn read_mouse(
         rig.pan(Vec2::new(-way.x / size.x, way.y / size.x / 0.79));
         (drag.from, drag.moved) = (Some(place), true);
     }
-    if !buttons.pressed(MouseButton::Left) {
+    if !buttons.pressed(hand) {
         if !drag.moved {
-            pressed.0.push(Action::Press);
+            pressed.0.push(match bench {
+                Some(_) => Action::Pick,
+                None => Action::Press,
+            });
         }
         drag.from = None;
     }

@@ -5,18 +5,23 @@ use std::collections::BTreeSet;
 
 use bevy::{
     asset::RenderAssetUsages,
+    light::NotShadowCaster,
+    mesh::PrimitiveTopology,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use rules::board::Tile;
+use rules::board::{Board, Tile};
 use view::{
     orders::moves,
     preview::{targets, visible_tiles},
 };
 
 use crate::{
+    bench::Bench,
+    board::around,
     desk::{Desk, Screen},
     hand::Preview,
+    land::Land,
     menu::Menu,
 };
 
@@ -38,10 +43,61 @@ pub struct Marks {
     held: Option<Tile>,
     /// Where something happened that was not played.
     results: BTreeSet<Tile>,
+    /// What the tool in the editor would touch, and tiles with an error.
+    aim: BTreeSet<Tile>,
+    wrong: BTreeSet<Tile>,
 }
 
+/// Tiles along one side of a sheet. Only sheets whose marks change are painted again.
+const PART: u8 = 16;
+
+/// The marks over one part of the board, by its corner.
 #[derive(Component)]
-pub struct Sheet;
+pub struct Sheet(Tile);
+
+impl Marks {
+    fn part(&self, corner: Tile) -> Self {
+        let here = |tile: &Tile| {
+            let inside = |at: u8, from: u8| (from..from.saturating_add(PART)).contains(&at);
+            inside(tile.x, corner.x) && inside(tile.y, corner.y)
+        };
+        let some = |all: &BTreeSet<Tile>| all.iter().copied().filter(here).collect();
+        let one = |tile: Option<Tile>| tile.filter(here);
+        let crosses = self.route.iter().any(here);
+        Self {
+            width: self.width,
+            height: self.height,
+            unseen: some(&self.unseen),
+            reach: some(&self.reach),
+            route: if crosses {
+                self.route.clone()
+            } else {
+                Vec::new()
+            },
+            waypoints: self.waypoints.iter().copied().filter(here).collect(),
+            selected: one(self.selected),
+            pointed: one(self.pointed),
+            targets: some(&self.targets),
+            held: one(self.held),
+            results: some(&self.results),
+            aim: some(&self.aim),
+            wrong: some(&self.wrong),
+        }
+    }
+}
+
+fn bench_marks(bench: &Bench) -> Marks {
+    let wrong = bench.problems.iter().filter(|problem| problem.is_error());
+    Marks {
+        width: bench.board.width().into(),
+        height: bench.board.height().into(),
+        pointed: bench.pointed,
+        selected: bench.selected,
+        aim: bench.aim().into_iter().collect(),
+        wrong: wrong.filter_map(|problem| problem.tile).collect(),
+        ..Marks::default()
+    }
+}
 
 fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
     let view = &screen.known;
@@ -89,55 +145,123 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
 pub fn draw(
     desk: Res<Desk>,
     menu: Res<Menu>,
-    mut last: Local<Marks>,
+    land: Res<Land>,
+    mut last: Local<(Option<Board>, Marks)>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    sheets: Query<Entity, With<Sheet>>,
+    sheets: Query<(Entity, &Sheet)>,
     mut commands: Commands,
 ) {
-    let found = match (desk.drawn(&menu), &desk.info) {
-        (Some(screen), Some(info)) => marks(screen, &info.data),
-        _ => Marks::default(),
+    let (found, board) = match (menu.editor(), desk.drawn(&menu), &desk.info) {
+        (Some(bench), ..) => (bench_marks(bench), Some(&bench.board)),
+        (_, Some(screen), Some(info)) => (marks(screen, &info.data), Some(&screen.known.board)),
+        _ => (Marks::default(), None),
     };
-    if found == *last {
+    let board = board.filter(|_| land.ready());
+    let same_board = last.0.as_ref() == board;
+    if same_board && found == last.1 {
         return;
     }
-    for sheet in &sheets {
-        commands.entity(sheet).despawn();
+    let old = std::mem::replace(&mut last.1, found);
+    if !same_board {
+        last.0 = board.cloned();
     }
-    *last = found;
-    if last.width == 0 {
+    let Some(board) = board else {
+        for (sheet, _) in &sheets {
+            commands.entity(sheet).despawn();
+        }
         return;
-    }
-    let size = Extent3d {
-        width: (last.width * SIDE) as u32,
-        height: (last.height * SIDE) as u32,
-        depth_or_array_layers: 1,
     };
-    let image = Image::new(
-        size,
-        TextureDimension::D2,
-        paint(&last),
-        TextureFormat::Rgba8UnormSrgb,
+    let columns = (0..board.width()).step_by(PART.into());
+    let rows = (0..board.height()).step_by(PART.into());
+    let corners = columns.flat_map(|x| rows.clone().map(move |y| Tile::new(x, y)));
+    let changed: BTreeSet<Tile> = corners
+        .filter(|corner| !same_board || old.part(*corner) != last.1.part(*corner))
+        .collect();
+    for (sheet, corner) in &sheets {
+        if !same_board || changed.contains(&corner.0) {
+            commands.entity(sheet).despawn();
+        }
+    }
+    for corner in changed {
+        let part = last.1.part(corner);
+        let (width, height) = (
+            PART.min(board.width() - corner.x),
+            PART.min(board.height() - corner.y),
+        );
+        let size = Extent3d {
+            width: u32::from(width) * SIDE as u32,
+            height: u32::from(height) * SIDE as u32,
+            depth_or_array_layers: 1,
+        };
+        let image = Image::new(
+            size,
+            TextureDimension::D2,
+            paint(&part, corner, width.into(), height.into()),
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        commands.spawn((
+            Sheet(corner),
+            Mesh3d(meshes.add(sheet(&land, board, corner, width, height))),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color_texture: Some(images.add(image)),
+                alpha_mode: AlphaMode::Blend,
+                unlit: true,
+                ..default()
+            })),
+            Transform::from_xyz(0., 0.015, 0.),
+            NotShadowCaster,
+        ));
+    }
+}
+
+/// Flat over flat land, and the shape of the land itself on hills and mountains, so marks are
+/// neither buried nor in the air.
+fn sheet(land: &Land, board: &Board, corner: Tile, width: u8, height: u8) -> Mesh {
+    let (mut places, mut spots) = (Vec::new(), Vec::new());
+    let at = around(board);
+    for x in corner.x..corner.x + width {
+        for y in corner.y..corner.y + height {
+            let mut points = land.slopes(&at, (x.into(), y.into()));
+            if points.is_empty() {
+                let (x, z) = (f32::from(x), f32::from(y));
+                let point = |dx: f32, dz: f32| Vec3::new(x + dx, 0., z + dz);
+                let [a, b, c, d] = [
+                    point(-0.5, -0.5),
+                    point(-0.5, 0.5),
+                    point(0.5, 0.5),
+                    point(0.5, -0.5),
+                ];
+                points = vec![a, b, c, a, c, d];
+            }
+            for point in points {
+                let part = |value: f32, from: u8, size: u8| {
+                    (value + 0.5 - f32::from(from)) / f32::from(size)
+                };
+                spots.push([
+                    part(point.x, corner.x, width),
+                    part(point.z, corner.y, height),
+                ]);
+                places.push(point.to_array());
+            }
+        }
+    }
+    let normals = vec![[0., 1., 0.]; places.len()];
+    Mesh::new(
+        PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
-    );
-    let (width, height) = (last.width as f32, last.height as f32);
-    commands.spawn((
-        Sheet,
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(width, height))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(images.add(image)),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            ..default()
-        })),
-        Transform::from_xyz((width - 1.) / 2., 0.015, (height - 1.) / 2.),
-    ));
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, spots)
 }
 
 struct Canvas {
+    corner: Tile,
     width: usize,
+    height: usize,
     points: Vec<[f32; 4]>,
 }
 
@@ -156,7 +280,12 @@ impl Canvas {
 
     /// Colors every point of a tile that `color` wants, given its place inside the tile.
     fn tile(&mut self, tile: Tile, color: impl Fn(usize, usize) -> Option<[f32; 4]>) {
-        let (left, top) = (usize::from(tile.x) * SIDE, usize::from(tile.y) * SIDE);
+        let place = |at: u8, from: u8| Some(usize::from(at.checked_sub(from)?) * SIDE);
+        let left = place(tile.x, self.corner.x).filter(|left| *left < self.width);
+        let top = place(tile.y, self.corner.y).filter(|top| *top < self.height);
+        let (Some(left), Some(top)) = (left, top) else {
+            return;
+        };
         for y in 0..SIDE {
             for x in 0..SIDE {
                 if let Some(color) = color(x, y) {
@@ -167,17 +296,19 @@ impl Canvas {
     }
 }
 
-fn paint(marks: &Marks) -> Vec<u8> {
-    let width = marks.width * SIDE;
+fn paint(marks: &Marks, corner: Tile, wide: usize, high: usize) -> Vec<u8> {
+    let (width, height) = (wide * SIDE, high * SIDE);
     let mut canvas = Canvas {
+        corner,
         width,
-        points: vec![[0.; 4]; width * marks.height * SIDE],
+        height,
+        points: vec![[0.; 4]; width * height],
     };
     // Distance to the nearest edge of the tile.
     let edge = |x: usize, y: usize| x.min(y).min(SIDE - 1 - x).min(SIDE - 1 - y);
-    for y in 0..marks.height {
-        for x in 0..marks.width {
-            let tile = Tile::new(x as u8, y as u8);
+    for y in 0..high as u8 {
+        for x in 0..wide as u8 {
+            let tile = Tile::new(corner.x + x, corner.y + y);
             canvas.tile(tile, |x, y| (edge(x, y) == 0).then_some([0., 0., 0., 0.22]));
         }
     }
@@ -216,6 +347,19 @@ fn paint(marks: &Marks) -> Vec<u8> {
             matches!(edge(x, y), 2 | 3 | 7 | 8).then_some([1., 0.6, 0.15, 0.95])
         });
     }
+    for &tile in &marks.wrong {
+        // A cross.
+        canvas.tile(tile, |x, y| {
+            let near = x.abs_diff(y).min((x + y).abs_diff(SIDE - 1));
+            (near < 2 && edge(x, y) > 3).then_some([1., 0.2, 0.12, 0.95])
+        });
+    }
+    for &tile in &marks.aim {
+        canvas.tile(tile, |x, y| {
+            let line = (x + SIDE - y) % 8 < 2;
+            Some([1., 0.93, 0.45, if line { 0.5 } else { 0.22 }])
+        });
+    }
     if let Some(tile) = marks.pointed {
         canvas.tile(tile, |x, y| {
             (1..3).contains(&edge(x, y)).then_some([1., 1., 1., 0.65])
@@ -226,16 +370,20 @@ fn paint(marks: &Marks) -> Vec<u8> {
             (1..5).contains(&edge(x, y)).then_some([1., 0.93, 0.45, 1.])
         });
     }
+    // Parts of the route may lie on other sheets.
     let middle = |tile: Tile| {
-        let half = |side: u8| usize::from(side) * SIDE + SIDE / 2;
-        (half(tile.x), half(tile.y))
+        let half =
+            |at: u8, from: u8| (i32::from(at) - i32::from(from)) * SIDE as i32 + SIDE as i32 / 2;
+        (half(tile.x, corner.x), half(tile.y, corner.y))
     };
     const WHITE: [f32; 4] = [1., 1., 1., 0.95];
     for pair in marks.route.windows(2) {
         let ((ax, ay), (bx, by)) = (middle(pair[0]), middle(pair[1]));
         for y in ay.min(by) - 2..ay.max(by) + 2 {
             for x in ax.min(bx) - 2..ax.max(bx) + 2 {
-                canvas.put(x, y, WHITE);
+                if (0..width as i32).contains(&x) && (0..height as i32).contains(&y) {
+                    canvas.put(x as usize, y as usize, WHITE);
+                }
             }
         }
     }

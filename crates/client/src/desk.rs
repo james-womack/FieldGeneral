@@ -5,19 +5,22 @@ use std::collections::{BTreeMap, VecDeque};
 use bevy::prelude::*;
 use rules::{
     actor::{Kind, Outcome},
+    board::Board,
     command::{Command, GroupNumber, GroupOrder, Handle, Order, PlayerId, Reason},
+    data::Data,
 };
 use view::{
     Forecast, Shown, ShownEvent, View, Woken,
-    message::{Clock, FromDevice, Match, ToDevice},
+    message::{Clock, Color as Side, FromDevice, Match, ToDevice},
 };
 
 use crate::{
+    bench::colors,
     camera::Rig,
     hand::Hand,
     link::Link,
     menu::Menu,
-    playback::{Burst, PAUSE, PAUSE_BUTTON, Playback, Signal, Spot},
+    playback::{Burst, PAUSE, PAUSE_BUTTON, Piece, Playback, Signal, Spot},
     settings::Speed,
     sound::{self, Cue},
     text::{Text, fill},
@@ -49,6 +52,38 @@ pub struct Desk {
     paused: Option<Screen>,
     /// Who last looked at this device. In a network match that never changes.
     pub you: Option<PlayerId>,
+}
+
+/// What stands on the board: a match, or the map in the editor.
+pub struct Scene<'a> {
+    pub board: &'a Board,
+    pub pieces: &'a BTreeMap<Handle, Piece>,
+    pub data: &'a Data,
+    colors: Vec<Side>,
+}
+
+impl Scene<'_> {
+    pub fn side(&self, owner: Option<PlayerId>) -> Option<Side> {
+        owner.map(|owner| self.colors[owner.index()])
+    }
+}
+
+pub fn scene<'a>(desk: &'a Desk, menu: &'a Menu) -> Option<Scene<'a>> {
+    if let Some(bench) = menu.editor() {
+        return Some(Scene {
+            board: &bench.board,
+            pieces: &bench.pieces,
+            data: bench.data(),
+            colors: colors(),
+        });
+    }
+    let (screen, info) = (desk.drawn(menu)?, desk.info.as_ref()?);
+    Some(Scene {
+        board: &screen.known.board,
+        pieces: &screen.play.pieces,
+        data: &info.data,
+        colors: info.players.iter().map(|player| player.color).collect(),
+    })
 }
 
 /// Everything one player may see. Covering the device drops it whole.

@@ -4,16 +4,22 @@
 use std::{path::PathBuf, time::SystemTime};
 
 use bevy::prelude::Resource;
-use maps::Map;
+use maps::{
+    Map, MapId,
+    edit::Edit,
+    random::{Amount, Choices as Wild, generate},
+};
 use net::{PORT, Refusal, name_is_fine};
 use rules::command::PlayerId;
-use session::{Entry, Session, Start, list, new_name, resume, skirmish};
+use session::{Entry, Session, Start, library, list, new_name, resume, skirmish};
 use view::message::{Color, FromDevice, Person, Timer};
 
 use crate::{
+    bench::{Bench, colors},
     camera::Rig,
     desk::Desk,
     link::{Failure, Link, News},
+    picture::{Picture, picture},
     settings::{Pace, Settings, Speed},
     sound::Channel,
     text::{Text, fill},
@@ -30,6 +36,23 @@ pub enum Page {
     Host,
     /// As guest, waiting for the host.
     Guest,
+    /// Every map, to open one in the editor.
+    Maps,
+    /// What can be done with one of the player's own maps.
+    MapOf(usize),
+    /// The same, asking once more before it is deleted.
+    Delete(usize),
+    NewMap,
+    /// Choices for a random map, for a new one or in the editor.
+    Random,
+    /// Every map without errors, for the lobby.
+    Choose,
+    /// The menu of the editor.
+    Edit,
+    /// Leaving the editor with changes that are not saved.
+    Unsaved,
+    /// The form for a test match.
+    Test,
     /// During a match.
     Pause,
     /// Opened from the main menu or during a match (12.46).
@@ -99,6 +122,34 @@ pub enum Choice {
     /// Moves a slider by so many percent.
     Louder(Channel, i32),
     Headphones,
+    /// Opens a map of the player's own, of the game as a copy, or unsaved work after a crash.
+    OpenMap(usize),
+    OpenBuiltIn(usize),
+    Recover(usize),
+    Forget(usize),
+    CopyMap(usize),
+    DeleteMap(usize),
+    CreateMap,
+    Wide,
+    High,
+    Forest,
+    Hills,
+    WithBuildings,
+    WithUnits,
+    Seed,
+    /// Makes a random map from the choices.
+    Generate,
+    /// From a lobby to the list of maps and back with one.
+    PickMap,
+    TakeMap(usize),
+    KeepMap,
+    SaveMap,
+    LeaveEditor,
+    SaveLeave,
+    DropLeave,
+    StartTest,
+    /// Closes a form over the editor.
+    Close,
     /// Closes the menu during a match.
     Resume,
     /// Ends or leaves the match.
@@ -110,6 +161,10 @@ pub enum Choice {
 pub enum Field {
     Name(usize),
     Address,
+    /// The name of a new map or of the one in the editor.
+    Map,
+    /// The number of a random map.
+    Seed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -140,6 +195,13 @@ pub enum Line {
         editing: bool,
         choice: Choice,
     },
+    /// A map with its picture.
+    Map {
+        picture: Picture,
+        name: String,
+        note: String,
+        choice: Option<Choice>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +209,28 @@ enum Place {
     Shared,
     Host,
     Guest,
+    /// No match, but the editor.
+    Editor,
+    /// A test match, with the editor waiting behind it.
+    Test,
+}
+
+/// One of the player's own maps.
+struct Own {
+    id: MapId,
+    /// The saved map, or why it cannot be opened. `None` if only unsaved work is left.
+    map: Option<Result<Map, String>>,
+    /// Unsaved work that a crash left behind.
+    backup: Option<Map>,
+    changed: SystemTime,
+}
+
+/// What is typed and chosen for a new map.
+#[derive(Clone)]
+struct Draft {
+    name: String,
+    seed: String,
+    wild: Wild,
 }
 
 #[derive(Resource)]
@@ -167,7 +251,18 @@ pub struct Menu {
     place: Option<Place>,
     /// Set once the player wants to close the game.
     pub quit: bool,
+    /// The map editor, also while a test match runs.
+    pub bench: Option<Bench>,
+    own: Vec<Own>,
+    /// Maps for the lobby, those of the game first, and whether they can be played.
+    choices: Vec<(Map, bool)>,
+    draft: Draft,
+    /// Where the camera goes back to after a test match.
+    pub rig: Option<Rig>,
 }
+
+/// Sides that a press goes through. A map can have any other size in the editor.
+const SIDES: [u8; 10] = [12, 16, 20, 24, 32, 40, 48, 56, 64, 96];
 
 const LIMITS: [Option<u32>; 5] = [None, Some(300), Some(480), Some(960), Some(1920)];
 const BASES: [u32; 8] = [15, 30, 45, 60, 90, 120, 180, 300];
@@ -198,6 +293,23 @@ impl Menu {
             joined: false,
             place: None,
             quit: false,
+            bench: None,
+            own: Vec::new(),
+            choices: Vec::new(),
+            draft: Draft {
+                name: String::new(),
+                seed: seed().to_string(),
+                wild: Wild {
+                    width: 24,
+                    height: 24,
+                    forest: Amount::Some,
+                    hills: Amount::Some,
+                    buildings: true,
+                    units: true,
+                    seed: 0,
+                },
+            },
+            rig: None,
         };
         menu.look();
         menu
@@ -206,13 +318,27 @@ impl Menu {
     /// Whether the board must not be seen: always, except in a match on a network, which no menu
     /// stops (M5).
     pub fn covers(&self) -> bool {
-        let network = matches!(self.place, Some(Place::Host | Place::Guest));
-        self.page.is_some() && !network
+        let open = matches!(self.place, Some(Place::Host | Place::Guest | Place::Editor));
+        self.page.is_some() && !open
     }
 
     /// Whether opponents sit at this device (12.56).
     pub fn shared(&self) -> bool {
         self.place == Some(Place::Shared)
+    }
+
+    /// The editor, unless a test match is in front of it.
+    pub fn editor(&self) -> Option<&Bench> {
+        self.bench.as_ref().filter(|_| self.building())
+    }
+
+    pub fn building(&self) -> bool {
+        self.place == Some(Place::Editor)
+    }
+
+    /// Whether the match only tests a map.
+    pub fn testing(&self) -> bool {
+        self.place == Some(Place::Test)
     }
 
     #[cfg(test)]
@@ -229,13 +355,84 @@ impl Menu {
         self.saves = list(&self.folder.join("saves")).unwrap_or_default();
     }
 
+    fn library(&self) -> PathBuf {
+        self.folder.join("maps")
+    }
+
+    /// Reads all maps from the disk.
+    fn look_at_maps(&mut self) {
+        let found = match library::list(&self.library()) {
+            Ok(found) => found,
+            Err(error) => {
+                self.alarm = Some(error.to_string());
+                Vec::new()
+            }
+        };
+        let own = found.into_iter().map(|entry| Own {
+            id: entry.id,
+            map: entry.map.map(|map| map.map_err(|error| error.to_string())),
+            backup: entry.backup.and_then(Result::ok),
+            changed: entry.changed,
+        });
+        self.own = own.collect();
+        let data = skirmish::data();
+        let saved = self
+            .own
+            .iter()
+            .filter_map(|own| own.map.as_ref()?.as_ref().ok());
+        let all = maps::built_in().into_iter().chain(saved.cloned());
+        let all = all.map(|map| {
+            let fine = maps::start(&map, &data).is_ok();
+            (map, fine)
+        });
+        self.choices = all.collect();
+    }
+
+    fn edit(&mut self, map: Map, is_saved: bool) {
+        let bench = Bench::new(map, is_saved, &self.library());
+        let mut rig = Rig::default();
+        rig.start(None, &bench.board);
+        self.draft.name = bench.map().name().into();
+        (self.rig, self.bench) = (Some(rig), Some(bench));
+        (self.place, self.page) = (Some(Place::Editor), None);
+    }
+
+    /// The name typed on the editor's page becomes one step.
+    fn take_name(&mut self, text: &Text) {
+        if self.building()
+            && let Some(bench) = &mut self.bench
+            && bench.map().name() != self.draft.name
+        {
+            bench.edit(&Edit::Rename(self.draft.name.clone()), text);
+            self.draft.name = bench.map().name().into();
+        }
+    }
+
+    fn leave_editor(&mut self) {
+        (self.bench, self.place) = (None, None);
+        self.look_at_maps();
+        self.page = Some(Page::Maps);
+    }
+
+    /// Opens the form for a test match.
+    pub fn ask_test(&mut self) {
+        self.page = Some(Page::Test);
+    }
+
+    /// The game closes. Unsaved work is there again next time.
+    pub fn back_up(&self) {
+        if let Some(bench) = &self.bench {
+            bench.back_up();
+        }
+    }
+
     /// Opens the menu during a match. It stops a match on one device only.
     pub fn open(&mut self, desk: &mut Desk, rig: &Rig, link: &Link) {
         if self.place.is_none() || self.page.is_some() {
             return;
         }
-        self.page = Some(Page::Pause);
-        if self.place == Some(Place::Shared) {
+        self.page = Some(self.top());
+        if matches!(self.place, Some(Place::Shared | Place::Test)) {
             desk.pause(rig);
             link.send(FromDevice::Menu(true));
         }
@@ -243,7 +440,7 @@ impl Menu {
 
     fn close(&mut self, link: &Link) {
         self.page = None;
-        if self.place == Some(Place::Shared) {
+        if matches!(self.place, Some(Place::Shared | Place::Test)) {
             link.send(FromDevice::Menu(false));
         }
     }
@@ -253,9 +450,14 @@ impl Menu {
         if self.editing.take().is_some() {
             return;
         }
+        self.take_name(text);
         match self.page {
             None | Some(Page::Main) => {}
-            Some(Page::Pause) => self.close(link),
+            Some(Page::Pause | Page::Edit | Page::Test) => self.close(link),
+            Some(Page::Choose) => self.page = Some(self.lobby(link)),
+            Some(Page::MapOf(_) | Page::NewMap) => self.page = Some(Page::Maps),
+            Some(Page::Delete(index)) => self.page = Some(Page::MapOf(index)),
+            Some(Page::Random) if !self.building() => self.page = Some(Page::NewMap),
             Some(Page::Host | Page::Guest) => {
                 self.leave(desk, link, text);
                 self.page = Some(Page::Network);
@@ -267,9 +469,18 @@ impl Menu {
         }
     }
 
+    /// The lobby that is open.
+    fn lobby(&self, link: &Link) -> Page {
+        match link.is_open() {
+            true => Page::Host,
+            false => Page::Shared,
+        }
+    }
+
     /// Where a page leads back to.
     fn top(&self) -> Page {
         match self.place {
+            Some(Place::Editor) => Page::Edit,
             Some(_) => Page::Pause,
             None => Page::Main,
         }
@@ -281,6 +492,12 @@ impl Menu {
             .err()
             .map(|error| fill(&text.words.menu_not_saved, &[&error]));
         *desk = Desk::default();
+        if self.testing() {
+            // Back to the map as it was, with all its steps.
+            (self.place, self.page, self.alarm) = (Some(Place::Editor), None, None);
+            self.rig = self.bench.as_mut().and_then(|bench| bench.rig.take());
+            return;
+        }
         (self.place, self.guest, self.joined) = (None, None, false);
         self.page = Some(Page::Main);
         self.look();
@@ -291,6 +508,7 @@ impl Menu {
         self.place = match self.page {
             Some(Page::Host) => Some(Place::Host),
             Some(Page::Guest) => Some(Place::Guest),
+            // The host may still be choosing a map when the guest's answer comes in.
             _ => return,
         };
         self.page = None;
@@ -338,6 +556,7 @@ impl Menu {
     ) {
         self.editing = None;
         self.alarm = None;
+        self.take_name(text);
         match choice {
             Choice::Go(Page::Host) => {
                 self.page = Some(Page::Host);
@@ -347,8 +566,11 @@ impl Menu {
                 if self.page == Some(Page::Host) || self.page == Some(Page::Guest) {
                     self.leave(desk, link, text);
                 }
-                if page == Page::Main || page == Page::Saves {
-                    self.look();
+                match page {
+                    Page::Main | Page::Saves => self.look(),
+                    Page::Maps => self.look_at_maps(),
+                    Page::NewMap => self.draft.name = text.words.menu_map_name_new.clone(),
+                    _ => {}
                 }
                 self.page = Some(page);
             }
@@ -413,10 +635,123 @@ impl Menu {
                 settings.set_volume(channel, now);
             }
             Choice::Headphones => settings.headphones = !settings.headphones,
-            Choice::Resume => self.close(link),
+            Choice::OpenMap(index) => {
+                if let Some(Some(Ok(map))) = self.own.get(index).map(|own| &own.map) {
+                    self.edit(map.clone(), true);
+                }
+            }
+            Choice::Recover(index) => {
+                if let Some(map) = self.own.get(index).and_then(|own| own.backup.clone()) {
+                    self.edit(map, false);
+                }
+            }
+            Choice::OpenBuiltIn(index) => {
+                if let Some(map) = maps::built_in().get(index) {
+                    self.copy(map, settings, text);
+                }
+            }
+            Choice::CopyMap(index) => {
+                if let Some(Some(Ok(map))) = self.own.get(index).map(|own| &own.map) {
+                    self.copy(&map.clone(), settings, text);
+                }
+            }
+            Choice::Forget(index) => self.remove(index, library::drop_backup, text),
+            Choice::DeleteMap(index) => self.remove(index, library::delete, text),
+            Choice::CreateMap => {
+                if let Some(map) = self.blank(settings) {
+                    self.edit(map, false);
+                }
+            }
+            Choice::Wide => self.draft.wild.width = after(&SIDES, self.draft.wild.width),
+            Choice::High => self.draft.wild.height = after(&SIDES, self.draft.wild.height),
+            Choice::Forest => self.draft.wild.forest = after(&Amount::ALL, self.draft.wild.forest),
+            Choice::Hills => self.draft.wild.hills = after(&Amount::ALL, self.draft.wild.hills),
+            Choice::WithBuildings => self.draft.wild.buildings ^= true,
+            Choice::WithUnits => self.draft.wild.units ^= true,
+            Choice::Seed => self.draft.seed = seed().to_string(),
+            Choice::Generate => {
+                let seed_typed = self.draft.seed.parse().unwrap_or(0);
+                let wild = Wild {
+                    seed: seed_typed,
+                    ..self.draft.wild
+                };
+                let editing = self.building();
+                let base = match self.editor() {
+                    Some(bench) => Some(bench.map().clone()),
+                    None => self.blank(settings),
+                };
+                let made = base.and_then(|base| generate(&base, &wild, &skirmish::data()));
+                match made {
+                    None => self.alarm = Some(text.words.menu_random_none.clone()),
+                    Some(map) if editing => {
+                        let bench = self.bench.as_mut().expect("the editor is open");
+                        bench.edit(&Edit::Replace(map), text);
+                        let mut rig = Rig::default();
+                        rig.start(None, &bench.board);
+                        (self.rig, self.page) = (Some(rig), None);
+                    }
+                    Some(map) => self.edit(map, false),
+                }
+                // Another press gives another map.
+                self.draft.seed = seed().to_string();
+            }
+            Choice::PickMap => {
+                self.look_at_maps();
+                self.page = Some(Page::Choose);
+            }
+            Choice::KeepMap => self.page = Some(self.lobby(link)),
+            Choice::TakeMap(index) => {
+                if let Some((map, true)) = self.choices.get(index) {
+                    self.map = map.clone();
+                    if link.is_open() {
+                        link.change_map(map.clone());
+                    }
+                    self.page = Some(self.lobby(link));
+                }
+            }
+            Choice::SaveMap | Choice::SaveLeave => {
+                let Some(bench) = &mut self.bench else {
+                    return;
+                };
+                bench.save(text);
+                if !bench.editor.is_saved() {
+                    self.alarm = bench.said().map(str::to_owned);
+                } else if choice == Choice::SaveLeave {
+                    self.leave_editor();
+                } else {
+                    self.page = None;
+                }
+            }
+            Choice::LeaveEditor => {
+                let saved = |bench: &Bench| bench.editor.is_saved();
+                match self.bench.as_ref().is_some_and(saved) {
+                    true => self.leave_editor(),
+                    false => self.page = Some(Page::Unsaved),
+                }
+            }
+            Choice::DropLeave => {
+                if let Some(bench) = &self.bench {
+                    bench.drop_backup();
+                }
+                self.leave_editor();
+            }
+            Choice::StartTest => {
+                let Some(bench) = &self.bench else {
+                    return;
+                };
+                let start = Session::start(shared_match(settings, bench.map()));
+                link.play(start.expect("the form opens only for a map without errors"));
+                (self.place, self.page) = (Some(Place::Test), None);
+            }
+            Choice::Resume | Choice::Close => self.close(link),
             Choice::Leave => self.leave(desk, link, text),
             Choice::Quit => {
                 self.leave(desk, link, text);
+                if let Some(bench) = self.bench.as_ref().filter(|it| !it.editor.is_saved()) {
+                    bench.back_up();
+                    self.page = Some(Page::Unsaved);
+                    return;
+                }
                 // A match that could not be saved deserves a second look.
                 self.quit = self.alarm.is_none();
             }
@@ -436,13 +771,52 @@ impl Menu {
         }
     }
 
+    /// Plains with the drafted name and size.
+    fn blank(&mut self, settings: &Settings) -> Option<Map> {
+        let id = MapId::parse(&new_name()).expect("sixteen letters and digits");
+        let maker = maps::clean(&settings.names[0], "Player");
+        let Wild { width, height, .. } = self.draft.wild;
+        Map::new(id, &self.draft.name, &maker, width, height)
+    }
+
+    fn copy(&mut self, map: &Map, settings: &Settings, text: &Text) {
+        let id = MapId::parse(&new_name()).expect("sixteen letters and digits");
+        let maker = maps::clean(&settings.names[0], "Player");
+        let name = fill(&text.words.menu_copy_name, &[&map.name()]);
+        let name = maps::clean(&name, map.name());
+        if let Some(map) = map.copy(id, &name, &maker) {
+            self.edit(map, false);
+        }
+    }
+
+    fn remove(
+        &mut self,
+        index: usize,
+        how: impl Fn(&std::path::Path, &MapId) -> std::io::Result<()>,
+        text: &Text,
+    ) {
+        let Some(own) = self.own.get(index) else {
+            return;
+        };
+        let done = how(&self.library(), &own.id);
+        self.look_at_maps();
+        self.page = Some(Page::Maps);
+        if let Err(error) = done {
+            self.alarm = Some(fill(&text.words.menu_map_failed, &[&error]));
+        }
+    }
+
     /// Adds typed text to the field being edited.
     pub fn write(&mut self, typed: &str, settings: &mut Settings) {
         let Some(field) = self.editing else {
             return;
         };
-        let (value, most) = value(field, settings);
-        for letter in typed.chars().filter(|letter| !letter.is_control()) {
+        let (value, most) = value(field, settings, &mut self.draft);
+        let fits = |letter: &char| match field {
+            Field::Seed => letter.is_ascii_digit(),
+            _ => !letter.is_control(),
+        };
+        for letter in typed.chars().filter(fits) {
             if value.chars().count() < most {
                 value.push(letter);
             }
@@ -451,7 +825,7 @@ impl Menu {
 
     pub fn erase(&mut self, settings: &mut Settings) {
         if let Some(field) = self.editing {
-            value(field, settings).0.pop();
+            value(field, settings, &mut self.draft).0.pop();
         }
     }
 
@@ -462,10 +836,11 @@ impl Menu {
             return;
         };
         let letters = match field {
-            Field::Name(_) => LETTERS,
+            Field::Name(_) | Field::Map => LETTERS,
             Field::Address => DIGITS,
+            Field::Seed => " 0123456789",
         };
-        let (value, most) = value(field, settings);
+        let (value, most) = value(field, settings, &mut self.draft);
         let first = letters.chars().nth(1).expect("a long list");
         match way {
             1 if value.chars().count() < most => value.push(first),
@@ -500,10 +875,10 @@ impl Menu {
             choice,
         };
         let input = |label: &str, field| {
-            let mut copy = settings.clone();
+            let (mut copy, mut name) = (settings.clone(), self.draft.clone());
             Line::Input {
                 label: label.to_owned(),
-                value: value(field, &mut copy).0.clone(),
+                value: value(field, &mut copy, &mut name).0.clone(),
                 editing: self.editing == Some(field),
                 choice: Choice::Edit(field),
             }
@@ -561,15 +936,182 @@ impl Menu {
                     &words.menu_saves,
                     any.then_some(Choice::Go(Page::Saves)),
                 ));
+                lines.push(button(&words.menu_editor, Some(Choice::Go(Page::Maps))));
                 lines.push(options);
                 lines.push(button(&words.quit, Some(Choice::Quit)));
             }
+            Page::Maps => {
+                lines.push(title(&words.menu_editor));
+                lines.push(button(&words.menu_new_map, Some(Choice::Go(Page::NewMap))));
+                lines.push(plain(match self.own.is_empty() {
+                    true => &words.menu_no_maps,
+                    false => &words.menu_own_maps,
+                }));
+                for (index, own) in self.own.iter().enumerate() {
+                    let go = Some(Choice::Go(Page::MapOf(index)));
+                    lines.push(self.own_line(own, go, text));
+                }
+                lines.push(plain(&words.menu_built_in));
+                for (index, map) in maps::built_in().iter().enumerate() {
+                    let choice = Some(Choice::OpenBuiltIn(index));
+                    let note = format!("{}. {}", map_size(map, text), words.menu_copy_open);
+                    lines.push(map_line(map, note, choice, &colors()));
+                }
+                lines.push(back);
+            }
+            Page::MapOf(index) | Page::Delete(index) => {
+                let Some(own) = self.own.get(index) else {
+                    return Vec::new();
+                };
+                let fine = matches!(own.map, Some(Ok(_)));
+                let name = match (&own.map, &own.backup) {
+                    (Some(Ok(map)), _) | (_, Some(map)) => map.name(),
+                    _ => &words.menu_map,
+                };
+                lines.push(title(name));
+                lines.push(self.own_line(own, None, text));
+                if page == Page::Delete(index) {
+                    lines.push(Line::Alarm(words.menu_delete_sure.clone()));
+                    lines.push(button(
+                        &words.menu_delete_yes,
+                        Some(Choice::DeleteMap(index)),
+                    ));
+                    lines.push(button(
+                        &words.menu_back,
+                        Some(Choice::Go(Page::MapOf(index))),
+                    ));
+                } else {
+                    if own.backup.is_some() {
+                        let when = ago(own.changed, text);
+                        lines.push(Line::Alarm(fill(&words.menu_recovered, &[&when])));
+                        lines.push(button(&words.menu_recover, Some(Choice::Recover(index))));
+                        lines.push(button(&words.menu_forget, Some(Choice::Forget(index))));
+                    }
+                    let open = fine.then_some(Choice::OpenMap(index));
+                    lines.push(button(&words.menu_open_map, open));
+                    let copy = fine.then_some(Choice::CopyMap(index));
+                    lines.push(button(&words.menu_copy_map, copy));
+                    lines.push(button(
+                        &words.menu_delete_map,
+                        Some(Choice::Go(Page::Delete(index))),
+                    ));
+                    lines.push(button(&words.menu_back, Some(Choice::Go(Page::Maps))));
+                }
+            }
+            Page::NewMap | Page::Random => {
+                let wild = &self.draft.wild;
+                let random = page == Page::Random;
+                lines.push(title(match random {
+                    true => &words.menu_random,
+                    false => &words.menu_new_map,
+                }));
+                let named = maps::text_is_fine(&self.draft.name);
+                if !random {
+                    lines.push(input(&words.menu_map_name, Field::Map));
+                    if !named {
+                        lines.push(Line::Alarm(words.edit_name.clone()));
+                    }
+                }
+                let tiles = |side: u8| fill(&words.menu_tiles, &[&side]);
+                lines.push(setting(&words.menu_wide, tiles(wild.width), Choice::Wide));
+                lines.push(setting(&words.menu_high, tiles(wild.height), Choice::High));
+                if random {
+                    let amount = |amount: Amount| match amount {
+                        Amount::None => words.amount_none.clone(),
+                        Amount::Little => words.amount_little.clone(),
+                        Amount::Some => words.amount_some.clone(),
+                        Amount::Much => words.amount_much.clone(),
+                    };
+                    lines.push(setting(
+                        &words.menu_forest,
+                        amount(wild.forest),
+                        Choice::Forest,
+                    ));
+                    lines.push(setting(
+                        &words.menu_hills,
+                        amount(wild.hills),
+                        Choice::Hills,
+                    ));
+                    lines.push(setting(
+                        &words.menu_with_buildings,
+                        switch(wild.buildings),
+                        Choice::WithBuildings,
+                    ));
+                    lines.push(setting(
+                        &words.menu_with_units,
+                        switch(wild.units),
+                        Choice::WithUnits,
+                    ));
+                    lines.push(input(&words.menu_seed, Field::Seed));
+                    lines.push(button(&words.menu_other_seed, Some(Choice::Seed)));
+                    lines.push(plain(match self.building() {
+                        true => &words.menu_random_replaces,
+                        false => &words.menu_random_note,
+                    }));
+                    lines.push(button(&words.menu_generate, Some(Choice::Generate)));
+                    let to = match self.building() {
+                        true => Page::Edit,
+                        false => Page::NewMap,
+                    };
+                    lines.push(button(&words.menu_back, Some(Choice::Go(to))));
+                } else {
+                    lines.push(button(
+                        &words.menu_create,
+                        named.then_some(Choice::CreateMap),
+                    ));
+                    lines.push(button(
+                        &words.menu_random,
+                        named.then_some(Choice::Go(Page::Random)),
+                    ));
+                    lines.push(button(&words.menu_back, Some(Choice::Go(Page::Maps))));
+                }
+            }
+            Page::Choose => {
+                lines.push(title(&words.menu_choose_map));
+                for (index, (map, fine)) in self.choices.iter().enumerate() {
+                    let note = match fine {
+                        true => map_size(map, text),
+                        false => words.menu_map_errors.clone(),
+                    };
+                    let choice = fine.then_some(Choice::TakeMap(index));
+                    lines.push(map_line(map, note, choice, &colors()));
+                }
+                lines.push(button(&words.menu_back, Some(Choice::KeepMap)));
+            }
+            Page::Edit => {
+                let bench = self.bench.as_ref();
+                let saved = bench.is_some_and(|bench| bench.editor.is_saved());
+                lines.push(title(&words.menu_editing));
+                lines.push(input(&words.menu_map_name, Field::Map));
+                if !maps::text_is_fine(&self.draft.name) {
+                    lines.push(Line::Alarm(words.edit_name.clone()));
+                }
+                lines.push(button(&words.menu_go_on_editing, Some(Choice::Resume)));
+                lines.push(button(
+                    &words.menu_save_map,
+                    (!saved).then_some(Choice::SaveMap),
+                ));
+                lines.push(button(&words.menu_random, Some(Choice::Go(Page::Random))));
+                lines.push(options);
+                lines.push(button(&words.menu_leave_editor, Some(Choice::LeaveEditor)));
+            }
+            Page::Unsaved => {
+                lines.push(title(&words.menu_leave_editor));
+                lines.push(plain(&words.menu_unsaved));
+                lines.push(button(&words.menu_save_leave, Some(Choice::SaveLeave)));
+                lines.push(button(&words.menu_drop_leave, Some(Choice::DropLeave)));
+                lines.push(button(&words.menu_back, Some(Choice::Go(Page::Edit))));
+            }
+            Page::Test => {
+                lines.push(title(&words.menu_test));
+                lines.push(plain(&words.menu_test_note));
+                lines.extend(rules);
+                lines.push(button(&words.menu_test_start, Some(Choice::StartTest)));
+                lines.push(button(&words.menu_back, Some(Choice::Close)));
+            }
             Page::Shared => {
                 lines.push(title(&words.menu_shared));
-                lines.push(plain(&fill(
-                    &words.menu_map,
-                    &[&self.map.name(), &self.map.width(), &self.map.height()],
-                )));
+                lines.push(self.lobby_map(settings.colors, text));
                 lines.push(input(&words.menu_west, Field::Name(0)));
                 lines.push(color(&words.menu_color, 0));
                 lines.push(input(&words.menu_east, Field::Name(1)));
@@ -621,6 +1163,11 @@ impl Menu {
                     Some((guest, false)) => fill(&words.menu_guest_checks, &[guest]),
                     None => words.menu_guest_away.clone(),
                 }));
+                let sides = match settings.host_west {
+                    true => settings.colors,
+                    false => [settings.colors[1], settings.colors[0]],
+                };
+                lines.push(self.lobby_map(sides, text));
                 let side = if settings.host_west {
                     &words.menu_side_west
                 } else {
@@ -644,7 +1191,8 @@ impl Menu {
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Network))));
             }
             Page::Pause => {
-                let shared = self.place == Some(Place::Shared);
+                let testing = self.testing();
+                let shared = self.place == Some(Place::Shared) || testing;
                 lines.push(title(if shared {
                     &words.menu_paused
                 } else {
@@ -653,14 +1201,21 @@ impl Menu {
                 lines.push(plain(match self.place {
                     Some(Place::Host) => &words.menu_leave_host,
                     Some(Place::Guest) => &words.menu_leave_guest,
+                    Some(Place::Test) => &words.menu_test_open,
                     _ => &words.menu_saved,
                 }));
                 lines.push(button(&words.go_on, Some(Choice::Resume)));
-                if shared {
+                if shared && !testing {
                     lines.extend(headphones);
                 }
                 lines.push(options);
-                lines.push(button(&words.menu_leave, Some(Choice::Leave)));
+                lines.push(button(
+                    match testing {
+                        true => &words.menu_test_leave,
+                        false => &words.menu_leave,
+                    },
+                    Some(Choice::Leave),
+                ));
                 lines.push(button(&words.quit, Some(Choice::Quit)));
             }
             Page::Settings(open) => {
@@ -746,11 +1301,69 @@ impl Menu {
         }
         lines
     }
+
+    fn lobby_map(&self, sides: [Color; 2], text: &Text) -> Line {
+        let words = &text.words;
+        let note = format!("{}. {}", map_size(&self.map, text), words.menu_change_map);
+        map_line(&self.map, note, Some(Choice::PickMap), &sides)
+    }
+
+    fn own_line(&self, own: &Own, choice: Option<Choice>, text: &Text) -> Line {
+        let words = &text.words;
+        let when = ago(own.changed, text);
+        match (&own.map, &own.backup) {
+            (Some(Ok(map)), backup) => {
+                let mut note = map_size(map, text);
+                let version = fill(&words.menu_map_version, &[&map.version(), &when]);
+                note = format!("{note}, {version}");
+                if backup.is_some() {
+                    note = fill(&words.menu_recovered, &[&when]);
+                }
+                map_line(map, note, choice, &colors())
+            }
+            (None, Some(map)) => {
+                let note = fill(&words.menu_recovered, &[&when]);
+                map_line(map, note, choice, &colors())
+            }
+            (Some(Err(error)), _) => Line::Button(fill(&words.menu_map_bad, &[error]), choice),
+            (None, None) => Line::Button(fill(&words.menu_map_bad, &[&when]), choice),
+        }
+    }
+}
+
+/// For a random map, so its number is easy to read and to tell somebody.
+fn seed() -> u32 {
+    let [a, b, c, d, ..] = session::new_seed();
+    u32::from_le_bytes([a, b, c, d]) % 1_000_000
+}
+
+fn map_size(map: &Map, text: &Text) -> String {
+    let maker = map.maker();
+    fill(
+        &text.words.menu_map_line,
+        &[&map.width(), &map.height(), &maker],
+    )
+}
+
+fn map_line(map: &Map, note: String, choice: Option<Choice>, sides: &[Color]) -> Line {
+    Line::Map {
+        picture: picture(map, sides),
+        name: map.name().into(),
+        note,
+        choice,
+    }
 }
 
 /// The text of a field and its greatest length.
-fn value(field: Field, settings: &mut Settings) -> (&mut String, usize) {
+fn value<'a>(
+    field: Field,
+    settings: &'a mut Settings,
+    draft: &'a mut Draft,
+) -> (&'a mut String, usize) {
     match field {
+        Field::Map => (&mut draft.name, maps::NAME_LENGTH),
+        // Nine digits always fit the number.
+        Field::Seed => (&mut draft.seed, 9),
         Field::Name(which) => (&mut settings.names[which], net::NAME_LENGTH),
         Field::Address => (&mut settings.address, 40),
     }

@@ -47,7 +47,8 @@ pub fn steer(
     mut pressed: ResMut<Pressed>,
     mut page: Local<Option<Page>>,
 ) {
-    let menus = menu.page.is_some() || desk.screen.is_none() || desk.result().is_some();
+    let board = desk.screen.is_some() || menu.building();
+    let menus = menu.page.is_some() || !board || desk.result().is_some();
     // Panels of the match may still be there behind a menu.
     let reachable = |does: Action| {
         !menus

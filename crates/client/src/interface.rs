@@ -32,45 +32,47 @@ use view::{
 use crate::{
     board::{shade, spot},
     camera::{Gliding, Rig},
-    desk::{Desk, Note, Screen, kind_name, why},
+    desk::{Desk, Note, Screen, kind_name, scene, why},
     focus::Focus,
     hand::Preview,
     input::{Action, OnPad, Pressed, key},
     land::Land,
     menu::{Choice, Line, Menu, Page, speed_name},
+    picture::Picture,
     playback::{PAUSE, PAUSE_BUTTON},
     portrait::{Portraits, land_under},
     settings::{Settings, Speed},
     sound::{Channel, Sounds},
     text::{Text as Words, fill},
     title::Logo,
+    workshop,
 };
 
 // Olive drab, gunmetal and amber.
-const PANEL: Color = Color::srgba(0.07, 0.08, 0.06, 0.93);
-const EDGE: Color = Color::srgb(0.32, 0.35, 0.25);
-const BUTTON: Color = Color::srgb(0.18, 0.205, 0.14);
+pub const PANEL: Color = Color::srgba(0.07, 0.08, 0.06, 0.93);
+pub const EDGE: Color = Color::srgb(0.32, 0.35, 0.25);
+pub const BUTTON: Color = Color::srgb(0.18, 0.205, 0.14);
 const OVER: Color = Color::srgb(0.28, 0.32, 0.2);
 const DOWN: Color = Color::srgb(0.38, 0.43, 0.26);
 const OFF: Color = Color::srgb(0.1, 0.11, 0.085);
-const WHITE: Color = Color::srgb(0.95, 0.94, 0.89);
-const SOFT: Color = Color::srgb(0.75, 0.76, 0.67);
+pub const WHITE: Color = Color::srgb(0.95, 0.94, 0.89);
+pub const SOFT: Color = Color::srgb(0.75, 0.76, 0.67);
 const FAINT: Color = Color::srgb(0.46, 0.48, 0.41);
-const WARM: Color = Color::srgb(1., 0.72, 0.2);
-const ALARM: Color = Color::srgb(1., 0.5, 0.42);
+pub const WARM: Color = Color::srgb(1., 0.72, 0.2);
+pub const ALARM: Color = Color::srgb(1., 0.5, 0.42);
 /// The main button of a menu page: rest, pointed at and pressed.
-const MAIN: [Color; 3] = [
+pub const MAIN: [Color; 3] = [
     Color::srgb(0.93, 0.62, 0.13),
     Color::srgb(1., 0.74, 0.28),
     Color::srgb(0.75, 0.47, 0.07),
 ];
-const INK: Color = Color::srgb(0.09, 0.07, 0.03);
+pub const INK: Color = Color::srgb(0.09, 0.07, 0.03);
 /// Every button and setting of a menu page is this wide.
 const WIDE: f32 = 460.;
 /// The same on the first page.
 const TITLE_WIDE: f32 = 360.;
 /// Corners are nearly square.
-const ROUND: f32 = 3.;
+pub const ROUND: f32 = 3.;
 
 /// Points north on the screen.
 #[derive(Component)]
@@ -93,6 +95,12 @@ pub enum Panel {
     Corner,
     Cover,
     Menu,
+    // Of the map editor, in `workshop`.
+    BenchTop,
+    BenchLeft,
+    BenchRight,
+    BenchLow,
+    BenchWheel,
 }
 
 /// A mark over one unit.
@@ -112,7 +120,7 @@ pub struct Art {
     /// Slanted warning stripes, one repeat.
     stripes: Handle<Image>,
     emblems: [Handle<Image>; 4],
-    pad: bool,
+    pub pad: bool,
 }
 
 pub fn setup(
@@ -231,6 +239,31 @@ pub fn setup(
         Pickable::IGNORE,
         children![(needle, Pickable::IGNORE, children![arrow, letter])],
     ));
+    commands.spawn(at(
+        Panel::BenchTop,
+        Node {
+            top: px(8),
+            left: px(8),
+            right: px(8),
+            width: Val::Auto,
+            ..row(JustifyContent::Center)
+        },
+    ));
+    for (panel, left) in [(Panel::BenchLeft, true), (Panel::BenchRight, false)] {
+        commands.spawn((at(panel, workshop::column(left)), Scroll));
+    }
+    commands.spawn(at(Panel::BenchLow, workshop::low()));
+    commands.spawn((
+        at(
+            Panel::BenchWheel,
+            Node {
+                height: percent_of(100.),
+                align_items: AlignItems::Center,
+                ..row(JustifyContent::Center)
+            },
+        ),
+        GlobalZIndex(5),
+    ));
     commands.spawn((
         Panel::Menu,
         GlobalZIndex(20),
@@ -253,6 +286,26 @@ pub fn setup(
         },
         Pickable::IGNORE,
     ));
+}
+
+/// The picture of a map, until it has become an image.
+#[derive(Component)]
+pub struct MapPicture(Option<Image>);
+
+pub fn map_pictures(
+    mut pictures: Query<(Entity, &mut MapPicture)>,
+    mut images: ResMut<Assets<Image>>,
+    mut commands: Commands,
+) {
+    for (entity, mut picture) in &mut pictures {
+        if let Some(image) = picture.0.take() {
+            let image = images.add(image);
+            commands
+                .entity(entity)
+                .insert(ImageNode::new(image))
+                .remove::<MapPicture>();
+        }
+    }
 }
 
 /// The page of a menu, which scrolls when it is longer than the window.
@@ -351,23 +404,38 @@ pub fn menu(
 pub fn scroll(
     focus: Res<Focus>,
     wheel: Res<AccumulatedMouseScroll>,
+    window: Single<&Window, With<PrimaryWindow>>,
     buttons: Query<(&Does, &UiGlobalTransform)>,
-    pages: Query<(&mut ScrollPosition, &ComputedNode), With<Scroll>>,
+    pages: Query<(&mut ScrollPosition, &ComputedNode, &UiGlobalTransform), With<Scroll>>,
 ) {
-    for (mut position, page) in pages {
+    let pointer = window.physical_cursor_position();
+    for (mut position, page, place) in pages {
+        // Several may be on the screen, such as in the editor.
+        let holds = |at: Vec2| {
+            let away = (at - place.translation).abs();
+            away.x <= page.size.x / 2. && away.y <= page.size.y / 2.
+        };
+        let beside = |at: Vec2| (at.x - place.translation.x).abs() <= page.size.x / 2.;
+        let turned = match pointer {
+            Some(at) if !holds(at) => 0.,
+            _ => wheel.delta.y,
+        };
         let scale = page.inverse_scale_factor;
         let height = page.size.y;
         let most = (page.content_size.y - height).max(0.) * scale;
-        let mut wanted = position.y - wheel.delta.y * 40.;
+        let mut wanted = position.y - turned * 40.;
+        let edge_top = place.translation.y - height / 2.;
         let at = buttons.iter().find(|(does, _)| Some(does.0) == focus.at);
+        let at = at.filter(|(_, at)| beside(at.translation));
         if let Some((_, at)) = at.filter(|_| focus.is_changed() && wheel.delta.y == 0.) {
             let edge = 60. / scale;
-            let over =
-                (at.translation.y - (height - edge)).max(0.) + (at.translation.y - edge).min(0.);
+            let over = (at.translation.y - edge_top - (height - edge)).max(0.)
+                + (at.translation.y - edge_top - edge).min(0.);
             wanted += over * scale;
             // The first button also shows the title above it.
             let first = buttons
                 .iter()
+                .filter(|(_, other)| beside(other.translation))
                 .all(|(_, other)| other.translation.y >= at.translation.y - 1.);
             if first {
                 wanted = 0.;
@@ -465,12 +533,13 @@ pub fn arrange(
 pub fn compass(
     rig: Res<Rig>,
     desk: Res<Desk>,
+    menu: Res<Menu>,
     compass: Single<(&mut UiTransform, &mut Visibility), With<Compass>>,
 ) {
     let (mut compass, mut visible) = compass.into_inner();
-    visible.set_if_neq(match desk.screen {
-        Some(_) => Visibility::Inherited,
-        None => Visibility::Hidden,
+    visible.set_if_neq(match desk.screen.is_some() || menu.building() {
+        true => Visibility::Inherited,
+        false => Visibility::Hidden,
     });
     if rig.is_changed() {
         compass.rotation = Rot2::radians(rig.north());
@@ -547,19 +616,19 @@ pub fn colors(
     }
 }
 
-struct Pen<'a> {
-    art: &'a Art,
-    words: &'a Words,
+pub struct Pen<'a> {
+    pub art: &'a Art,
+    pub words: &'a Words,
 }
 
-type Parts<'a> = ChildSpawnerCommands<'a>;
+pub type Parts<'a> = ChildSpawnerCommands<'a>;
 
 impl Pen<'_> {
-    fn write(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+    pub fn write(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
         self.line(parts, text, size, color, &self.art.font);
     }
 
-    fn bold(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+    pub fn bold(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
         self.line(parts, text, size, color, &self.art.bold);
     }
 
@@ -576,7 +645,7 @@ impl Pen<'_> {
         ));
     }
 
-    fn emblem(&self, parts: &mut Parts, side: Option<Side>, size: f32) {
+    pub fn emblem(&self, parts: &mut Parts, side: Option<Side>, size: f32) {
         let (index, color) = match side {
             Some(side) => (side as usize, shade(side)),
             None => (2, Color::srgb(0.6, 0.62, 0.65)),
@@ -605,7 +674,7 @@ impl Pen<'_> {
         ));
     }
 
-    fn stencil(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+    pub fn stencil(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
         self.line(parts, text, size, color, &self.art.stencil);
     }
 
@@ -694,7 +763,16 @@ impl Pen<'_> {
                 .with_children(|parts| self.stencil(parts, text, 18., FAINT));
             return;
         };
-        let main = matches!(choice, Choice::Continue | Choice::Start | Choice::Resume);
+        let main = matches!(
+            choice,
+            Choice::Continue
+                | Choice::Start
+                | Choice::Resume
+                | Choice::CreateMap
+                | Choice::Generate
+                | Choice::SaveLeave
+                | Choice::StartTest
+        );
         let mut button = parts.spawn((
             node,
             Button,
@@ -762,6 +840,12 @@ impl Pen<'_> {
                 .with_children(|parts| self.line(parts, text, 15., color, font));
         };
         match line {
+            Line::Map {
+                picture,
+                name,
+                note,
+                choice,
+            } => self.map(parts, picture, name, note, *choice),
             Line::Title(text) => self.stencil(parts, text, 25., WHITE),
             Line::Text(text) => note(text, SOFT, &self.art.font),
             Line::Alarm(text) => note(text, ALARM, &self.art.bold),
@@ -792,6 +876,92 @@ impl Pen<'_> {
                 self.setting(parts, label, &value, None, *editing, *choice);
             }
         }
+    }
+
+    /// A map with its picture, name and a note.
+    fn map(
+        &self,
+        parts: &mut Parts,
+        picture: &Picture,
+        name: &str,
+        note: &str,
+        choice: Option<Choice>,
+    ) {
+        const SIZE: f32 = 72.;
+        let row = Node {
+            width: px(WIDE),
+            max_width: percent_of(100.),
+            padding: UiRect::all(px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        };
+        let most = picture.width.max(picture.height) as f32;
+        let frame = Node {
+            width: px(SIZE),
+            height: px(SIZE),
+            flex_shrink: 0.,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let whole = Node {
+            width: px(SIZE * picture.width as f32 / most),
+            height: px(SIZE * picture.height as f32 / most),
+            ..default()
+        };
+        let words = Node {
+            flex_direction: FlexDirection::Column,
+            flex_shrink: 1.,
+            row_gap: px(3),
+            ..default()
+        };
+        let shown = Image::new(
+            Extent3d {
+                width: picture.width as u32,
+                height: picture.height as u32,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            picture
+                .points
+                .iter()
+                .flat_map(|&[r, g, b]| [r, g, b, 255])
+                .collect(),
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::RENDER_WORLD,
+        );
+        let build = move |parts: &mut Parts| {
+            parts
+                .spawn((frame, BackgroundColor(OFF), Pickable::IGNORE))
+                .with_children(|parts| {
+                    parts.spawn((MapPicture(Some(shown)), whole, Pickable::IGNORE));
+                });
+            parts
+                .spawn((words, Pickable::IGNORE))
+                .with_children(|parts| {
+                    self.bold(parts, name, 16., WHITE);
+                    self.write(parts, note, 13., SOFT);
+                });
+        };
+        match choice {
+            Some(choice) => parts
+                .spawn((
+                    row,
+                    Button,
+                    ActivateOnPress,
+                    Hovered::default(),
+                    Does(Action::Choose(choice)),
+                    BackgroundColor(BUTTON),
+                    BorderColor::all(EDGE),
+                ))
+                .with_children(build),
+            None => parts
+                .spawn((row, BackgroundColor(OFF), BorderColor::all(EDGE)))
+                .with_children(build),
+        };
     }
 
     /// A label and its value, which a press changes.
@@ -916,7 +1086,7 @@ impl Pen<'_> {
             });
     }
 
-    fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
+    pub fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
         let size = if strong { 18. } else { 14. };
         let node = Node {
             padding: UiRect::axes(px(size * 0.7), px(size * 0.42)),
@@ -964,7 +1134,7 @@ impl Pen<'_> {
     }
 
     /// A picture on its team's color.
-    fn portrait(
+    pub fn portrait(
         &self,
         parts: &mut Parts,
         picture: &Option<Handle<Image>>,
@@ -1146,11 +1316,11 @@ fn health_color(percent: u32) -> Color {
 }
 
 /// Whether little fits on the screen, such as with large text in a small window.
-fn tight(window: &Window, scale: &UiScale) -> bool {
+pub fn tight(window: &Window, scale: &UiScale) -> bool {
     window.height() / scale.0 < 480.
 }
 
-fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
+pub fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
     (
         Node {
             padding: UiRect::axes(px(12), px(8)),
@@ -1176,10 +1346,10 @@ fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
 }
 
 /// What a panel shows, and whether its buttons name a gamepad's.
-type Last<T> = Option<(T, bool)>;
+pub type Last<T> = Option<(T, bool)>;
 
 /// Builds a panel again if what it shows has changed.
-fn rebuild<T: PartialEq>(
+pub fn rebuild<T: PartialEq>(
     art: &Art,
     panels: &Query<(Entity, &Panel)>,
     commands: &mut Commands,
@@ -2139,8 +2309,9 @@ pub fn cover(
         let person = &info.players[player.index()];
         Some((person.name.clone(), person.color))
     };
+    let testing = menu.testing();
     // A menu that covers the board has its own view, far from it.
-    let now = if menu.covers() {
+    let now = if menu.covers() || menu.building() {
         Cover::Nothing
     } else if let Some(outcome) = desk.result() {
         let (winner, reason) = match outcome {
@@ -2208,7 +2379,11 @@ pub fn cover(
                             }
                             pen.write(parts, reason, 20., SOFT);
                             let leave = Some(Action::Choose(Choice::Leave));
-                            pen.button(parts, &text.menu_leave, leave, true);
+                            let to = match testing {
+                                true => &text.menu_test_leave,
+                                false => &text.menu_leave,
+                            };
+                            pen.button(parts, to, leave, true);
                         }
                     }
                 });
@@ -2245,13 +2420,13 @@ pub fn labels(
     let mut wanted = BTreeMap::new();
     // Out of focus with the board behind a menu.
     let blurred = menu.page.is_some() && settings.blur;
-    let screen = desk.screen.as_ref().filter(|_| !blurred);
-    if let (Some(screen), Some(info)) = (screen, &desk.info) {
-        for (&actor, piece) in &screen.play.pieces {
+    let shown = (desk.screen.is_some() || menu.building()) && !blurred;
+    if let Some(scene) = scene(&desk, &menu).filter(|_| shown) {
+        for (&actor, piece) in scene.pieces {
             let mut lines = Vec::new();
             // A unit in the fog hides its health, also what it was when last seen (12.26).
             let health = piece.health.filter(|_| !piece.marker);
-            let health = health.zip(full_health(&info.data, piece.kind));
+            let health = health.zip(full_health(scene.data, piece.kind));
             let health = health.map(|(health, full)| percent(health, full));
             if let Some(health) = health.filter(|&health| health < 100) {
                 lines.push(format!("{health}%"));
@@ -2273,11 +2448,11 @@ pub fn labels(
             };
             // Above the bunker, clear of a unit on the same tile.
             let aside = if piece.kind == Kind::Hq { 0.35 } else { 0. };
-            let ground = spot(&land, &screen.known.board, piece.at);
+            let ground = spot(&land, scene.board, piece.at);
             let top = ground + Vec3::new(-aside, height, -aside);
             if let Ok(place) = camera.world_to_viewport(transform, top) {
                 let mark = Mark {
-                    side: side(info, piece.owner),
+                    side: scene.side(piece.owner),
                     lines,
                     marker: piece.marker,
                     health,

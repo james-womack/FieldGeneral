@@ -60,6 +60,13 @@ impl Rig {
         };
     }
 
+    /// The board became larger or smaller while it was edited.
+    pub fn resize(&mut self, board: &Board) {
+        self.size = Vec2::new(board.width().into(), board.height().into());
+        self.across = self.across.min(self.whole().max(CLOSEST));
+        self.keep_inside();
+    }
+
     /// Tiles across at which every corner of the map is in sight on a wide screen.
     fn whole(&self) -> f32 {
         (self.size.x + self.size.y) * 1.2
@@ -244,6 +251,24 @@ pub fn ground(camera: &Camera, transform: &GlobalTransform, place: Vec2) -> Opti
     let along = -ray.origin.y / ray.direction.y;
     let point = ray.origin + *ray.direction * along;
     (along > 0.).then_some(Vec2::new(point.x, point.z))
+}
+
+/// The same for land that is not flat: the first point along the look that is under the ground.
+pub fn on_land(
+    camera: &Camera,
+    transform: &GlobalTransform,
+    place: Vec2,
+    height: impl Fn(f32, f32) -> f32,
+) -> Option<Vec2> {
+    /// Higher than any land.
+    const TOP: f32 = 1.2;
+    const STEPS: i32 = 40;
+    let ray = camera.viewport_to_world(transform, place).ok()?;
+    let at = |level: f32| ray.origin + *ray.direction * ((level - ray.origin.y) / ray.direction.y);
+    let points = (0..=STEPS).map(|step| at(TOP * (1. - step as f32 / STEPS as f32)));
+    let mut points = points.filter(|point| point.y <= height(point.x, point.z) + 0.001);
+    let found = points.next().unwrap_or(at(0.));
+    (ray.direction.y < 0.).then_some(Vec2::new(found.x, found.z))
 }
 
 pub fn tile_at(point: Vec2, board: &Board) -> Option<Tile> {

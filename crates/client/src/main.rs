@@ -1,6 +1,7 @@
 //! The game's window (13.42). It draws what the player's view says and sends orders. It holds no
 //! rules and cannot name the true match state.
 
+mod bench;
 mod blast;
 mod board;
 mod camera;
@@ -14,6 +15,7 @@ mod land;
 mod link;
 mod menu;
 mod overlay;
+mod picture;
 mod playback;
 mod portrait;
 mod scenery;
@@ -23,6 +25,7 @@ mod sound;
 mod text;
 mod title;
 mod water;
+mod workshop;
 
 use std::{
     env, fs,
@@ -31,12 +34,13 @@ use std::{
 
 use bevy::{
     prelude::*,
-    window::{MonitorSelection, PrimaryWindow, WindowMode, WindowResolution},
+    window::{MonitorSelection, PrimaryWindow, WindowCloseRequested, WindowMode, WindowResolution},
 };
 use rules::{actor::Kind, command::GroupOrder};
 use view::message::FromDevice;
 
 use crate::{
+    bench::{After, Tap},
     camera::Rig,
     desk::Desk,
     focus::Focus,
@@ -184,6 +188,7 @@ fn main() {
                 (focus::steer, focus::click).chain(),
                 interface::slide,
                 act,
+                keep,
                 remember,
                 play,
                 (
@@ -208,7 +213,16 @@ fn main() {
                     interface::cover,
                     (interface::menu, interface::scroll, focus::show).chain(),
                     (interface::compass, interface::arrange),
+                    interface::map_pictures,
                     interface::colors,
+                ),
+                (
+                    workshop::top,
+                    workshop::left,
+                    workshop::right,
+                    workshop::problems,
+                    workshop::wheel,
+                    workshop::arrange,
                 ),
                 (
                     sound::battle,
@@ -259,6 +273,26 @@ fn remember(
         warn!("the settings could not be saved: {error}");
     }
     *last = Some(settings.clone());
+}
+
+/// Unsaved work of the editor is kept every few minutes and when the game closes.
+fn keep(
+    time: Res<Time>,
+    mut menu: ResMut<Menu>,
+    mut rig: ResMut<Rig>,
+    mut exit: MessageReader<AppExit>,
+    mut closing: MessageReader<WindowCloseRequested>,
+) {
+    let menu = menu.bypass_change_detection();
+    if let Some(found) = menu.rig.take() {
+        *rig = found;
+    }
+    if exit.read().next().is_some() || closing.read().next().is_some() {
+        menu.back_up();
+    }
+    if let Some(bench) = &mut menu.bench {
+        bench.pass(time.delta_secs());
+    }
 }
 
 fn receive(
@@ -315,6 +349,11 @@ fn act(
                     Choice::Louder(channel, _) | Choice::Volume(channel) => sounds.sample(channel),
                     _ => sounds.menu("menu/choose"),
                 }
+                if choice == Choice::StartTest
+                    && let Some(bench) = &mut menu.bench
+                {
+                    bench.rig = Some(rig.clone());
+                }
                 menu.choose(choice, &mut settings, &mut desk, &mut link, &words);
                 if menu.quit {
                     exit.write(AppExit::Success);
@@ -336,6 +375,18 @@ fn act(
                 continue;
             }
             _ if menu.page.is_some() || desk.result().is_some() => continue,
+            _ if menu.building() => {
+                craft(
+                    action,
+                    &mut menu,
+                    &mut desk,
+                    &link,
+                    &mut rig,
+                    &mut sounds,
+                    &words,
+                );
+                continue;
+            }
             _ => {}
         }
 
@@ -427,6 +478,11 @@ fn act(
             Action::Look(x, y) => rig.look((x, y)),
             Action::CloseSince => screen.since_open = false,
             Action::Ready | Action::Menu | Action::Panels | Action::Speed | Action::Choose(_) => {}
+            Action::Edit(_)
+            | Action::Point(_)
+            | Action::Release
+            | Action::Pick
+            | Action::Spoke(_) => {}
         }
         // The unit answers, as it does when it is chosen.
         if let Some(screen) = &desk.screen
@@ -443,5 +499,76 @@ fn act(
         if let Some(order) = order {
             desk.order(order, &words, &link);
         }
+    }
+}
+
+/// One action in the map editor. Keys that mean something else in a match have a similar sense
+/// here.
+fn craft(
+    action: Action,
+    menu: &mut Menu,
+    desk: &mut Desk,
+    link: &Link,
+    rig: &mut Rig,
+    sounds: &mut Sounds,
+    words: &Words,
+) {
+    let Some(bench) = &mut menu.bench else {
+        return;
+    };
+    let mut after = After::Nothing;
+    match action {
+        Action::Point(tile) => after = bench.point(tile, words),
+        Action::Confirm if bench.wheel.is_some() => bench.spin(),
+        Action::Confirm | Action::Press => after = bench.press(words),
+        Action::Release => {
+            bench.release(words);
+        }
+        Action::Pick | Action::Inspect => bench.pick(),
+        Action::Spoke(spoke) => {
+            if let Some(wheel) = &mut bench.wheel {
+                *wheel = spoke;
+            }
+        }
+        Action::Next | Action::Previous => bench.step(action == Action::Next),
+        Action::Waypoint => bench.next_form(),
+        Action::Rest => bench.next_size(),
+        Action::Capture => bench.next_seat(),
+        Action::Undo => after = bench.tap(Tap::Undo, rig, words),
+        Action::UndoList => after = bench.tap(Tap::Redo, rig, words),
+        Action::End => after = bench.tap(Tap::Wheel, rig, words),
+        Action::Edit(tap) => {
+            after = bench.tap(tap, rig, words);
+            if after == After::Changed {
+                sounds.menu("menu/choose");
+                after = After::Nothing;
+            }
+        }
+        Action::TurnLeft => rig.turn -= 1,
+        Action::TurnRight => rig.turn += 1,
+        Action::Cursor(way) => {
+            let middle = || {
+                let at = rig.center.round();
+                rules::board::Tile::new(at.x.max(0.) as u8, at.y.max(0.) as u8)
+            };
+            let at = bench.pointed.unwrap_or_else(middle);
+            let next = at.step(rig.direction(way));
+            let next = next.filter(|&tile| bench.board.terrain(tile).is_some());
+            let next = next.unwrap_or(at);
+            after = bench.point(Some(next), words);
+            let spot = (next.x.into(), next.y.into());
+            if !rig.shows(spot, 1.6) {
+                rig.look(spot);
+            }
+        }
+        Action::Cancel if !bench.cancel() => menu.open(desk, rig, link),
+        _ => {}
+    }
+    match after {
+        After::Nothing => {}
+        After::Changed => sounds.menu("menu/move"),
+        After::Refused => sounds.menu("alert/error"),
+        After::Saved => sounds.menu("alert/good"),
+        After::Play => menu.ask_test(),
     }
 }
