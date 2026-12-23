@@ -7,7 +7,8 @@ use crate::{
     desk::Desk,
     input::{Action, Pressed},
     interface::Does,
-    menu::{Menu, Page},
+    menu::{Choice, Menu, Page, VOLUME_STEP},
+    sound::Sounds,
 };
 
 #[derive(Default, Resource)]
@@ -72,6 +73,15 @@ pub fn steer(
         match action {
             Action::Panels if !menus => focus.wanted = !focus.wanted,
             Action::Cancel if focus.wanted => focus.wanted = false,
+            // Left and right belong to a slider.
+            Action::Cursor(way @ (1 | 3))
+                if matches!(focus.at, Some(Action::Choose(Choice::Volume(_)))) =>
+            {
+                if let Some(Action::Choose(Choice::Volume(channel))) = focus.at {
+                    let more = VOLUME_STEP as i32 * if way == 1 { 1 } else { -1 };
+                    kept.push(Action::Choose(Choice::Louder(channel, more)));
+                }
+            }
             Action::Cursor(way) if (menus || focus.wanted) && !editing => {
                 if let Some(index) = toward(focus.place, way, &all) {
                     (focus.at, focus.place) = (Some(all[index].0), all[index].1);
@@ -120,6 +130,25 @@ pub fn steer(
     match again.or_else(nearest) {
         Some(&(does, place)) => (focus.at, focus.place) = (Some(does), place),
         None => (focus.at, focus.place) = (None, Vec2::ZERO),
+    }
+}
+
+/// A tick for every step in a menu. Panels of a match stay silent (12.56).
+pub fn click(
+    menu: Res<Menu>,
+    focus: Res<Focus>,
+    mut sounds: ResMut<Sounds>,
+    mut last: Local<Option<(Option<Page>, Action)>>,
+) {
+    let now = focus.at.filter(|_| menu.page.is_some());
+    let now = now.map(|at| (menu.page, at));
+    if now.is_none() || now == *last {
+        return;
+    }
+    let same = last.is_some_and(|(page, _)| page == menu.page);
+    *last = now;
+    if same {
+        sounds.menu("menu/move");
     }
 }
 

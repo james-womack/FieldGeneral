@@ -44,6 +44,8 @@ words! {
     waypoint host_lost
     menu_settings menu_on group_player group_display group_camera group_accessibility
     menu_portraits menu_fullscreen menu_moving menu_edge menu_shake menu_blur menu_player_note menu_speed_note
+    group_sound menu_headphones menu_headphones_note menu_sound_note
+    sound_all sound_music sound_environment sound_effects sound_voices sound_alerts sound_menus
 }
 
 #[derive(Debug, Resource)]

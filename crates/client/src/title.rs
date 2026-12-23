@@ -23,6 +23,7 @@ use crate::{
     scenery::{LAKE, ROAD, ROUND, cartridge, chance, look, muzzle_flash, river, stretch, width},
     settings::Settings,
     smoke::Smoke,
+    sound::{self, Sounds},
     water::{self, Water},
 };
 
@@ -593,6 +594,7 @@ pub fn shell(
     kit: Res<Kit>,
     smoke: Res<Smoke>,
     mut shake: ResMut<Shake>,
+    mut sounds: ResMut<Sounds>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
     mut last: Local<i32>,
@@ -626,7 +628,10 @@ pub fn shell(
     } else {
         Boom::Shell
     };
-    blaster.hit(boom, PLACE + Vec3::new(x, height(x, z), z));
+    let at = PLACE + Vec3::new(x, height(x, z), z);
+    blaster.hit(boom, at);
+    // Far off, behind the music.
+    sounds.effect(sound::impact(boom), at, 0.16);
 }
 
 /// Everyone fires in turn.

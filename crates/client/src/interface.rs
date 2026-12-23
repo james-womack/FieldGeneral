@@ -41,6 +41,7 @@ use crate::{
     playback::{PAUSE, PAUSE_BUTTON},
     portrait::{Portraits, land_under},
     settings::{Settings, Speed},
+    sound::{Channel, Sounds},
     text::{Text as Words, fill},
     title::Logo,
 };
@@ -476,8 +477,53 @@ pub fn compass(
     }
 }
 
+/// The line a slider moves along, with the choice of its row.
+#[derive(Component)]
+pub struct Bar(Choice);
+
+/// Moves a slider with the pointer, from the press on its row until the button is let go. The page
+/// is built again meanwhile, so the bar is found by what it changes.
+pub fn slide(
+    buttons: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    rows: Query<(&Does, &Hovered)>,
+    bars: Query<(&Bar, &ComputedNode, &UiGlobalTransform)>,
+    mut settings: ResMut<Settings>,
+    mut sounds: ResMut<Sounds>,
+    mut held: Local<Option<Channel>>,
+) {
+    if buttons.just_pressed(MouseButton::Left) {
+        *held = rows.iter().find_map(|(does, hovered)| match does.0 {
+            Action::Choose(Choice::Volume(channel)) if hovered.0 => Some(channel),
+            _ => None,
+        });
+    }
+    let Some(channel) = *held else {
+        return;
+    };
+    let bar = bars
+        .iter()
+        .find(|(bar, ..)| bar.0 == Choice::Volume(channel));
+    if let (Some((_, node, place)), Some(at)) = (bar, window.physical_cursor_position())
+        && node.size.x > 1.
+    {
+        let part = (at.x - place.translation.x) / node.size.x + 0.5;
+        let percent = (part.clamp(0., 1.) * 20.).round() as u32 * 5;
+        if settings.volume(channel) != percent {
+            settings.set_volume(channel, percent);
+        }
+    }
+    if !buttons.pressed(MouseButton::Left) {
+        *held = None;
+        sounds.sample(channel);
+    }
+}
+
 pub fn pressed(on: On<Activate>, buttons: Query<&Does>, mut pressed: ResMut<Pressed>) {
-    if let Ok(does) = buttons.get(on.entity) {
+    // A slider follows the pointer instead.
+    if let Ok(does) = buttons.get(on.entity)
+        && !matches!(does.0, Action::Choose(Choice::Volume(_)))
+    {
         pressed.0.push(does.0);
     }
 }
@@ -677,8 +723,10 @@ impl Pen<'_> {
         };
         parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
             for (name, choice, open) in tabs {
+                // Three in a row, so that no group is left alone on a line.
                 let node = Node {
                     flex_grow: 1.,
+                    flex_basis: percent_of(30.),
                     padding: UiRect::axes(px(8), px(6)),
                     border: UiRect::bottom(px(3)),
                     justify_content: JustifyContent::Center,
@@ -725,6 +773,11 @@ impl Pen<'_> {
                 color,
                 choice,
             } => self.setting(parts, label, value, *color, false, *choice),
+            Line::Slider {
+                label,
+                percent,
+                choice,
+            } => self.slider(parts, label, *percent, *choice),
             Line::Input {
                 label,
                 value,
@@ -788,6 +841,78 @@ impl Pen<'_> {
                         }
                         self.bold(parts, value, 15., WHITE);
                     });
+            });
+    }
+
+    fn slider(&self, parts: &mut Parts, label: &str, percent: u32, choice: Choice) {
+        let row = Node {
+            width: px(WIDE),
+            min_height: px(36),
+            max_width: percent_of(100.),
+            padding: UiRect::axes(px(12), px(6)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            align_items: AlignItems::Center,
+            column_gap: px(12),
+            ..default()
+        };
+        // Wide enough to grab, with a thin line in the middle.
+        let bar = Node {
+            flex_grow: 1.,
+            height: px(24),
+            align_items: AlignItems::Center,
+            ..default()
+        };
+        let part = |wide: Val, color: Color| {
+            let node = Node {
+                position_type: PositionType::Absolute,
+                width: wide,
+                height: px(6),
+                border_radius: BorderRadius::all(px(ROUND)),
+                ..default()
+            };
+            (node, BackgroundColor(color), Pickable::IGNORE)
+        };
+        let knob = Node {
+            position_type: PositionType::Absolute,
+            left: percent_of(percent as f32),
+            margin: UiRect::left(px(-5)),
+            width: px(10),
+            height: px(20),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            ..default()
+        };
+        let small = |wide: f32| Node {
+            width: px(wide),
+            flex_shrink: 0.,
+            ..default()
+        };
+        parts
+            .spawn((
+                row,
+                Button,
+                ActivateOnPress,
+                Hovered::default(),
+                Does(Action::Choose(choice)),
+                BackgroundColor(BUTTON),
+                BorderColor::all(EDGE),
+            ))
+            .with_children(|parts| {
+                parts
+                    .spawn((small(110.), Pickable::IGNORE))
+                    .with_children(|parts| self.write(parts, label, 15., SOFT));
+                parts
+                    .spawn((bar, Bar(choice), Pickable::IGNORE))
+                    .with_children(|parts| {
+                        parts.spawn(part(percent_of(100.), OFF));
+                        parts.spawn(part(percent_of(percent as f32), WARM));
+                        let look = (BackgroundColor(WHITE), BorderColor::all(INK));
+                        parts.spawn((knob, look, Pickable::IGNORE));
+                    });
+                parts
+                    .spawn((small(46.), Pickable::IGNORE))
+                    .with_children(|parts| self.bold(parts, &format!("{percent}%"), 15., WHITE));
             });
     }
 

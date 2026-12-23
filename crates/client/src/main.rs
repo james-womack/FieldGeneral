@@ -19,6 +19,7 @@ mod portrait;
 mod scenery;
 mod settings;
 mod smoke;
+mod sound;
 mod text;
 mod title;
 mod water;
@@ -29,7 +30,7 @@ use bevy::{
     prelude::*,
     window::{MonitorSelection, PrimaryWindow, WindowMode, WindowResolution},
 };
-use rules::command::GroupOrder;
+use rules::{actor::Kind, command::GroupOrder};
 use view::message::FromDevice;
 
 use crate::{
@@ -38,8 +39,9 @@ use crate::{
     focus::Focus,
     input::{Action, OnPad, Pressed},
     link::{Link, News, data_folder},
-    menu::Menu,
+    menu::{Choice, Menu},
     settings::Settings,
+    sound::{Cue, Sounds},
     text::Text as Words,
 };
 
@@ -132,6 +134,7 @@ fn main() {
         .init_resource::<Desk>()
         .init_resource::<Rig>()
         .init_resource::<blast::Shake>()
+        .init_resource::<Sounds>()
         .add_observer(interface::pressed)
         .add_systems(
             Startup,
@@ -142,6 +145,7 @@ fn main() {
                 (cast::setup, water::setup, title::setup).chain(),
                 portrait::setup,
                 land::setup,
+                sound::setup,
             ),
         )
         .add_systems(
@@ -149,7 +153,8 @@ fn main() {
             (
                 receive,
                 (input::read_keys, input::read_pad, input::read_mouse).chain(),
-                focus::steer,
+                (focus::steer, focus::click).chain(),
+                interface::slide,
                 act,
                 remember,
                 play,
@@ -177,6 +182,14 @@ fn main() {
                     (interface::compass, interface::arrange),
                     interface::colors,
                 ),
+                (
+                    sound::battle,
+                    sound::surroundings,
+                    sound::music,
+                    sound::start,
+                    sound::mix,
+                )
+                    .chain(),
             )
                 .chain(),
         )
@@ -263,12 +276,17 @@ fn act(
     words: Res<Words>,
     mut desk: ResMut<Desk>,
     mut rig: ResMut<Rig>,
+    mut sounds: ResMut<Sounds>,
     mut exit: MessageWriter<AppExit>,
 ) {
     for action in std::mem::take(&mut pressed.0) {
         // Menus and choices that belong to no player come first.
         match action {
             Action::Choose(choice) => {
+                match choice {
+                    Choice::Louder(channel, _) | Choice::Volume(channel) => sounds.sample(channel),
+                    _ => sounds.menu("menu/choose"),
+                }
                 menu.choose(choice, &mut settings, &mut desk, &mut link, &words);
                 if menu.quit {
                     exit.write(AppExit::Success);
@@ -280,10 +298,12 @@ fn act(
                 continue;
             }
             Action::Cancel | Action::Menu if menu.page.is_some() => {
+                sounds.menu("menu/back");
                 menu.back(&mut desk, &mut link, &words);
                 continue;
             }
             Action::Menu => {
+                sounds.menu("menu/choose");
                 menu.open(&mut desk, &rig, &link);
                 continue;
             }
@@ -297,6 +317,7 @@ fn act(
         let data = info.data.clone();
         if let Some(Some(player)) = desk.cover {
             if action == Action::Ready {
+                sounds.menu("menu/ready");
                 link.send(FromDevice::Ready(player));
             }
             continue;
@@ -305,6 +326,7 @@ fn act(
             continue;
         };
         let view = &screen.known;
+        let selected = screen.hand.selected;
         let mut order = None;
         match action {
             // Without a mouse one button both goes on and gives orders. A click on the board could
@@ -331,7 +353,7 @@ fn act(
                 let last = actions.rev().find(|it| it.blocked.is_none());
                 match last.map(|it| it.action) {
                     Some(action) => order = Some(GroupOrder::Undo { action }),
-                    None => desk.note(words.words.undo_nothing.clone(), None, false),
+                    None => desk.refuse(words.words.undo_nothing.clone()),
                 }
             }
             Action::UndoList => screen.undo_open = !screen.undo_open,
@@ -377,6 +399,18 @@ fn act(
             Action::Look(x, y) => rig.look((x, y)),
             Action::CloseSince => screen.since_open = false,
             Action::Ready | Action::Menu | Action::Panels | Action::Speed | Action::Choose(_) => {}
+        }
+        // The unit answers, as it does when it is chosen.
+        if let Some(screen) = &desk.screen
+            && let Some(own) = screen.hand.own(&screen.known)
+            && let Kind::Unit(unit) = own.kind
+        {
+            let answer = match &order {
+                Some(order) => Cue::order(order, unit),
+                None if screen.hand.selected != selected => Some(Cue::Selected(unit)),
+                None => None,
+            };
+            answer.into_iter().for_each(|cue| sounds.cue(cue));
         }
         if let Some(order) = order {
             desk.order(order, &words, &link);

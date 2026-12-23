@@ -20,6 +20,7 @@ use crate::{
     playback::{Piece, Spot},
     scenery::{self, Shape},
     smoke::Smoke,
+    sound::{self, Sounds},
     water::{self, Water},
 };
 
@@ -407,6 +408,7 @@ pub fn effects(
     mut look: ResMut<Look>,
     mut shake: ResMut<Shake>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut sounds: ResMut<Sounds>,
     mut commands: Commands,
     mut count: Local<i32>,
 ) {
@@ -444,9 +446,16 @@ pub fn effects(
             .is_none_or(|(class, _)| *class == MovementClass::Foot)
         {
             blaster.hit(boom, at);
+            sounds.effect(sound::impact(boom), at, 0.9);
         }
         if let Some((class, team)) = &end {
             blaster.kill(*class, at, team);
+            if *class == MovementClass::Foot {
+                sounds.later("effect/kit", at, 0.6, 0.35);
+            } else {
+                sounds.effect(sound::impact(Boom::Mushroom), at, 1.);
+                sounds.later("effect/wreck", at, 0.7, 0.7);
+            }
         }
     }
 }

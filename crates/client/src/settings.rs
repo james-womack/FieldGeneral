@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use session::new_seed;
 use view::message::{Color, Timer};
 
+use crate::sound::Channel;
+
 /// How quickly events are shown that need no input (12.34).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Speed {
@@ -74,6 +76,10 @@ pub struct Settings {
     pub edge_scroll: bool,
     /// Whether explosions shake the picture (12.42).
     pub shake: bool,
+    /// In percent, in the order of `Channel::ALL` (12.55).
+    pub volumes: [u32; 7],
+    /// Whether opponents on one device hear everything (12.56).
+    pub headphones: bool,
     /// West and east on a shared device. West is also this player's name on a network.
     pub names: [String; 2],
     pub colors: [Color; 2],
@@ -98,6 +104,8 @@ impl Default for Settings {
             blur: true,
             edge_scroll: true,
             shake: true,
+            volumes: [80, 55, 50, 80, 85, 75, 65],
+            headphones: false,
             names: ["Player 1".into(), "Player 2".into()],
             colors: [Color::Blue, Color::Red],
             pace: Pace::Standard,
@@ -118,10 +126,19 @@ impl Settings {
         let text = fs::read_to_string(folder.join(FILE)).unwrap_or_default();
         let mut found: Self = ron::from_str(&text).unwrap_or_default();
         found.text_size = found.text_size.clamp(80, 200);
+        found.volumes = found.volumes.map(|volume| volume.min(100));
         if found.colors[0] == found.colors[1] {
             found.colors = Self::default().colors;
         }
         found
+    }
+
+    pub fn volume(&self, channel: Channel) -> u32 {
+        self.volumes[channel as usize]
+    }
+
+    pub fn set_volume(&mut self, channel: Channel, percent: u32) {
+        self.volumes[channel as usize] = percent.min(100);
     }
 
     pub fn save(&self, folder: &Path) -> io::Result<()> {

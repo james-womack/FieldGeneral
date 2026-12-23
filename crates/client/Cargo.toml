@@ -10,7 +10,7 @@ name = "field-general"
 path = "src/main.rs"
 
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "wayland", "x11"] }
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "bevy_audio", "ui", "vorbis", "wayland", "x11"] }
 bevy_hanabi = { version = "0.20", default-features = false, features = ["3d"] }
 # Reads the text file, with serde as in `rules`.
 ron = { version = "0.12.3", default-features = false }

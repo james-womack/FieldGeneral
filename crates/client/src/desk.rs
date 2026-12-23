@@ -19,6 +19,7 @@ use crate::{
     menu::Menu,
     playback::{Burst, PAUSE, PAUSE_BUTTON, Playback, Signal, Spot},
     settings::Speed,
+    sound::{self, Cue},
     text::{Text, fill},
 };
 
@@ -46,6 +47,8 @@ pub struct Desk {
     /// The screen behind the menu, with what is still to be played. Only its own player gets it
     /// back.
     paused: Option<Screen>,
+    /// Who last looked at this device. In a network match that never changes.
+    pub you: Option<PlayerId>,
 }
 
 /// Everything one player may see. Covering the device drops it whole.
@@ -59,6 +62,8 @@ pub struct Screen {
     pub forecast: Forecast,
     pub notes: VecDeque<Note>,
     pub bursts: Vec<Burst>,
+    /// What the player should hear.
+    pub cues: Vec<Cue>,
     /// Where the camera should go.
     pub look: Option<Look>,
     /// The last group for which the session was told that playback is over.
@@ -116,6 +121,7 @@ impl Desk {
             } => {
                 self.put_away(rig);
                 self.cover = None;
+                self.you = Some(now.you);
                 let paused = self.paused.take();
                 if let Some(mut screen) = paused.filter(|it| it.continues(&now, &events)) {
                     if let Some((kept, _)) = self.kept.remove(&now.you) {
@@ -148,7 +154,7 @@ impl Desk {
                     Some(reason) => why(text, reason).unwrap_or(&words.refused),
                     None => &words.refused_waiting,
                 };
-                self.note(said.to_owned(), None, false);
+                self.refuse(said.to_owned());
             }
             ToDevice::Clock(clock) => (self.clock, self.since) = (Some(clock), 0.),
             ToDevice::Waiting(away) => self.away = away,
@@ -181,6 +187,14 @@ impl Desk {
     pub fn note(&mut self, text: String, at: Option<Spot>, alarm: bool) {
         if let Some(screen) = &mut self.screen {
             screen.note(text, at, alarm);
+        }
+    }
+
+    /// The same sound for every reason (12.55).
+    pub fn refuse(&mut self, text: String) {
+        self.note(text, None, false);
+        if let Some(screen) = &mut self.screen {
+            screen.cues.push(Cue::Error);
         }
     }
 
@@ -290,6 +304,7 @@ impl Screen {
             hand: Hand::default(),
             notes: VecDeque::new(),
             bursts: Vec::new(),
+            cues: Vec::new(),
             look: None,
             told: None,
             skipped: false,
@@ -372,6 +387,7 @@ impl Screen {
         let group = self.known.turn.as_ref().map(|turn| turn.group);
         if group.is_some() && group != self.told {
             self.told = group;
+            self.cues.push(Cue::YourTurn);
             self.hand.begin(&info.data, &self.known);
             if let Some(own) = self.hand.own(&self.known) {
                 self.look = Some(Look {
@@ -399,6 +415,8 @@ impl Screen {
                 Signal::Paused(on) => link.send(FromDevice::Pause(on)),
                 Signal::Forecast(forecast) => self.forecast = forecast,
                 Signal::Note(event) => {
+                    let own = |building| self.known.own.iter().any(|own| own.actor == building);
+                    self.cues.extend(sound::table(&event, self.known.you, own));
                     if let Some((said, actor, alarm)) = self.describe(&event, info, text) {
                         let at = actor.and_then(|actor| self.place(actor));
                         if self.watching() {

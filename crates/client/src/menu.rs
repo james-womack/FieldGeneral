@@ -14,6 +14,7 @@ use crate::{
     desk::Desk,
     link::{Failure, Link, News},
     settings::{Pace, Settings, Speed},
+    sound::Channel,
     text::{Text, fill},
 };
 
@@ -34,8 +35,8 @@ pub enum Page {
     Settings(Group),
 }
 
-/// Settings belong to the person at this computer, not to a match (12.46). Controls, Sound and
-/// Match help follow with their first settings.
+/// Settings belong to the person at this computer, not to a match (12.46). Controls and Match
+/// help follow with their first settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
     Player,
@@ -43,15 +44,17 @@ pub enum Group {
     Camera,
     Playback,
     Accessibility,
+    Sound,
 }
 
 impl Group {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Player,
         Self::Display,
         Self::Camera,
         Self::Playback,
         Self::Accessibility,
+        Self::Sound,
     ];
 
     fn name(self, text: &Text) -> &str {
@@ -62,6 +65,7 @@ impl Group {
             Self::Camera => &words.group_camera,
             Self::Playback => &words.menu_speed,
             Self::Accessibility => &words.group_accessibility,
+            Self::Sound => &words.group_sound,
         }
     }
 }
@@ -89,6 +93,11 @@ pub enum Choice {
     Blur,
     EdgeScroll,
     Shake,
+    /// The slider of a volume. Pressed, it goes one step up and from the top back to silence.
+    Volume(Channel),
+    /// Moves a slider by so many percent.
+    Louder(Channel, i32),
+    Headphones,
     /// Closes the menu during a match.
     Resume,
     /// Ends or leaves the match.
@@ -116,6 +125,12 @@ pub enum Line {
         label: String,
         value: String,
         color: Option<Color>,
+        choice: Choice,
+    },
+    /// From 0 to 100.
+    Slider {
+        label: String,
+        percent: u32,
         choice: Choice,
     },
     Input {
@@ -157,6 +172,8 @@ const BONUSES: [u32; 7] = [0, 5, 10, 15, 30, 45, 60];
 const SIZES: [u32; 6] = [80, 100, 125, 150, 175, 200];
 const LETTERS: &str = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 const DIGITS: &str = "0123456789.:";
+/// How far a slider goes at one press of a key.
+pub const VOLUME_STEP: u32 = 10;
 const MOST_SAVES: usize = 8;
 
 /// The value after this one, or the first.
@@ -187,6 +204,16 @@ impl Menu {
     pub fn covers(&self) -> bool {
         let network = matches!(self.place, Some(Place::Host | Place::Guest));
         self.page.is_some() && !network
+    }
+
+    /// Whether opponents sit at this device (12.56).
+    pub fn shared(&self) -> bool {
+        self.place == Some(Place::Shared)
+    }
+
+    #[cfg(test)]
+    pub fn share(&mut self) {
+        self.place = Some(Place::Shared);
     }
 
     /// Whether the moving map takes the place of the board.
@@ -371,6 +398,15 @@ impl Menu {
             Choice::MovingMenu => settings.moving_menu = !settings.moving_menu,
             Choice::EdgeScroll => settings.edge_scroll = !settings.edge_scroll,
             Choice::Shake => settings.shake = !settings.shake,
+            Choice::Volume(channel) => {
+                let now = settings.volume(channel);
+                settings.set_volume(channel, if now >= 100 { 0 } else { now + VOLUME_STEP });
+            }
+            Choice::Louder(channel, more) => {
+                let now = settings.volume(channel).saturating_add_signed(more);
+                settings.set_volume(channel, now);
+            }
+            Choice::Headphones => settings.headphones = !settings.headphones,
             Choice::Resume => self.close(link),
             Choice::Leave => self.leave(desk, link, text),
             Choice::Quit => {
@@ -495,6 +531,14 @@ impl Menu {
             &words.menu_settings,
             Some(Choice::Go(Page::Settings(Group::Player))),
         );
+        let headphones = [
+            setting(
+                &words.menu_headphones,
+                switch(settings.headphones),
+                Choice::Headphones,
+            ),
+            plain(&words.menu_headphones_note),
+        ];
         let mut lines = Vec::new();
         match page {
             Page::Main => {
@@ -522,6 +566,7 @@ impl Menu {
                 lines.push(input(&words.menu_east, Field::Name(1)));
                 lines.push(color(&words.menu_color, 1));
                 lines.extend(rules);
+                lines.extend(headphones);
                 let fine = names_fine(&settings.names) && settings.names[0] != settings.names[1];
                 if !fine {
                     lines.push(Line::Alarm(words.menu_names.clone()));
@@ -600,6 +645,9 @@ impl Menu {
                     _ => &words.menu_saved,
                 }));
                 lines.push(button(&words.go_on, Some(Choice::Resume)));
+                if shared {
+                    lines.extend(headphones);
+                }
                 lines.push(options);
                 lines.push(button(&words.menu_leave, Some(Choice::Leave)));
                 lines.push(button(&words.quit, Some(Choice::Quit)));
@@ -667,6 +715,17 @@ impl Menu {
                             Choice::Shake,
                         ));
                     }
+                    Group::Sound => {
+                        for channel in Channel::ALL {
+                            lines.push(Line::Slider {
+                                label: channel_name(channel, text).to_owned(),
+                                percent: settings.volume(channel),
+                                choice: Choice::Volume(channel),
+                            });
+                        }
+                        lines.push(plain(&words.menu_sound_note));
+                        lines.extend(headphones);
+                    }
                 }
                 lines.push(button(&words.menu_back, Some(Choice::Go(self.top()))));
             }
@@ -715,6 +774,19 @@ pub fn speed_name(speed: Speed, text: &Text) -> &str {
         Speed::Normal => &text.words.speed_normal,
         Speed::Fast => &text.words.speed_fast,
         Speed::Instant => &text.words.speed_instant,
+    }
+}
+
+fn channel_name(channel: Channel, text: &Text) -> &str {
+    let words = &text.words;
+    match channel {
+        Channel::All => &words.sound_all,
+        Channel::Music => &words.sound_music,
+        Channel::Environment => &words.sound_environment,
+        Channel::Effects => &words.sound_effects,
+        Channel::Voices => &words.sound_voices,
+        Channel::Alerts => &words.sound_alerts,
+        Channel::Menus => &words.sound_menus,
     }
 }
 
@@ -786,7 +858,9 @@ mod tests {
             let fits = offered.iter().any(|line| match line {
                 Line::Button(_, it) => *it == Some(choice),
                 Line::Tabs(tabs) => tabs.iter().any(|(_, it, _)| *it == choice),
-                Line::Setting { choice: it, .. } | Line::Input { choice: it, .. } => *it == choice,
+                Line::Setting { choice: it, .. }
+                | Line::Slider { choice: it, .. }
+                | Line::Input { choice: it, .. } => *it == choice,
                 _ => false,
             });
             assert!(fits, "{choice:?} is not on {offered:?}");
@@ -872,6 +946,32 @@ mod tests {
             assert_eq!(game.menu.covers(), covers);
             game.menu.back(&mut game.desk, &mut game.link, &game.text);
             assert_eq!(game.menu.page, Some(Page::Pause));
+        }
+    }
+
+    #[test]
+    fn sliders_stay_within_their_ends() {
+        let mut game = Game::new(PathBuf::from("/nowhere"));
+        game.choose(Choice::Go(Page::Settings(Group::Player)));
+        game.choose(Choice::Go(Page::Settings(Group::Sound)));
+        for channel in Channel::ALL {
+            let mut louder = |more| {
+                let Game {
+                    menu,
+                    settings,
+                    desk,
+                    link,
+                    text,
+                    ..
+                } = &mut game;
+                menu.choose(Choice::Louder(channel, more), settings, desk, link, text);
+                settings.volume(channel)
+            };
+            assert_eq!(louder(500), 100);
+            assert_eq!(louder(-10), 90);
+            assert_eq!(louder(-500), 0);
+            game.choose(Choice::Volume(channel));
+            assert_eq!(game.settings.volume(channel), 10);
         }
     }
 

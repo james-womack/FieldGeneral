@@ -43,6 +43,8 @@ pub struct Piece {
     pub driven: f32,
     /// Shots fired so far, so that the board notices a new one.
     pub shots: u32,
+    /// What the last of them was fired with.
+    pub weapon: Option<WeaponId>,
     /// From 1 down to 0 while it is being destroyed.
     pub left: f32,
 }
@@ -124,6 +126,7 @@ impl Piece {
             suspended: false,
             driven: 0.,
             shots: 0,
+            weapon: None,
             left: 1.,
         }
     }
@@ -163,6 +166,7 @@ impl Playback {
             if let Some(old) = old.remove(actor) {
                 (piece.facing, piece.aim) = (old.facing, old.aim);
                 (piece.driven, piece.shots) = (old.driven, old.shots);
+                piece.weapon = old.weapon;
             }
         }
     }
@@ -438,8 +442,9 @@ impl Playback {
                 if fires {
                     if let Some(seen) = shot.shooter {
                         let kept = self.pieces.entry(seen.actor);
-                        kept.or_insert_with(|| Piece::seen(&seen, None, false))
-                            .shots += 1;
+                        let piece = kept.or_insert_with(|| Piece::seen(&seen, None, false));
+                        piece.shots += 1;
+                        piece.weapon = Some(shot.weapon);
                     }
                     if let Some((seen, _, left)) = shot.target {
                         if let Some(piece) = self.pieces.get_mut(&seen.actor) {
@@ -470,6 +475,7 @@ impl Playback {
                 if let Some(old) = self.pieces.get(&actor) {
                     (piece.facing, piece.aim) = (old.facing, old.aim);
                     (piece.driven, piece.shots) = (old.driven, old.shots);
+                    piece.weapon = old.weapon;
                 }
                 self.pieces.insert(actor, *piece);
                 0.
