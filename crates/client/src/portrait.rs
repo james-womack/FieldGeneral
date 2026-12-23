@@ -15,7 +15,7 @@ use rules::{
     actor::Kind,
     board::Tile,
     command::Handle as Name,
-    data::{Data, Terrain},
+    data::{Building, Data, READY_UNITS, Terrain, UnitId},
 };
 use view::message::{Color as Side, Match};
 
@@ -242,7 +242,15 @@ fn in_match(screen: &Screen, info: &Match) -> Vec<(Kind, Option<Side>, Terrain)>
         let side = owner.map(|owner| info.players[owner.index()].color);
         (kind, side, land_under(screen, actor))
     });
-    wanted.collect()
+    // Cards also show what can be ordered and built.
+    let data = &info.data;
+    let units = (0..data.units.len()).map(UnitId);
+    let ready = units.filter(|unit| READY_UNITS.contains(&data.unit_values(*unit).id.as_str()));
+    let offered = Building::ALL.map(Kind::Building).into_iter();
+    let offered = offered.chain(ready.map(Kind::Unit));
+    let mine = Some(info.players[screen.known.you.index()].color);
+    let offered = offered.map(|kind| (kind, mine, Terrain::Plains));
+    wanted.chain(offered).collect()
 }
 
 /// Takes a picture of everything the player on the screen knows about.
@@ -282,7 +290,7 @@ pub fn take(
     if let Some(bench) = menu.editor() {
         // The palette shows everything that can be placed.
         let units = bench.units().into_iter().map(Kind::Unit);
-        let all = units.chain(rules::data::Building::ALL.map(Kind::Building));
+        let all = units.chain(Building::ALL.map(Kind::Building));
         let sides = colors().into_iter().take(bench.map().seats().into());
         for side in sides {
             wanted.extend(all.clone().map(|kind| (kind, Some(side), Terrain::Plains)));

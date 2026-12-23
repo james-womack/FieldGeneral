@@ -1,16 +1,75 @@
 //! Every word on the screen comes from the text file (13.44).
 
+use std::{collections::BTreeMap, fmt};
+
 use bevy::prelude::Resource;
 use rules::data::{BUILT_IN, Data, Names};
-use serde::Deserialize;
+use serde::de::{Deserialize, Deserializer, Error, MapAccess, Visitor};
 
 macro_rules! words {
     ($($name:ident)*) => {
         /// One field for every entry, so a missing or misspelled one stops the build's tests.
-        #[derive(Debug, Deserialize)]
-        #[serde(deny_unknown_fields)]
+        #[derive(Debug, Default)]
         pub struct Words { $(pub $name: String,)* }
+
+        impl Words {
+            fn entries(&mut self) -> BTreeMap<&'static str, &mut String> {
+                BTreeMap::from([$((stringify!($name), &mut self.$name),)*])
+            }
+        }
     };
+}
+
+/// Reads the entries in a loop. The compiler needs minutes for a derived reader with this many
+/// fields, since it is a single function.
+impl<'de> Deserialize<'de> for Words {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct Name(String);
+        struct NameVisitor;
+        struct WordsVisitor;
+
+        impl<'de> Deserialize<'de> for Name {
+            fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+                from.deserialize_identifier(NameVisitor)
+            }
+        }
+
+        impl Visitor<'_> for NameVisitor {
+            type Value = Name;
+
+            fn expecting(&self, to: &mut fmt::Formatter) -> fmt::Result {
+                to.write_str("the name of an entry")
+            }
+
+            fn visit_str<E: Error>(self, name: &str) -> Result<Name, E> {
+                Ok(Name(name.to_owned()))
+            }
+        }
+
+        impl<'de> Visitor<'de> for WordsVisitor {
+            type Value = Words;
+
+            fn expecting(&self, to: &mut fmt::Formatter) -> fmt::Result {
+                to.write_str("the words of the game")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Words, A::Error> {
+                let mut words = Words::default();
+                let mut open = words.entries();
+                while let Some(Name(name)) = map.next_key()? {
+                    let entry = open.remove(name.as_str());
+                    let error = || A::Error::custom(format!("{name} is unknown or comes twice"));
+                    *entry.ok_or_else(error)? = map.next_value()?;
+                }
+                if let Some(name) = open.keys().next() {
+                    return Err(A::Error::custom(format!("{name} is missing")));
+                }
+                Ok(words)
+            }
+        }
+
+        from.deserialize_struct("Words", &[], WordsVisitor)
+    }
 }
 
 words! {
@@ -121,5 +180,19 @@ mod tests {
     fn the_text_file_has_every_entry() {
         Text::load();
         assert_eq!(fill("{} of {}", &[&1, &"two"]), "1 of two");
+    }
+
+    #[test]
+    fn missing_unknown_and_double_entries_are_refused() {
+        let file = include_str!("../text/en.ron");
+        let read = |file: &str| ron::from_str::<Words>(file).map_err(|error| error.to_string());
+        let line = "    title: \"Field General\",\n";
+        assert!(read(file).is_ok() && file.contains(line));
+        let error = read(&file.replace(line, "")).unwrap_err();
+        assert!(error.contains("title is missing"), "{error}");
+        for (more, name) in [(line, "title"), ("    nonsense: \"\",\n", "nonsense")] {
+            let error = read(&file.replace(line, &format!("{line}{more}"))).unwrap_err();
+            assert!(error.contains(&format!("{name} is unknown")), "{error}");
+        }
     }
 }

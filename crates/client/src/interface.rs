@@ -2016,6 +2016,8 @@ fn card_of(
         },
         ..Card::default()
     };
+    // The mouse still rests on the entry that was just pressed.
+    let pointed = pointed.filter(|actor| Some(*actor) != screen.hand.selected);
     let Some(actor) = pointed.or(screen.hand.selected) else {
         return card;
     };
