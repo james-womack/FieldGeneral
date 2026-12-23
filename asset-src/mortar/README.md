@@ -12,7 +12,8 @@ Drawn at scale 0.2 on a 1 × 1 tile. +X points forward and +Y up in Bevy, with t
 
 | Clip | Seconds | Loops | Notes |
 | --- | ---: | --- | --- |
-| `Idle` | 2.50 | yes |  |
+| `Idle` | 7.00 | yes |  |
+| `Idle2` | 8.00 | yes |  |
 | `Move` | 0.75 | yes | 2.514 model units per cycle |
 | `Fire` | 2.50 | no | shots leave at 1.3 s |
 | `Hit` | 0.50 | no |  |

@@ -39,7 +39,7 @@ weapon('Fire', ['Muzzle'])
 
 S['figure']['stand'] = dict(body=(0, 0, -.03, 0, 2, -14), Weapon=(.14, -.42, .12, 0, 8, 20, 1, 1), Flag=HIDDEN,
                             hand_r=('Weapon', -.3, 0, .02), hand_l=('Weapon', .5, .06, .44), left=(.24, .1, 0), right=(-.2, -.1, 0))
-foot_idle()
+foot_idle(check=(.02, .02, .16, -24, -10, 6))
 run_clip(.75, reach=.44, lift=.36, lean=6, bob=.07)
 steps = [(0, {})]
 shots = []

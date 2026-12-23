@@ -41,7 +41,7 @@ weapon('Fire', ['Muzzle'])
 
 S['figure']['stand'] = dict(body=(0, 0, -.03, 0, 6, 0), Weapon=(.62, -.52, .72, 180, -164, 0, 1, 1), Shell=(.3, .5, .3, 0, -90, 0, 0, 1), Flag=HIDDEN,
                             hand_r=('Weapon', .24, 0, -.18), hand_l=('Body', .3, .76, .02), left=(.14, .04, 0), right=(-.12, -.04, 0))
-foot_idle()
+foot_idle(check=(.04, 0, .1, 0, -8, 4))
 run_clip(.75, reach=.44, lift=.36, lean=8, bob=.06)
 DOWN = (.5, 0, .02, 0, -TILT, 0, 1, 0)
 apart = dict(left=(-.3, .16, 0), right=(-.4, -.12, 0))

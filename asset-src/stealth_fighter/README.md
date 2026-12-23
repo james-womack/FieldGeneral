@@ -35,6 +35,8 @@ Stealth fighter             root, on the ground
             Bay R           moved by clips
             Elevator L      moved by clips
             Elevator R      moved by clips
+            Exhaust 2.001   marker
+            Exhaust.001     marker
             Gear            kept between clips
             Missile         moved by clips
             Muzzle          marker

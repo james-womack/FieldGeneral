@@ -30,6 +30,8 @@ Drawn at scale 0.155 on a 1 × 1 tile. +X points forward and +Y up in Bevy, with
 ```text
 Helicopter                  root, on the ground
     Flight                  moved by clips
+        Exhaust             marker
+        Exhaust 2           marker
         Muzzle              marker
         Muzzle R            marker
         Rotor               moved by clips

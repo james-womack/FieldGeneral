@@ -112,17 +112,57 @@ def run_clip(seconds=.667, reach=.52, share=.35, lift=.5, lean=9, bob=.09, sway=
     cycle('Move', seconds, [at(p) for p in phases(seconds)], distance=round(2 * reach / share, 3))
 
 
-def foot_idle():
-    """Breathing and looking around."""
+def living(name, seconds, steps):
+    """A quiet loop: gestures [(seconds, changes from standing)] with breathing on top."""
+    clip(name, seconds, True)
+    steps = [(t, merged(p)) for t, p in steps]
+    breaths = round(seconds / 2.4)
+    S['miss'] = 0
+    for frame in range(S['now']['end'] - S['now']['start'] + 1):
+        t = frame / FPS
+        s = math.sin(2 * math.pi * breaths * t / seconds)
+        i = max([k for k in range(len(steps)) if steps[k][0] <= t + 1e-6])
+        a, z = steps[i], steps[min(i + 1, len(steps) - 1)]
+        mix = smooth(min(1, (t - a[0]) / (z[0] - a[0]))) if z[0] > a[0] else 0
+        pair = []
+        for pose in (a[1], z[1]):
+            b = pose['body']
+            pair.append(dict(pose, body=(b[0], b[1], b[2] - .012 + .012 * math.cos(2 * math.pi * breaths * t / seconds), b[3], b[4] + 1.3 * s, b[5])))
+        record(S['now']['start'] + frame, solve(pair[0], pair[1], mix))
+    reached(name)
+
+
+def foot_idle(grip=(.05, 0, .1, 0, -9, 0), check=(.08, .04, .24, -38, -16, 8), rub=(.2, .5, 1.62)):
+    """Idle and Idle2. Both start and end in the standing pose, so the game can change between them.
+
+    `grip` and `check` move the weapon: a quick shift of the hold, and a longer look at it. `rub` is where
+    the left hand scratches the helmet, from the waist."""
     stand = merged({})
     b, h = stand['body'], stand['head']
+    has_head = S['figure']['head']
+    own = [n for n in S['figure']['props'] if stand[n][7] and stand[n][6] > .5]
 
-    def breathe(p):
-        s = math.sin(2 * math.pi * p)
-        look = math.sin(2 * math.pi * p) * (1 if p < .5 else .6)
-        return dict(body=(b[0], b[1], b[2] - .01 + .01 * math.cos(2 * math.pi * p), b[3], b[4] + 1.2 * s, b[5]),
-                    head=(h[0], h[1], h[2] + 14 * look))
-    cycle('Idle', 2.5, [breathe(p) for p in phases(2.5)])
+    def look(yaw, pitch=0, **more):
+        """Without a neck the whole upper body turns, but less."""
+        extra = 0 if has_head else yaw * .5
+        return dict(more, head=(h[0], h[1] + pitch, h[2] + yaw), body=(b[0], b[1], b[2], b[3], b[4] + (0 if has_head else pitch * .4), b[5] + yaw * .12 + extra))
+
+    def moved(by, k=1.):
+        return {n: tuple(v + w * k for v, w in zip(stand[n][:6], by)) + tuple(stand[n][6:]) for n in own}
+    twitch = dict(look(6, 4), **moved(grip))
+    lean = dict(look(-10), body=(b[0], b[1] + .09, b[2] - .03, b[3] - 4, b[4], b[5] + 7))
+    living('Idle', 7., [(0, {}), (.7, {}), (1.15, look(40, -2)), (2., look(36, -2)), (2.6, look(-38)), (3.3, look(-34, 3)), (3.8, {}),
+                        (4.1, {}), (4.24, twitch), (4.36, dict(twitch, **moved(grip, .3))), (4.5, twitch), (4.8, {}),
+                        (5.3, lean), (6.1, lean), (6.6, {}), (7., {})])
+    study = dict(look(-16, 20), **moved(check))
+    tap = dict(study, **moved(check, 1.18))
+    far = look(66, -4)
+    far['body'] = (b[0], b[1], b[2], b[3], b[4], b[5] + 26)
+    scratch = dict(look(-8, 10), hand_l=('Body',) + rub, elbow_l=(.2, 1, .1))
+    again = dict(scratch, hand_l=('Body', rub[0] - .1, rub[1] - .03, rub[2] + .1))
+    living('Idle2', 8., [(0, {}), (.5, {}), (1., study), (1.7, study), (1.8, tap), (1.92, study), (2.2, study), (2.8, {}),
+                         (3.4, scratch), (3.55, again), (3.7, scratch), (3.85, again), (4., scratch), (4.6, {}),
+                         (5.3, far), (6.3, far), (6.9, {}), (8., {})])
 
 
 def foot_end(free='Weapon', hold=(.34, -.66, .1, 0, -72, -8, 1, 1), also=()):

@@ -37,7 +37,7 @@ weapon('Fire', ['Muzzle'])
 carry = (.42, -.56, .5, 0, -8, 4, 1, 1)
 S['figure']['stand'] = dict(body=(0, 0, -.03, 0, 2, -6), Weapon=carry, Rocket=carry, Flag=HIDDEN, hand_r=('Weapon', 0, 0, .02),
                             hand_l=('Body', .44, .6, .16), left=(.16, .04, 0), right=(-.14, -.06, 0))
-foot_idle()
+foot_idle(check=(.02, -.06, .1, 0, -10, 6))
 run_clip(lean=7)
 
 

@@ -73,9 +73,10 @@ def unit(ident, title, scale, **meta):
     S['root'] = title
 
 
-def pivot(name, to='', at=(0, 0, 0), role='clip'):
+def pivot(name, to='', at=(0, 0, 0), role='clip', tilt=0):
     """A moving node. Role: clip (animated), aim (turned by the game), state (kept between clips)
-    or fixed (a marker such as a muzzle)."""
+    or fixed (a marker such as a muzzle). `tilt` raises an aim pivot at rest, by degrees. Its parts are
+    still modeled level."""
     ob = bpy.data.objects.new(name, None)
     ob.empty_display_size = .3
     ob.empty_display_type = 'ARROWS'
@@ -84,10 +85,21 @@ def pivot(name, to='', at=(0, 0, 0), role='clip'):
         parent = to or S['root']
         ob.parent = S['pivots'][parent]
         ob.location = Vector(at) - S['at'][parent]
+    if tilt:
+        ob.rotation_euler = (0, -math.radians(tilt), 0)
     ob['role'] = role
     S['pivots'][name] = ob
     S['at'][name] = Vector(at)
     return name
+
+
+def exhaust(to, at, way=(-1, 0, 0), m=False):
+    """A marker where smoke leaves. Its +X points the way the smoke goes. The game draws the plume."""
+    for s in ((1, -1) if m else (1,)):
+        count = S.get('exhausts', 0) + 1
+        S['exhausts'] = count
+        name = pivot('Exhaust' if count == 1 else 'Exhaust ' + str(count), to, (at[0], at[1] * s, at[2]), role='fixed')
+        S['pivots'][name].rotation_euler = Vector((way[0], way[1] * s, way[2])).to_track_quat('X', 'Z').to_euler()
 
 
 def fresh(name):

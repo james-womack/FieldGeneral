@@ -16,6 +16,7 @@
         weapons: [
         ],
         track_length: 0.0,
+        exhausts: [],
         stand: (1.2, 0.06, 1.2),
         stand_scale: 0.62,
         tiers: false,

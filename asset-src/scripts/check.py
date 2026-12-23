@@ -17,7 +17,7 @@ LIMITS = dict(triangles=6000, parts=8, moving=12, bytes=1_000_000)
 ALL = ['Idle', 'Move', 'Hit', 'Destroyed']
 CARRIERS = ['humvee', 'armored_personnel_carrier', 'transport_copter', 'heavy_transport_copter', 'lander', 'heavy_lander']
 CLIPS = {
-    'foot': ['Capture'], 'air': ['Parked', 'TakeOff', 'Land', 'BankL', 'BankR'], 'engineer': ['Build', 'Clear', 'Demolish', 'Repair'],
+    'foot': ['Idle2', 'Capture'], 'air': ['Parked', 'TakeOff', 'Land', 'BankL', 'BankR'], 'engineer': ['Build', 'Clear', 'Demolish', 'Repair'],
     'humvee': ['Repair'], 'armored_personnel_carrier': ['Repair'],
     'submarine': ['Dive', 'Surface', 'Submerged', 'MoveSubmerged', 'Scan'], 'missile_submarine': ['Dive', 'Surface', 'Submerged', 'MoveSubmerged', 'Scan'],
     'destroyer': ['Scan'], 'carrier': ['Launch', 'Recover', 'Repair'],
@@ -151,7 +151,7 @@ def check(entry, folder):
     problems += [f'clip {n} is missing' for n in dict.fromkeys(needed) if n not in clips]
     if set(clips) != set(known):
         problems.append(f'manifest clips differ: {set(clips) ^ set(known)}')
-    for name in [m for w in entry['weapons'] for m in w['muzzles']] + sorted(aims) + (['Stand'] if entry.get('stand_scale') else []) + (['Advanced'] if entry.get('tiers') else []):
+    for name in [m for w in entry['weapons'] for m in w['muzzles']] + sorted(aims) + entry['exhausts'] + (['Stand'] if entry.get('stand_scale') else []) + (['Advanced'] if entry.get('tiers') else []):
         if g.names.count(name) != 1:
             problems.append(f'node {name} appears {g.names.count(name)} times')
     for name in {n for n in g.names if n}:

@@ -24,6 +24,7 @@ borrow(str(Path(__file__).resolve().parents[2] / 'raptor' / 'art' / 'raptor.blen
 ])
 for y in (.3, -.3):
     lathe('Burner', 'Flight', (-2.72, y, .57), (1, 0, 0), [(0, .13), (.06, .13)], 'Signal', n=8)
+exhaust('Flight', (-2.75, .3, .57), m=True)
 # Two doors hinged at the outside, with the dark bay above them.
 box('Bay', 'Flight', (.35, 0, .2), (1.5, .8, .06), 'Ink', 0)
 box('Bay door', 'Bay L', (.35, .21, .15), (1.56, .41, .05), 'Blue steel', .02, m=True, g=1)

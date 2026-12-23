@@ -1,4 +1,4 @@
-"""Add Idle, Move, Hit and Destroyed to the game version, after its own Fire clip.
+"""Add Idle, Move, Hit, Destroyed and two Exhaust nodes to the game version, after its own Fire clip.
 
 They move the root node `Abrams`, and put `Kick` and `Recoil` back at rest. Everything already in the
 file stays as it is. Running this again replaces the four clips.
@@ -14,6 +14,15 @@ size = struct.unpack_from('<I', raw, 12)[0]
 doc = json.loads(raw[20:20 + size])
 data = bytearray(raw[28 + size:])
 names = [n.get('name') for n in doc['nodes']]
+# Two outlets in the rear grille. +X of the node points the way the smoke leaves.
+for n, side in enumerate((-.62, .62)):
+    label = 'Exhaust' if n == 0 else 'Exhaust 2'
+    if label not in names:
+        doc['nodes'].append(dict(name=label, translation=(-2.78, 1.22, side)))
+        doc['nodes'][names.index('Abrams')]['children'].append(len(doc['nodes']) - 1)
+        names.append(label)
+    # Straight back and a little up.
+    doc['nodes'][names.index(label)]['rotation'] = (0, 0, sin(radians(85)), cos(radians(85)))
 if len(doc['animations']) > 1:
     first = doc['animations'][0]['samplers']
     keep = 1 + max(max(s['input'], s['output']) for s in first)
@@ -43,8 +52,13 @@ def turn(roll, pitch):
     return (sin(a) * cos(b), sin(a) * sin(b), cos(a) * sin(b), cos(a) * cos(b))
 
 
-def clip(name, keys):
-    """Keys of the root: (seconds, (x, y, z), (roll, pitch), scale)."""
+def aim(yaw, pitch):
+    a, b = radians(yaw) / 2, radians(pitch) / 2
+    return (sin(a) * sin(b), sin(a) * cos(b), cos(a) * sin(b), cos(a) * cos(b))
+
+
+def clip(name, keys, gun=((0, 0, 0),)):
+    """Keys of the root: (seconds, (x, y, z), (roll, pitch), scale), and of the gun: (seconds, yaw, pitch)."""
     times = accessor([(k[0],) for k in keys], True)
     start = accessor([(0.,)], True)
     out = dict(name=name, samplers=[], channels=[])
@@ -55,7 +69,8 @@ def clip(name, keys):
     add('Abrams', 'translation', times, [k[1] for k in keys])
     add('Abrams', 'rotation', times, [turn(*k[2]) for k in keys])
     add('Abrams', 'scale', times, [(k[3],) * 3 for k in keys])
-    add('Kick', 'rotation', start, [doc['nodes'][names.index('Kick')].get('rotation', (0, 0, 0, 1))])
+    # Below the aim nodes, which belong to the game.
+    add('Kick', 'rotation', accessor([(t,) for t, _, _ in gun], True), [aim(yaw, pitch) for _, yaw, pitch in gun])
     add('Recoil', 'translation', start, [doc['nodes'][names.index('Recoil')].get('translation', (0, 0, 0))])
     doc['animations'].append(out)
 
@@ -74,7 +89,17 @@ def eased(steps):
 
 
 O = (0, 0, 0)
-clip('Idle', [(i / 12, (0, .012 * (1 - cos(2 * pi * i / 6)) / 2, 0), (.12 * sin(2 * pi * i / 12), 0), 1) for i in range(25)])
+
+
+def engine(t):
+    """The engine shakes the hull and hiccups once."""
+    k = 1.9 if 3.4 < t < 3.9 else 1
+    i = round(t * 12)
+    return (t, (0, .011 * k * (0, 1, 0, -1)[i % 4], 0), (.16 * k * (0, 0, 1, 0, 0, -1)[i % 6], .1 * k * (0, 1, 0, -1)[i % 4]), 1)
+
+
+clip('Idle', [engine(i / 12) for i in range(73)],
+     [(0, 0, 0), (1.5, 0, 0), (1.9, 0, 1.6), (2.4, 1.1, 1.6), (3., 1.1, 1.6), (3.5, -.9, .6), (4.4, -.9, .6), (4.9, 0, 0), (6., 0, 0)])
 # Ten track links per cycle.
 clip('Move', [(i / 24, (0, .02 * (1 - cos(4 * pi * i / 24)) / 2, 0), (.5 * sin(2 * pi * i / 24), .5 * sin(4 * pi * i / 24)), 1) for i in range(25)])
 clip('Hit', eased([(0, O, (0, 0), 1), (.08, (-.16, .06, 0), (3, 4), 1), (.22, (.05, .02, 0), (-2, -2), 1), (.36, (-.02, 0, 0), (0, .6), 1), (.5, O, (0, 0), 1)]))

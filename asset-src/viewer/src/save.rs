@@ -325,7 +325,7 @@ pub fn step(
                 "foot" => 0.36,
                 "building" => 0.66,
                 "air" => 0.58,
-                _ => 0.46,
+                _ => 0.54,
             },
             ..default()
         };

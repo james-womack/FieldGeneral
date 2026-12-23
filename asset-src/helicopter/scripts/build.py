@@ -25,6 +25,7 @@ ball('Sight', 'Flight', (2.2, 0, 1.2), .17, 'Graphite', n=10, rows=5)
 box('Sight eye', 'Flight', (2.36, 0, 1.22), (.06, .16, .1), 'Optics', 0)
 # Engines beside the mast.
 loft('Engine', 'Flight', [(.42, 1.72, .17, .18), (.3, 1.72, .25, .26), (-.8, 1.72, .25, .25), (-1.1, 1.72, .17, .17)], ['Slate', 'Ink'], n=8, power=3, y=.52, m=True, mats=[1, 0, 0])
+exhaust('Flight', (-1.14, .52, 1.72), (-1, 0, .3), m=True)
 box('Cowling', 'Flight', (-.35, 0, 1.86), (1.2, .7, .4), 'Blue steel', .08, top=(.8, .8))
 team('Engine paint', 'Flight', [(.18, .36, 1.985), (.18, .68, 1.985), (-.72, .68, 1.975), (-.72, .36, 1.975)], m=True, t=.04, edge=.05)
 cyl('Mast', 'Flight', (0, 0, 1.95), (0, 0, 2.42), .1, 'Steel', n=8)

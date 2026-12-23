@@ -56,6 +56,9 @@ pub struct Entry {
     pub clips: Vec<Clip>,
     pub weapons: Vec<Weapon>,
     pub track_length: f32,
+    /// Nodes where smoke leaves, along their +X.
+    #[serde(default)]
+    pub exhausts: Vec<String>,
     /// Where a unit stands on a building, in model units, and how much smaller it is drawn.
     #[serde(default)]
     pub stand: (f32, f32, f32),

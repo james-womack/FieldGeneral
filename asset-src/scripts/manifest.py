@@ -48,7 +48,8 @@ def entry(ident):
         low, high = w.get('elevation', [0, 0])
         out.append(f'            (clip: "{w["clip"]}", shots: [{", ".join(number(s) for s in shots[w["clip"]])}], muzzles: {words(w["muzzles"])}, '
                    f'turrets: {words(w.get("turrets", []))}, guns: {words(w.get("guns", []))}, elevation: ({number(low)}, {number(high)})),')
-    out += ['        ],', f'        track_length: {number(info.get("track_length", 0))},']
+    out += ['        ],', f'        track_length: {number(info.get("track_length", 0))},',
+            f'        exhausts: {words(sorted(n["name"] for n in doc["nodes"] if n["name"].startswith("Exhaust")))},']
     if info['domain'] == 'building':
         at = next((n['translation'] for n in doc['nodes'] if n['name'] == 'Stand'), (0, 0, 0))
         out += [f'        stand: ({", ".join(number(v) for v in at)}),', f'        stand_scale: {number(info.get("stand_scale", 0))},', f'        tiers: {str(bool(info.get("tiers"))).lower()},']

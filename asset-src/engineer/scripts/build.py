@@ -39,7 +39,7 @@ weapon('Fire', ['Muzzle'])
 HIP = (.02, .66, .02, 0, 82, 0, 1, 1)
 S['figure']['stand'] = dict(body=(0, 0, -.03, 0, 2, 8), Tool=(.42, -.62, .28, 16, -112, 0, 1, 1), Weapon=HIP, Flag=HIDDEN,
                             hand_r=('Tool', 0, 0, 0), hand_l=('Body', .3, .78, .02), left=(.12, .03, 0), right=(-.1, -.03, 0))
-foot_idle()
+foot_idle(check=(.1, .1, .1, 0, 30, 14))
 run_clip()
 draw = dict(hand_l=('Weapon', 0, 0, -.08))
 
