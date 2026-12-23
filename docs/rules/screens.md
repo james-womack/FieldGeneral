@@ -97,6 +97,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 | Top | Name, version, undo, redo, Save and Test play |
 | Bottom | Errors and warnings, updated as the map changes. Choosing one moves to its tile |
 
+- A small tag at the tile cursor names the land under it, what stands there, whose it is and the tile's position.
 - An [alert](maps.md#editor) for removed objects names them and offers to undo that edit. It stays until dismissed or until the next edit.
 - Symmetry shows its center lines and previews every copy before the edit.
 - The random map panel shows size, seats, start, water, hills, forest and the seed, and says so when no map fits.

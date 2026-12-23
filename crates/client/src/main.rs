@@ -243,7 +243,8 @@ fn main() {
         )
         .add_systems(
             PostUpdate,
-            interface::labels
+            (interface::labels, workshop::hover)
+                .chain()
                 .after(TransformSystems::Propagate)
                 .before(bevy::ui::UiSystems::Prepare),
         )

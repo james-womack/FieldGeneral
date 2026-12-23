@@ -14,11 +14,14 @@ use bevy::picking::hover::Hovered;
 
 use crate::{
     bench::{self, Bench, Form, LANDS, Spoke, Tap, Thing, Tool, WHEEL, colors, thing_name},
+    board::spot,
+    camera::Gliding,
     input::{Action, key},
     interface::{
         ALARM, Art, BUTTON, Does, EDGE, INK, Last, MAIN, Main, PANEL, Panel, Parts, Pen, ROUND,
         SOFT, WARM, WHITE, panel, rebuild, tight,
     },
+    land::Land,
     menu::Menu,
     picture::tone,
     portrait::Portraits,
@@ -470,6 +473,125 @@ pub fn top(
             });
         },
     );
+}
+
+/// The tag at the tile cursor, and what it says.
+#[derive(Component)]
+pub struct Under(Vec<(Option<Side>, String)>);
+
+/// What is under the cursor: the land, then everything that stands there and whose it is.
+fn under(bench: &Bench, at: Tile, words: &Words) -> Vec<(Option<Side>, String)> {
+    let text = &words.words;
+    let land = bench.map().terrain(at);
+    let land = land.map(|land| words.names.terrain[land as usize].clone());
+    let place = fill(&text.edit_tile, &[&(at.x + 1), &(at.y + 1)]);
+    let mut lines = vec![(
+        None,
+        land.map_or(place.clone(), |it| format!("{it} · {place}")),
+    )];
+    lines.extend(bench.things(at).into_iter().map(|(name, seat, _)| {
+        let side = seat.map(|seat| colors()[usize::from(seat)]);
+        (side, thing_name(&name, bench.data(), words))
+    }));
+    lines
+}
+
+/// Keeps the tag just below the pointed tile, so it never covers the tile itself.
+pub fn hover(
+    menu: Res<Menu>,
+    art: Res<Art>,
+    words: Res<Words>,
+    scale: Res<UiScale>,
+    land: Res<Land>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<Gliding>>,
+    mut tags: Query<(Entity, &Under, &mut Node)>,
+    mut commands: Commands,
+) {
+    const WIDE: f32 = 260.;
+    let bench = menu.editor();
+    let bench = bench.filter(|bench| menu.page.is_none() && bench.wheel.is_none());
+    let wanted = bench.and_then(|bench| {
+        let at = bench.pointed?;
+        let lines = under(bench, at, &words);
+        let (camera, eye) = *camera;
+        let corner = |x: f32, y: f32| {
+            let at = (f32::from(at.x) + x, f32::from(at.y) + y);
+            camera
+                .world_to_viewport(eye, spot(&land, &bench.board, at))
+                .ok()
+        };
+        let middle = corner(0., 0.)?;
+        let corners = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+        let ends = corners.into_iter().filter_map(|(x, y)| corner(x, y));
+        let low = ends.map(|end| end.y).fold(middle.y, f32::max);
+        // At the lower edge of the window it goes above the tile.
+        let high = 24. * lines.len() as f32 + 10.;
+        let mut top = low / scale.0 + 6.;
+        if top + high > window.height() / scale.0 {
+            top = (2. * middle.y - low) / scale.0 - 6. - high;
+        }
+        Some((lines, Vec2::new(middle.x / scale.0 - WIDE / 2., top)))
+    });
+    let mut kept = false;
+    for (entity, tag, mut node) in &mut tags {
+        match &wanted {
+            Some((lines, place)) if *lines == tag.0 && !kept => {
+                kept = true;
+                let place = (px(place.x), px(place.y));
+                if (node.left, node.top) != place {
+                    (node.left, node.top) = place;
+                }
+            }
+            _ => commands.entity(entity).despawn(),
+        }
+    }
+    let Some((lines, place)) = wanted.filter(|_| !kept) else {
+        return;
+    };
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    let around = Node {
+        position_type: PositionType::Absolute,
+        left: px(place.x),
+        top: px(place.y),
+        width: px(WIDE),
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    let tag = Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        padding: UiRect::axes(px(8), px(3)),
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(ROUND)),
+        ..default()
+    };
+    let look = (BackgroundColor(PANEL), BorderColor::all(EDGE));
+    // Below the panels, above the marks of units.
+    commands
+        .spawn((
+            Under(lines.clone()),
+            around,
+            Pickable::IGNORE,
+            GlobalZIndex(-1),
+        ))
+        .with_children(|parts| {
+            parts
+                .spawn((tag, look, Pickable::IGNORE))
+                .with_children(|parts| {
+                    for (side, line) in &lines {
+                        Craft::row(parts, |parts| {
+                            if side.is_some() {
+                                pen.emblem(parts, *side, 13.);
+                            }
+                            pen.bold(parts, line, 13., WHITE);
+                        });
+                    }
+                });
+        });
 }
 
 #[derive(Clone, PartialEq)]
