@@ -14,7 +14,7 @@ pub use saved::{ResumeError, new_name, new_seed, resume};
 pub use store::{Entry, library, list};
 
 use filter::Viewer;
-use rules::command::{Command, Handle, PlayerId, Reason};
+use rules::command::{Command, Handle, Order, PlayerId, Reason};
 use serde::{Deserialize, Serialize};
 use sim::{Event, EventKind, MatchCommand, Setup, StartError, State};
 use store::Save;
@@ -37,6 +37,8 @@ pub struct Session {
     clock: Option<TurnClock>,
     devices: Vec<Device>,
     menu: bool,
+    /// Who was at the screen when the menu opened, and may offer a draw or surrender in it.
+    opened: Option<PlayerId>,
     save: Option<Save>,
     save_failed: bool,
     out: Vec<(DeviceId, ToDevice)>,
@@ -127,6 +129,7 @@ impl Session {
             clock,
             devices: devices.collect(),
             menu: false,
+            opened: None,
             save: None,
             save_failed: false,
             out: Vec::new(),
@@ -239,12 +242,16 @@ impl Session {
         let shared = self.devices[device].shared();
         let theirs = self.devices[device].seats.contains(&command.player);
         // On a shared device only the player at the screen can give orders.
-        let present = !shared || self.devices[device].screen == Some(command.player);
+        // The menu covers the screen, but has two orders of its own.
+        let from_menu = self.menu
+            && self.opened == Some(command.player)
+            && matches!(command.order, Order::OfferDraw | Order::Surrender);
+        let present = !shared || from_menu || self.devices[device].screen == Some(command.player);
         if !theirs || !present {
             return;
         }
         let number = command.number;
-        if self.stopped() {
+        if self.stopped() && !from_menu {
             let reason = None;
             return self.send(device, ToDevice::Refused { number, reason });
         }
@@ -272,7 +279,8 @@ impl Session {
 
     fn menu(&mut self, device: DeviceId, open: bool) {
         // Online the menu never stops anything (M5).
-        if !self.one_device() || self.menu == open || self.state.outcome().is_some() {
+        let over = self.state.outcome().is_some();
+        if !self.one_device() || self.menu == open || open && over {
             return;
         }
         let screen = &mut self.devices[device];
@@ -281,6 +289,7 @@ impl Session {
         }
         self.menu = open;
         if open {
+            self.opened = screen.screen;
             // The device covers itself and forgets this screen, so closing asks for **Ready**.
             if screen.shared() {
                 screen.screen = None;

@@ -481,7 +481,7 @@ impl Menu {
 
     /// Closes the menu and sends an order that needs no turn.
     fn say(&mut self, order: Order<Handle>, link: &Link) {
-        self.close(link);
+        // Closing covers a shared screen until its player is ready, so the order goes first.
         if let Some((player, number, _)) = self.voice.take() {
             link.send(FromDevice::Order(Command {
                 player,
@@ -489,6 +489,7 @@ impl Menu {
                 order,
             }));
         }
+        self.close(link);
     }
 
     /// Steps back one level.
