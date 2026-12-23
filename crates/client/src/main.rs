@@ -235,7 +235,7 @@ fn act(
             Action::End => order = Some(GroupOrder::End),
             Action::Undo => {
                 let actions = view.turn.iter().flat_map(|turn| &turn.actions);
-                let last = actions.filter(|it| it.blocked.is_none()).last();
+                let last = actions.rev().find(|it| it.blocked.is_none());
                 match last.map(|it| it.action) {
                     Some(action) => order = Some(GroupOrder::Undo { action }),
                     None => desk.note(words.words.undo_nothing.clone(), None, false),
