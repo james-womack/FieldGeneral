@@ -59,7 +59,7 @@
     attack_preview: "Attack with {}: {}% to {}%, {} damage. Ends this unit's turn.",
     destroys: "Destroys the target.",
     blast_point: "Fire {} at this tile. Ends this unit's turn.",
-    blast_area: "Fire {} here, {} tiles around are hit too. Ends this unit's turn.",
+    blast_area: "Fire {} here. It also hits tiles up to {} away. Ends this unit's turn.",
     blast_hit: "{}: {}% to {}%",
     blast_own: "Your own {}: {}% to {}%",
     blast_more: "And {} more.",
