@@ -9,7 +9,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 | 0 Setup | — | Approval of this plan | |
 | 1 Turn order | 1 | 0 | |
 | 2 Small 3D match | 2 | 1 | |
-| 3 Basic editor | 3 | 2 | Prototype |
+| 3 Basic editor | 3 | 2 | Prototype, first play tests by the owner |
 | 4 Terrain, sight and fog | 4 | 1–3 | |
 | 5a Economy and buildings | 5 | 4 | |
 | 5b Air, sea and transport | 5 | 5a | Minimum playable version |
@@ -62,6 +62,8 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 **Build** `session`, `store` and `client`: board, camera, selection, previews, second press, timeline, unit card, End, undo list, turn timer and presets, shared-device handoff with playback speeds, menu with pause, a simple lobby, HQ capture, saves. Simple [LAN play](online.md#lan-play-for-testing) for playtesting.
 
+**Added at stage 2, by request** Models of the whole roster, buildings and land with variants and animation, a themed [look](client.md#one-look) for menus and match, a settings page, portraits, explosions, water, and [sound](client.md#audio) with marches, effects, voices and sliders, moved here from 6d.
+
 **Decided at stage 2** Internet play waits until after the map editor, so its relay test moved to [stage 6b](#stage-6b--online). LAN play was added instead.
 
 **Risk test first**
@@ -74,25 +76,49 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 | Two people finish a match from either side on mouse and keyboard and on a gamepad | **Waits for two people.** A scripted match with real mouse and keyboard input reached HQ capture, with one side only ending turns. A virtual gamepad went through the menus, moves, undo, pause and End |
 | Closing the program at any moment never takes back a permanent action | Passes. 1,000 random matches stopped and loaded again, a test that kills the program while it saves, and the game itself killed and continued |
 | The next player never sees the last player's private information | Passes in the hidden twin tests with HQ capture and saves, and in pictures of the handoff, pause and timeout. Two people should still try it |
-| Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests | **Waits for two computers.** Joining, a dropped connection, joining again and leaving work between two windows on one computer. The twin tests pass |
+| Sound comes only from what the player sees, and a shared device without headphones plays only music, menus and **Ready** | Passes in tests and in recordings of two scripted matches. **How it sounds waits for a person** |
+| Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests | **Waits for two computers.** Joining, playing, a dropped connection, joining again and leaving work between two windows on one computer. The twin tests pass |
 
-**Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish).
+**Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish). Highlights, routes and rings on the board lie flat and must follow the land once units stand on hills. Single trees from `trees.glb` can later stand around the board.
+
+**Open** Whether **Blur the match behind the menu** may also be turned off on one device. [M5](../rules/screens.md#menus-and-lobby) covers the board there, so a pause gives no time to study it. Until decided, the switch works only in network matches.
 
 ## Stage 3 — Basic editor
 
-**Build** `maps` and the editor: paint, HQ, units, owners, undo, checks, save, automatic backup, test play. [Map format](storage.md#maps) version 1.
+The owner starts play testing with this version, so it must be usable without help, not only testable.
+
+**Build** Crate `maps` and the [editor](../rules/screens.md#map-editor-screens), in this order:
+
+1. **Map files** [Format](storage.md#maps) version 1, the library folder, checks, conversion and refusal of hostile files. The built-in Crossroads becomes such a file. `session` starts a match from any valid map, a save keeps its exact map, and LAN sends it to the guest, who checks it.
+2. **Editing without a window** Steps for painting, placing, owners, resizing, undo and redo, removals with their alert, and automatic backup, all in `maps` with random tests.
+3. **Editor screen** Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too.
+4. **Playing own maps** Choose a map with a picture in the shared and network lobbies. Test play returns to the editor with map and undo steps unchanged.
+5. **Windows** Build, test and run everything so far.
+
+| Decided by earlier stages | Effect here |
+| --- | --- |
+| The simulation knows Plains, Road and Desert, HQ, Infantry and Tank | Only these can be played. Show nothing in the palette that a match would refuse |
+| Two seats | Maps for 2 players until teams and more seats are built |
+| No supply, exits, water or bridges yet | Their [errors](../rules/maps.md#validation) come with their stage |
+| Symmetry, stamps, versions, export and random maps | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
+
+**To ask first** Whether land with cover, such as Forest, Hill, Mountain, Swamp and Urban, moves here from stage 4. The models exist, and without it play tests happen on open ground only. It needs movement costs, cover and concealment, plus board highlights that follow the land. Elevation, water, bridges and overwatch would stay in stage 4.
 
 **Accept**
 - The README exit test passes. Saving and loading leaves the file unchanged.
 - Every relevant [error](../rules/maps.md#validation) has a test map. Hostile files are refused.
+- A crash loses at most the time since the last backup, and never the saved map.
+- Random matches, replays, saves and hidden twins also run on random valid maps.
+- The editor follows the [one look](client.md#one-look) and works at 200% text.
 - The game and all tests so far build and run on Windows, postponed from [stage 0](#stage-0--setup).
+- The owner builds a map, plays it with another person and lists what bothers them. The [testing register](../GAMEPLAY_CALLBACKS.md) says what to watch.
 
 ## Stage 4 — Terrain, sight and fog
 
 **Build** All [ground terrain](../rules/terrain.md), elevation, bridges, [lines](../rules/lines.md), blasts, last seen map, sightings, contact, overwatch, pauses with **Continue**, the ground units, threat map and shared [Rest check](information.md#previews-and-threats). Fog setting, minimap, alerts, log, overlays and camera tracking. Editor tools for height, water and bridges.
 
 **Accept**
-- The README exit test passes, with hidden twin tests for board, timeline, previews, camera, minimap, alerts and log. Sound follows in 6d.
+- The README exit test passes, with hidden twin tests for board, timeline, previews, camera, minimap, alerts, sound and log.
 - Worked examples for corners, barriers, bridge decks and cover match by hand.
 - Rest M2 cases pass. The threat map covers every enemy that wakes an actor and never misses what a visible enemy could do by itself over known terrain.
 
@@ -148,10 +174,10 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 
 ## Stage 6d — Lessons, access and finish
 
-**Build** Three lessons, full settings with remapping, friend-or-foe colors, accessibility, sound, music, Unit Directory, custom balance values, problem reports.
+**Build** Three lessons, full settings with remapping, friend-or-foe colors, accessibility, Unit Directory, custom balance values, problem reports.
 
 **Accept, for the first playtest**
-- Hidden twin tests cover sound.
+- Hidden twin tests cover sound for every event added since stage 2.
 - Every **Playtest** item in Rounds 9–13 is done or removed with approval.
 - All [targets](delivery.md#performance-targets) are met or accepted, on the minimum computer.
 - A full match works with sound off, reduced motion, 200% text and gamepad alone.

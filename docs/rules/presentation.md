@@ -59,23 +59,25 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 
 ## Sound
 
-**12.53** Music is a steady playlist of calm tracks that ignores what happens in the match, with short pieces for the result screen. Menus have their own track. Revisit after the first playtest through **[P19](../playtesting/initiative.md#presentation-tradeoffs)**. Any later reactive music must follow the [cue rules](interface.md#cues-and-hidden-information).
+**12.53** Music is a steady playlist of marching band tracks that ignores what happens in the match, with short pieces for the result screen. Menus have their own march. **Changed at stage 2** from calm tracks, by request. Besides marches made for the game, the playlist has new arrangements of [old army tunes](../../asset-src/audio/README.md#old-tunes) of several countries, all free of copyright. Revisit after the first playtest through **[P19](../playtesting/initiative.md#presentation-tradeoffs)**. Any later reactive music must follow the [cue rules](interface.md#cues-and-hidden-information).
 
 **12.54 Default** Environmental sound comes from the terrain near the camera, using the [last seen map](visibility.md#observation), so an unseen change is never heard. Effects play only for events the viewer sees, placed where they happen on screen.
 
 - [Incoming indirect fire](combat.md#targeting) from a hidden shooter sounds from its impact, the same from every direction and for every weapon with the same visible effect. No distant launch is heard.
 - Fire at a tile that looks empty always sounds like an [empty hit](combat.md#blasts), whatever was there.
 - No engine, footstep or water sound comes from an unseen unit.
+- A shot from a shooter in sight sounds like its kind of weapon. Impacts sound alike for all weapons with the same visible effect.
+- **Added at stage 2** The player's own units answer with a short, campy line when chosen, when they get an order and after a kill, and the general comments on alerts. Each kind of unit has at least 10 lines for each of being chosen, moving and attacking, some shared with its crew type, and all of them come before one repeats. At most one voice speaks at a time. A line never tells more than the screen.
 
 **12.55 Default** A few distinct alert sounds: your turn, new sighting or contact, capture started on your building, your loss, a vote or signal, an error, and time running low at 10 seconds. Each has a visible form (**12.2**) and follows the same timing as its [alert](interface.md#match-screen).
 
-- Music, environment, effects, alerts and menus have separate volumes. Your turn can also flash the window or taskbar while the game is in the background.
+- Everything together, music, environment, effects, voices, alerts and menus each have a volume slider under **Sound** in the [settings](screens.md#menus-and-lobby). Your turn can also flash the window or taskbar while the game is in the background.
 - The low-time sound plays only for the player whose timer it is, and for teammates watching live.
 - An error sounds the same whatever its cause.
 
 **12.56** When opponents share a device, play only music, menu sounds and **Ready** screen sounds. Buttons used during a turn are not menu sounds and stay silent. Turns, [handoff playback](visibility.md#playback) and alerts stay silent, with every cue on screen. A headphones setting, in the lobby and the match menu, brings back full sound for everyone on that device.
 
-- One human against AI always gets full sound. Teammates sharing a device without a human opponent get it too, except for [private](economy.md#privacy) purchases, orders and transfers.
+- One human against AI always gets full sound. Voices count as full sound. Teammates sharing a device without a human opponent get it too, except for [private](economy.md#privacy) purchases, orders and transfers.
 - The rule never depends on what an opponent could see, since a sound that did would tell the current player they were being watched. Controller vibration stays off whenever opponents share a device, even with headphones, since others can hear or feel it. Elsewhere only the controller in control vibrates (**[M16](../reviews/round-12-audit.md#findings)**).
 
 **12.57 Later, default** No text or voice chat in the first playtest. Teammates use [signals](ai.md#teamwork), and players can talk in their own apps. Reconsider together with public lobbies (**9.33**).

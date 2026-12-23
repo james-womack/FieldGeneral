@@ -37,6 +37,8 @@ Show reachable tiles, path cost, target preview and the visible initiative list.
 | Menu | M | Menu |
 | Move, turn and zoom the camera | Drag or screen edge, Z and X, wheel | Right stick, press it, LT and RT |
 
+With two players at one screen, only music and menu sounds play, so no sound gives anything away. Turn on **Headphones** in the lobby to hear everything. Volume sliders are under **Settings**, **Sound**.
+
 For two computers, one hosts under **Two computers on one network** and the other enters its local address. The host's firewall must allow TCP port 47620.
 
 ## 3. Build the basic map editor
@@ -45,7 +47,7 @@ Use the same versioned map format as the match loader, starting with the first p
 
 Every later milestone uses this editor and adds the tools for its own features, following the [editor rules](docs/rules/maps.md#editor).
 
-**Exit test** — Build, save, reload and play a new map without editing files by hand.
+**Exit test** — Build, save, reload and play a new map without editing files by hand. The owner's own play testing starts with this version.
 
 ## 4. Make terrain and vision matter
 

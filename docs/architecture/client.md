@@ -43,8 +43,35 @@ All items are **Default** and numbers are **provisional**.
 - Ship a font covering at least Latin letters. Bevy's built-in one has only basic English characters.
 - Titles and buttons use the stencil font Black Ops One, in menus and in the match. Everything else uses Noto Sans.
 - Portraits are pictures of the game's own models on the land under them, taken once per model, player color and terrain when first needed. The whole model shows. A unit without a tile, such as one still in a factory, stands on plains.
-- Behind the menus the game's own [models](#asset-pipeline) act on a map that scrolls past, all drawn live. It knows nothing about the match. On one device the board is out of the camera's reach there. **Moving menu background** stops it. A match stays behind its own menu, out of focus and without panels. On one device it is blurred until nobody can study it ([M5](../rules/screens.md#menus-and-lobby)). Elsewhere **Blur the match behind the menu** turns it off.
+- Behind the menus the game's own [models](#asset-pipeline) act on a map that scrolls past, all drawn live. It knows nothing about the match. On one device the board is out of the camera's reach there. **Moving menu background** stops it. A match stays behind its own menu, out of focus and without labels on its units. On one device it is blurred until nobody can study it ([M5](../rules/screens.md#menus-and-lobby)). Elsewhere **Blur the match behind the menu** turns it off.
 - All text comes from the [text file](content.md#data-files). Test every screen at 80% and 200% size.
+
+### One look
+
+Every screen, the [editor](../rules/screens.md#map-editor-screens) and later [lessons and results](../rules/screens.md#results-and-replays) included, is made of the same parts. They are the functions of `Pen` in [`interface.rs`](../../crates/client/src/interface.rs). Add a new kind of part there once, never a second version beside it.
+
+| Part | Looks and behaves |
+| --- | --- |
+| Heading | Amber bar with stencil letters over a black and amber stripe |
+| Panel | Dark olive, thin edge, small round corners. Only as large as its content |
+| Button | Stencil letters, amber mark at its left. The main one of a page is amber. All buttons of a page have the same width, and each shows its key or gamepad button during a match |
+| Setting | One row, name left and value right. A press goes to the next value |
+| Slider | One row with name, bar and percent. Drag it, or choose it and press left or right |
+| Tabs | An even grid, three in a row |
+| Unit | A portrait of the whole model on the land it stands on, its owner's color and emblem, a health bar, and its values as a table. Health of a unit in fog stays hidden |
+| Land | Its name with what it does for the unit there |
+
+- Colors are the constants at the top of `interface.rs`. Use no others in panels, and amber only for what matters most.
+- Menus open over the moving show, and menus of a match over the match. No screen has a plain or black background, and the board always lies in wider land.
+- Settings of the game are apart from choices for one match, which belong in the lobby.
+- Mouse, keyboard and gamepad reach every part, with a visible focus. Look at each new screen at 80%, 100% and 200% text and at 1280 × 720 before it counts as done.
+- Every new switch that costs motion, brightness or sharpness can be turned off, like shake, blur and the moving menu.
+
+### New content is complete when
+
+- **Land** It has several variants that chance picks, joins its neighbors without gaps, a [height](../../asset-src/MODEL_GUIDE.md) for units to stand on, a portrait background, and its effect on a unit in the card.
+- **Unit** It has idle, move, attack and destroyed clips, wreckage, a portrait, its [voice lines and sounds](../../asset-src/audio/README.md#rules-for-new-audio), and a size that fits between trees and houses.
+- **Effect** It starts only from something the player sees, leaves nothing behind for the next player on a shared device, and keeps to three flashes a second.
 
 ## Models in action
 
@@ -56,8 +83,10 @@ Explosions follow the damage type: bullets throw up dirt, shells burst and explo
 
 **13.45** Bevy's built-in audio with Ogg Vorbis files. One table maps shown events to sounds, so an unshown event has no path to one.
 
-- Separate volume groups for music, environment, effects, alerts and menus. Rules for [shared devices](../rules/presentation.md#sound) apply in this one place.
+- It is `table` in [`sound.rs`](../../crates/client/src/sound.rs). Sounds of weapons and engines start from pieces and bursts already on the board. Several alerts in one frame give only the most important one, so a skip never stacks them.
+- Volume groups for music, environment, effects, voices, alerts and menus, plus one for everything. The rule for [shared devices](../rules/presentation.md#sound) is one function, `allowed`, that every sound passes.
 - Environmental sound reads the known board only.
+- Scripts make [all sound files](../../asset-src/audio/README.md). Tests check that each file exists and is used, that each unit has its lines and that a shared device stays silent.
 
 ## Asset pipeline
 

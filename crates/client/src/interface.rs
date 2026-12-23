@@ -2227,6 +2227,8 @@ pub struct Mark {
 /// (12.8, 12.26).
 pub fn labels(
     desk: Res<Desk>,
+    menu: Res<Menu>,
+    settings: Res<Settings>,
     art: Res<Art>,
     words: Res<Words>,
     scale: Res<UiScale>,
@@ -2239,7 +2241,10 @@ pub fn labels(
     let (camera, transform) = *camera;
     let text = &words.words;
     let mut wanted = BTreeMap::new();
-    if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
+    // Out of focus with the board behind a menu.
+    let blurred = menu.page.is_some() && settings.blur;
+    let screen = desk.screen.as_ref().filter(|_| !blurred);
+    if let (Some(screen), Some(info)) = (screen, &desk.info) {
         for (&actor, piece) in &screen.play.pieces {
             let mut lines = Vec::new();
             // A unit in the fog hides its health, also what it was when last seen (12.26).
