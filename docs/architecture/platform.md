@@ -31,7 +31,7 @@
 | --- | --- | --- |
 | `bevy` | `client` | The [engine](#versions). Its gamepad support is included |
 | `bevy_hanabi` | `client` | Smoke, fire and dust as particles on the graphics card, which Bevy 0.20 lacks. The one community plugin, approved at stage 2. An engine update waits for its matching version |
-| `ron` | `rules`, `client` | Reads the [data files](content.md#data-files), the lists of models, the game's text and the player's settings |
+| `ron` | `rules`, `maps`, `client` | Reads the [data files](content.md#data-files), [map files](storage.md#maps), the lists of models, the game's text and the player's settings |
 | `serde` | All except `tools` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
 | `postcard` | `store`, `session`, `net` | Turns saves and LAN messages into compact bytes through serde. Approved at stage 2 |
 | `blake3` | `sim`, `store`, `session` | Also save checksums and new match seeds. The [tie priority](simulation.md#seeds) hash, also used for state fingerprints. Its `pure` setting leaves out assembly, so every computer runs the same code |
@@ -40,7 +40,7 @@
 
     cargo test --locked
 
-This builds the workspace and runs every test and check, the same on Windows and Linux. The first run installs the pinned Rust through [rustup](https://rustup.rs). The [ban on hash maps, floating point, clocks, threads and system randomness](simulation.md#repeatable-results) is part of the build itself, so any build of `rules`, `sim`, `view` or `filter` fails on them. It also refuses any dependency not listed for that crate. The code is in [`checks/banned.rs`](../../checks/banned.rs).
+This builds the workspace and runs every test and check, the same on Windows and Linux. The first run installs the pinned Rust through [rustup](https://rustup.rs). The [ban on hash maps, floating point, clocks, threads and system randomness](simulation.md#repeatable-results) is part of the build itself, so any build of `rules`, `sim`, `maps`, `view` or `filter` fails on them. It also refuses any dependency not listed for that crate. The code is in [`checks/banned.rs`](../../checks/banned.rs).
 
 - [GitHub Actions](../../.github/workflows/check.yml) runs it on Windows and Linux for tags starting with `v`, as [decided at stage 0](delivery.md#tests). It is free while the repository is public.
 - To check Windows between tags, install rustup and its C++ build tools on a Windows PC, clone the repository and run the command.
@@ -58,8 +58,8 @@ This builds the workspace and runs every test and check, the same on Windows and
 | `view` | What one player knows, the events shown to them, previews and overlays. Also the messages between a session and a device, which `session` and `net` share | `rules` |
 | `filter` | Turns true state and events into each player's `view` | `rules`, `sim`, `view` |
 | `ai` | AI decisions | `rules`, `view` |
-| `maps` | Map files, checks, editing steps and the random generator | `rules` |
-| `store` | Save and replay files. Holds session and AI records as sealed blocks it does not read | `rules`, `sim`, `view`, `maps` |
+| `maps` | Map files as text, checks, editing steps and the random generator | `rules` |
+| `store` | Save and replay files, and the folder with the player's maps. Holds session and AI records as sealed blocks it does not read | `rules`, `sim`, `view`, `maps` |
 | `session` | Runs one match: seats, clocks, votes, AI turns and saving | All above |
 | `net` | Messages and connections | `rules`, `view`, `maps` |
 | `server` | Online program without graphics | `session`, `net` |

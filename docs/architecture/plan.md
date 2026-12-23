@@ -89,19 +89,61 @@ The owner starts play testing with this version, so it must be usable without he
 
 **Build** Crate `maps` and the [editor](../rules/screens.md#map-editor-screens), in this order:
 
-1. **Map files** [Format](storage.md#maps) version 1, the library folder, checks, conversion and refusal of hostile files. The built-in Crossroads becomes such a file. `session` starts a match from any valid map, a save keeps its exact map, and LAN sends it to the guest, who checks it.
+1. **Map files** [Format](storage.md#maps) version 1, the library folder, checks, conversion and refusal of hostile files. The built-in Crossroads becomes such a file, joined by [three more](../rules/maps.md#maps-of-the-game). `session` starts a match from any valid map, a save keeps its exact map, and LAN sends it to the guest, who checks it.
 2. **Editing without a window** Steps for painting, placing, owners, resizing, undo and redo, removals with their alert, and automatic backup, all in `maps` with random tests.
-3. **Editor screen** Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too.
-4. **Playing own maps** Choose a map with a picture in the shared and network lobbies. Test play returns to the editor with map and undo steps unchanged.
-5. **Windows** Build, test and run everything so far.
-6. **[Voices](#voices) and [music mix](#music-mix)** Make the voices less robotic and balance the instruments. This depends on no other part.
+3. **Editor screen** Opened from the title screen, inside the game. Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too.
+4. **Playing own maps** Choose any map, own or built in, with a picture when creating a shared or network match. Test play returns to the editor with map and undo steps unchanged.
+5. **[Economy and buildings](#economy-and-buildings)** Money, construction, production and Radar.
+6. **[All units](#all-units)** The whole roster, with water, sonar, and a sea map and an air map.
+7. **Windows** Build, test and run everything so far.
+8. **[Voices](#voices) and [music mix](#music-mix)** Make the voices less robotic and balance the instruments. This depends on no other part.
 
 | Decided by earlier stages | Effect here |
 | --- | --- |
-| The simulation knows Plains, Road and Desert, HQ, Infantry and Tank | Only these can be played. Show nothing in the palette that a match would refuse |
+| The simulation knows HQ, Infantry and Tank, and since stage 3 all land | Only these can be played until [all units](#all-units) come. Show nothing in the palette that a match would refuse. Beach waits for water |
+| HQs cannot train units before [production](#economy-and-buildings) | A seat without a unit is an error until then |
 | Two seats | Maps for 2 players until teams and more seats are built |
-| No supply, exits, water or bridges yet | Their [errors](../rules/maps.md#validation) come with their stage |
+| No supply, exits, elevation, water or bridges yet. All land can be crossed on foot, so every HQ can be reached | Their [errors](../rules/maps.md#validation) come with their stage |
 | Symmetry, stamps, versions, export and random maps | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
+
+### Economy and buildings
+
+Requested during stage 3, so the owner can playtest a whole match with building, economy and units on land, at sea and in the air. Everything that [stage 5a](#stage-5a--economy-and-buildings) lists moves here with its acceptance checks, in this order:
+
+1. **Money** Income, claims, supply, Oil Wells and neutral sites, starting money, and their display.
+2. **Buildings** All [facilities](../rules/buildings.md#facilities), capture, damage, repair, the Engineer and construction.
+3. **Production** Orders, deployment and upgrades. HQs train Engineers, so a seat may start without units.
+4. **Radar** The [scan](../rules/lines.md#radar) and what it reveals until End.
+5. **Endings** Elimination, recovery check, stalemate, draw and surrender votes.
+
+Each step adds its tools to the editor and its commands to the random matches and hidden twins.
+
+### All units
+
+Requested with the economy. The whole [roster](../rules/roster.md) moves here from stages 4 and 5b, in this order. The palette and the production lists only ever show what a match accepts.
+
+1. **Ground units** Every weapon type, blasts, a choice between two weapons, and transport by Humvee and Armored Personnel Carrier with their repairs.
+2. **Water and ships** Water terrain in matches, map files and editor, coast and Beach, Naval yard, ships, submarines with diving, the [sonar scan](../rules/naval.md#detection), landers.
+3. **Aircraft** Flight above other units, Airfield landing and repair, stealth, Transport Copters, the Carrier.
+4. **Maps** The [sea map and the air map](../rules/maps.md#maps-of-the-game), and Oil Wells and neutral sites on the maps made before.
+
+Elevation, bridges and overwatch stay in [stage 4](#stage-4--terrain-sight-and-fog), teams in [5b](#stage-5b--air-sea-and-transport). Every step extends the random matches and the hidden twins, above all for cargo, aircraft aboard, stealth, submerged submarines and both scans.
+
+### Effects for economy and units
+
+Requested with them: nothing new appears silently or without movement. A step of [economy](#economy-and-buildings) or [units](#all-units) is done only with its animation, particles and sound, using the models and sounds of [stage 2](#stage-2--small-3d-match) where they fit.
+
+| Area | To show and hear |
+| --- | --- |
+| Economy | Income, spending, an Oil Well claimed, too little money |
+| Buildings | Work site and construction, finished, at work, damaged, repaired, captured, collapse, upgrade |
+| Production | Ordered, unit ready, deployment out of its building |
+| Ground | Every weapon with muzzle flash, flight, impact and blast size, boarding and leaving a transport, repair |
+| Sea | Wake, dive and surface, torpedo trail, sinking, landing on a beach |
+| Air | Takeoff, landing, rotors and jets, missile trails, bombs, crash |
+| Scans | A Radar sweep and a sonar ping over the scanned area, with the contacts they find |
+
+Effects follow the [player's view](client.md#audio) like everything else: an enemy's hidden construction, dive or scan shows and sounds only as far as the rules reveal it. Hidden twin tests cover that.
 
 ### Voices
 
@@ -123,7 +165,7 @@ Requested after stage 2: the instruments of the [marches](../../asset-src/audio/
 
 ### Before and after
 
-**To ask first** Whether land with cover, such as Forest, Hill, Mountain, Swamp and Urban, moves here from stage 4. The models exist, and without it play tests happen on open ground only. It needs movement costs, cover and concealment, plus board highlights that follow the land. Elevation, water, bridges and overwatch would stay in stage 4.
+**Decided at stage 3** Land with cover, Forest, Hill, Mountain, Swamp and Urban, moved here from stage 4, so play tests are not only on open ground. It brings cover, hiding in Forest, highlights that follow the land, and the [sight and fire lines](../rules/lines.md#obstruction) with corners for level ground, which Forest and Mountain need. Elevation, bridges and overwatch stay in stage 4. A match in which nobody can ever act again, such as Tanks shut in by mountains, ends as the first case of a [stalemate](endings.md#stalemate-proof).
 
 **Accept**
 - The README exit test passes. Saving and loading leaves the file unchanged.
@@ -133,12 +175,15 @@ Requested after stage 2: the instruments of the [marches](../../asset-src/audio/
 - Every [voice line](../../asset-src/audio/VOICE_LINES.md) has its words and a working link, passes the speech recognition check or is listed as an exception, and the owner accepts the [voices](#voices).
 - Every instrument is within the levels set for its part, tracks are equally loud, and the owner accepts the [music mix](#music-mix).
 - The editor follows the [one look](client.md#one-look) and works at 200% text.
+- Two people can play a whole match with economy, construction, production, land, sea and air units, Radar and sonar scans. The checks of [5a](#stage-5a--economy-and-buildings) pass.
+- Every row of [effects for economy and units](#effects-for-economy-and-units) can be seen and heard in a match.
+- Every unit of the [roster](../rules/roster.md) can be placed and played, and matches its tables. Hidden cargo, aircraft aboard, stealth and submerged submarines pass hidden twin tests.
 - The game and all tests so far build and run on Windows, postponed from [stage 0](#stage-0--setup).
 - The owner builds a map, plays it with another person and lists what bothers them. The [testing register](../GAMEPLAY_CALLBACKS.md) says what to watch.
 
 ## Stage 4 — Terrain, sight and fog
 
-**Build** All [ground terrain](../rules/terrain.md), elevation, bridges, [lines](../rules/lines.md), blasts, last seen map, sightings, contact, overwatch, pauses with **Continue**, the ground units, threat map and shared [Rest check](information.md#previews-and-threats). Fog setting, minimap, alerts, log, overlays and camera tracking. Editor tools for height, water and bridges.
+**Build** Elevation, bridges, [lines](../rules/lines.md) between heights, last seen map, sightings, contact, overwatch, pauses with **Continue**, threat map and shared [Rest check](information.md#previews-and-threats). Fog setting, minimap, alerts, log, overlays and camera tracking. Editor tools for height and bridges.
 
 **Accept**
 - The README exit test passes, with hidden twin tests for board, timeline, previews, camera, minimap, alerts, sound and log.
@@ -147,7 +192,9 @@ Requested after stage 2: the instruments of the [marches](../../asset-src/audio/
 
 ## Stage 5a — Economy and buildings
 
-**Build** Income, claims, supply, orders, deployment, construction, upgrades, capture, repair, Radar, elimination, [recovery](endings.md#recovery-check), [stalemate](endings.md#stalemate-proof), results. Money and supply display, starting money and tick limit presets, draw and surrender votes. Editor tools for buildings, Oil Wells and neutral sites. The **Land duel** map.
+**Moved** The owner asked for this at stage 3, so it is [built there](#economy-and-buildings). What remains is the **Land duel** map and whatever the play tests change.
+
+**Build** Income, claims, supply, orders, deployment, construction, upgrades, capture, repair, Radar, elimination, [recovery](endings.md#recovery-check), [stalemate](endings.md#stalemate-proof), results. Money and supply display, starting money and tick limit presets, draw and surrender votes. Editor tools for buildings, Oil Wells and neutral sites.
 
 **Accept**
 - Every order and transfer settles [once](simulation.md#payments-exactly-once) under repeated and interrupted commands.
@@ -156,7 +203,7 @@ Requested after stage 2: the instruments of the [marches](../../asset-src/audio/
 
 ## Stage 5b — Air, sea and transport
 
-**Build** Aircraft, Carrier, stealth, ships, submarines, sonar, landers, copters, ground transports, and teams on one device with borders, quick handoff, [map notes](../rules/screens.md#waiting-and-handoff) and signals between people. The **Island duel** map.
+**Build** Teams on one device with borders, quick handoff, [map notes](../rules/screens.md#waiting-and-handoff) and signals between people. The **Island duel** map. The units themselves moved to [stage 3](#all-units).
 
 **Accept**
 - The whole [roster](../rules/roster.md) is playable and matches its tables.

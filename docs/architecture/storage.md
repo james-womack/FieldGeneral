@@ -53,11 +53,12 @@ All items are **Default** unless marked.
 **13.31** One readable text file per map version, in [RON](https://crates.io/crates/ron) with rows of symbols for terrain and height, so versions can be compared.
 
 - Contains format version, permanent map ID, numbered version, name, maker and earlier makers, size, terrain, heights, bridges, Oil Wells, buildings, units, seats, team areas and generator settings if any. A reserved, empty **triggers** list leaves room for [scenarios](../rules/ai.md#after-the-first-playtest).
+- **Stage 3** [Format 1](../../crates/maps/src/file.rs) holds what the game has so far: IDs, names, size, terrain, buildings, units, seats and the empty triggers. Heights, bridges, Oil Wells, team areas and generator settings each come with their stage as a higher format and a conversion step. The game's own map is [such a file](../../crates/maps/data/crossroads.ron).
 - **Library** One folder per map with its last [10 versions](../rules/maps.md#sharing-and-versions). The [automatic backup](../rules/maps.md#editor) every 3 minutes (**provisional**) is a separate file and never becomes a version by itself.
 - **Conversion** Each format version has one small step to the next. Opening converts in memory and leaves the old file alone until Save. A map from a newer game is refused with that reason.
 - A map that breaks a changed rule still [opens in the editor](../rules/maps.md#sharing-and-versions) with its errors marked. Unknown unit or terrain names are kept and marked, not dropped.
 - **Safety** Treat every received file as untrusted: at most 1 MB, sides within limits, short plain text, no paths or scripts. Run all [checks](../rules/maps.md#validation) before Ready.
-- A lobby names a map by a fingerprint of its contents, so everyone surely has the same one.
+- A lobby names a map by a fingerprint of its contents, so everyone surely has the same one. **Stage 3** On a LAN the host sends the whole file instead. The guest's game checks it before the host can start, and later refuses a match on any other ground.
 
 ## Versions
 

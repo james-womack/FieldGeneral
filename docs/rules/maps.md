@@ -92,6 +92,18 @@ With [fog off](multiplayer.md#match-settings) everything on the board is known, 
 | Coast and bridges | 32 × 32 | 4 | Free-for-all, 2v2, 1v3, naval support and chokepoints |
 | Eight players | 48 × 48 | 8 | Turn waits, large teams, supply and performance |
 
+## Maps of the game
+
+Requested at stage 3: a few maps around land, sea and air, and a few open to any workable strategy. Both sides have the same land and army.
+
+| Map | Size | Theme | Comes with |
+| --- | --- | --- | --- |
+| Crossroads | 12 × 12 | Short and open, for a first match | Stage 2 |
+| Tank Country | 20 × 16 | **Land** Wide desert and a highway for Tanks | Stage 3 |
+| Three Ways | 20 × 18 | **Any strategy** Woods in the north, a town in the middle, open desert in the south | Stage 3 |
+| High Pass | 24 × 16 | **Any strategy** Mountains with a road through, a swamp and a wood as ways around, and Infantry can climb over | Stage 3 |
+| A sea map and an air map | Open | **Sea**, **Air** | Stage 3, with [all units](../architecture/plan.md#all-units) |
+
 ## Editor
 
 **10.18** Every player can open the [editor](screens.md#map-editor-screens) from the main menu in the first playtest, with the full tools including [symmetry, random maps, sharing and versions](../rounds/10.md). The first playtest waits for them. **[J17](../reviews/round-10-audit.md#decisions)** The basic editor is built right after the first small match, as [README milestone 3](../../README.md). Later milestones add tools for their own features, and the first playtest follows milestone 6.

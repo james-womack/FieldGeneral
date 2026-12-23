@@ -47,11 +47,13 @@ Use the same versioned map format as the match loader, starting with the first p
 
 Every later milestone uses this editor and adds the tools for its own features, following the [editor rules](docs/rules/maps.md#editor).
 
+By request this milestone also brings the [economy with buildings](docs/architecture/plan.md#economy-and-buildings) and [all units](docs/architecture/plan.md#all-units) of milestone 5, and water from milestone 4.
+
 **Exit test** — Build, save, reload and play a new map without editing files by hand. The owner's own play testing starts with this version.
 
 ## 4. Make terrain and vision matter
 
-Support elevations −3 through +3 and a match-level fog toggle. Define movement costs, sight and cover by terrain and movement class. Include all nine [land types](docs/rules/terrain.md#ground). Add water for naval movement and define coastal production tiles.
+Support elevations −3 through +3 and a match-level fog toggle. Define movement costs, sight and cover by terrain and movement class. All nine [land types](docs/rules/terrain.md#ground) with cover, and lines on level ground, moved to milestone 3. So did water and coastal production tiles.
 
 Prototype uphill sight relative to the target. Height never changes [weapon range or damage](docs/rules/lines.md#range). Trace intervening ridges for line of sight. Evaluate area effects from the impact tile to each affected tile, with intervening high ground shielding valleys in either direction. Keep the exact thresholds tunable. Add elevation, water and bridge tools to the editor.
 
