@@ -156,3 +156,20 @@ def missile(name, to, at, size, r=.1, c='White', tip='Orange', fins=True):
             p = Vector((x - h, y, z))
             plate(name + ' fin', to, [p + v * r * .8 + Vector((size * .02, 0, 0)), p + v * r * 2.4 + Vector((size * .02, 0, 0)), p + v * r * 2.4 + Vector((size * .12, 0, 0)),
                                       p + v * r * .8 + Vector((size * .24, 0, 0))], .015, tip, v.cross(Vector((1, 0, 0))), sink=.015, g=1)
+
+
+def rotor(node, at, count, reach, w=.15, tip='Hazard', turn=45.):
+    """A main rotor with straight blades."""
+    x, y, z = at
+    lathe('Hub', node, (x, y, z - .12), (0, 0, 1), [(0, .16), (.08, .24), (.18, .24), (.26, .1)], 'Graphite', n=10)
+    c = Vector(at)
+    for i in range(count):
+        a = math.radians(turn + 360 * i / count)
+        u, v = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0)) * w
+        for name, r0, r1, k, paint in (('Blade root', .15, .5, .55, 'Steel'), ('Blade', .45, reach - .3, 1, 'Graphite'), ('Blade tip', reach - .3, reach, 1, tip)):
+            plate(name, node, [c + u * r0 - v * k, c + u * r1 - v * k, c + u * r1 + v * k, c + u * r0 + v * k], .025, paint, sink=.025)
+
+
+def wheel_at(x, y, r=.22, w=.2):
+    """A fixed wheel on both sides."""
+    lathe('Wheel', 'Flight', (x, y - w / 2, r), (0, 1, 0), [(0, r * .72), (w * .25, r), (w * .75, r), (w, r * .72)], 'Graphite', n=10, m=abs(y) > .01)
