@@ -251,7 +251,7 @@ fn preview(table: &Table, command: &MatchCommand) -> Option<Expected> {
             let (own, target) = (known(*actor), known(*target));
             let own = view.own.iter().find(|it| it.actor == own)?;
             let target = view.others.iter().find(|it| it.actor == target)?;
-            let found = preview::attack(data, own, target).expect("the order is legal");
+            let found = preview::attack(data, &view, own, target).expect("the order is legal");
             found
                 .into_iter()
                 .find(|it| it.weapon == *weapon)

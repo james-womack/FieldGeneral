@@ -1,15 +1,110 @@
-//! Sight, range and damage. Open, level ground only until stage 4 adds lines and cover.
+//! Sight, range and damage, with cover and the lines between tiles. All ground is level until
+//! stage 4 adds elevation.
+
+use core::cmp::Ordering;
 
 use crate::{
-    board::Tile,
-    data::{Armor, Data, Target, Weapon},
-    numbers::round_damage,
+    board::{Board, Tile},
+    data::{Data, Fire, MovementClass, Target, Unit, Weapon},
+    numbers::{Fraction, round_damage},
 };
 use serde::{Deserialize, Serialize};
 
-/// Ordinary sight on level ground.
-pub fn in_sight(sight: u32, from: Tile, to: Tile) -> bool {
-    from.distance(to) <= sight.max(1)
+/// Trees that sight still passes. The next ones are seen, but nothing behind them.
+const TREES_SEEN_THROUGH: u32 = 1;
+
+/// What a straight line between the middles of two tiles crosses. Both ends are left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Line {
+    /// Tiles whose trees it passes through.
+    pub trees: u32,
+    /// Exact corners with rock on one side.
+    pub corners: u32,
+    /// Rock in the way, or on both sides of a corner.
+    pub blocked: bool,
+}
+
+/// What stands on a tile and rises into a level line.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Obstacle {
+    None,
+    Trees,
+    Rock,
+}
+
+fn obstacle(data: &Data, board: &Board, tile: Tile) -> Obstacle {
+    let Some(values) = board.terrain(tile).map(|terrain| data.terrain(terrain)) else {
+        return Obstacle::None;
+    };
+    match (values.line_clearance, values.conceals) {
+        (0, _) => Obstacle::None,
+        (_, true) => Obstacle::Trees,
+        (_, false) => Obstacle::Rock,
+    }
+}
+
+/// Follows the line from one tile to another. The way back crosses the same.
+pub fn line(data: &Data, board: &Board, from: Tile, to: Tile) -> Line {
+    let mut found = Line::default();
+    let across = u32::from(from.x.abs_diff(to.x));
+    let down = u32::from(from.y.abs_diff(to.y));
+    let toward = |at: u8, end: u8| if at < end { at + 1 } else { at - 1 };
+    let mut at = from;
+    // Borders crossed so far in each direction. Border number n lies (2n + 1) / 2 tiles out.
+    let (mut columns, mut rows) = (0, 0);
+    loop {
+        let order = match (columns < across, rows < down) {
+            (false, false) => break,
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+            (true, true) => ((2 * columns + 1) * down).cmp(&((2 * rows + 1) * across)),
+        };
+        if order == Ordering::Equal {
+            let flanks = [
+                Tile::new(toward(at.x, to.x), at.y),
+                Tile::new(at.x, toward(at.y, to.y)),
+            ];
+            let rocks = flanks.map(|tile| obstacle(data, board, tile) == Obstacle::Rock);
+            match rocks {
+                [true, true] => found.blocked = true,
+                [false, false] => {}
+                _ => found.corners += 1,
+            }
+        }
+        if order != Ordering::Greater {
+            at.x = toward(at.x, to.x);
+            columns += 1;
+        }
+        if order != Ordering::Less {
+            at.y = toward(at.y, to.y);
+            rows += 1;
+        }
+        if at != to {
+            match obstacle(data, board, at) {
+                Obstacle::None => {}
+                Obstacle::Trees => found.trees += 1,
+                Obstacle::Rock => found.blocked = true,
+            }
+        }
+    }
+    found
+}
+
+/// Whether an observer sees the ground of a tile. Someone may still hide there.
+pub fn sees_tile(data: &Data, board: &Board, sight: u32, from: Tile, to: Tile) -> bool {
+    if from.distance(to) > sight.max(1) {
+        return false;
+    }
+    let line = line(data, board, from, to);
+    !line.blocked && line.trees <= TREES_SEEN_THROUGH
+}
+
+/// Whether an observer sees who stands on a tile. In trees that takes a tile side by side.
+pub fn detects(data: &Data, board: &Board, sight: u32, from: Tile, to: Tile) -> bool {
+    let hides = board
+        .terrain(to)
+        .is_some_and(|terrain| data.terrain(terrain).conceals);
+    (!hides || from.distance(to) <= 1) && sees_tile(data, board, sight, from, to)
 }
 
 /// The known limit that stops an attack.
@@ -18,15 +113,34 @@ pub enum AttackLimit {
     /// The weapon cannot aim at ground units.
     WrongTarget,
     OutOfRange,
+    /// Rock stands in the way.
+    Blocked,
     /// The target takes no damage from it.
     Immune,
 }
 
-/// Damage of one direct shot at a ground unit.
+/// Percent that the ground takes off damage to a unit on it.
+pub fn cover(data: &Data, board: &Board, unit: &Unit, tile: Tile, fire: Fire) -> u32 {
+    let Some(values) = board.terrain(tile).map(|terrain| data.terrain(terrain)) else {
+        return 0;
+    };
+    let cover = match unit.class {
+        MovementClass::Foot => values.foot_cover,
+        _ => values.other_cover,
+    };
+    match fire {
+        Fire::Direct => cover.direct,
+        Fire::Indirect => cover.indirect,
+    }
+}
+
+/// Damage of one shot at a ground unit: by type and armor, less what is in between, less the
+/// cover of the target, rounded once.
 pub fn shot(
     data: &Data,
+    board: &Board,
     weapon: &Weapon,
-    armor: Armor,
+    target: &Unit,
     from: Tile,
     to: Tile,
 ) -> Result<u32, AttackLimit> {
@@ -36,7 +150,22 @@ pub fn shot(
     if !(weapon.range.min..=weapon.range.max).contains(&from.distance(to)) {
         return Err(AttackLimit::OutOfRange);
     }
-    match round_damage(data.typed_damage(weapon, armor)) {
+    let mut damage = data.typed_damage(weapon, target.armor);
+    if weapon.fire == Fire::Direct {
+        let line = line(data, board, from, to);
+        if line.blocked {
+            return Err(AttackLimit::Blocked);
+        }
+        for _ in 0..line.trees {
+            damage = damage.times(Fraction::new(1, 2));
+        }
+        for _ in 0..line.corners {
+            damage = damage.times(Fraction::percent(90));
+        }
+    }
+    let cover = cover(data, board, target, to, weapon.fire);
+    let left = 100_u32.saturating_sub(cover);
+    match round_damage(damage.times(Fraction::percent(left))) {
         0 => Err(AttackLimit::Immune),
         damage => Ok(damage),
     }

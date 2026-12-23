@@ -66,6 +66,23 @@ pub fn setup(rows: &[&str]) -> Setup {
     }
 }
 
+/// The same with other ground under the pieces: `f` is Forest, `^` Mountain, `h` Hill and `u` Urban.
+pub fn setup_on(rows: &[&str], ground: &[&str]) -> Setup {
+    let symbols = ground.iter().flat_map(|row| row.chars());
+    let terrain = symbols.map(|symbol| match symbol {
+        'f' => Terrain::Forest,
+        '^' => Terrain::Mountain,
+        'h' => Terrain::Hill,
+        'u' => Terrain::Urban,
+        '.' => Terrain::Plains,
+        _ => panic!("unknown ground {symbol}"),
+    });
+    Setup {
+        board: Board::new(rows[0].len() as u8, terrain.collect()).unwrap(),
+        ..setup(rows)
+    }
+}
+
 /// Finds a match seed that puts these actors first and in this order on tick 12, where everything
 /// first acts.
 pub fn seed_for(setup: &Setup, order: &[ActorId]) -> [u8; 32] {
@@ -102,7 +119,15 @@ impl Game {
 
     /// Starts with these actors first and in this order, see [`seed_for`].
     pub fn ordered(rows: &[&str], order: &[ActorId]) -> Self {
-        let start = setup(rows);
+        Self::first(setup(rows), order)
+    }
+
+    /// The same with other ground, see [`setup_on`].
+    pub fn on(rows: &[&str], ground: &[&str], order: &[ActorId]) -> Self {
+        Self::first(setup_on(rows, ground), order)
+    }
+
+    fn first(start: Setup, order: &[ActorId]) -> Self {
         let seed = seed_for(&start, order);
         Self::new(Setup { seed, ..start })
     }

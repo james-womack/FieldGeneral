@@ -112,7 +112,7 @@ impl Hand {
             if able.is_none() {
                 return Some(Preview::Finished);
             }
-            return Some(match preview::attack(data, own, enemy) {
+            return Some(match preview::attack(data, view, own, enemy) {
                 Ok(found) => Preview::Attack(enemy.actor, found),
                 Err(why) => Preview::NoAttack(enemy.actor, why),
             });

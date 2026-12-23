@@ -575,6 +575,7 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
             Lock::Ended => &words.lock_ended,
         },
         Reason::Attack(AttackLimit::OutOfRange) => &words.limit_range,
+        Reason::Attack(AttackLimit::Blocked) => &words.limit_blocked,
         Reason::Attack(AttackLimit::WrongTarget) => &words.limit_target,
         Reason::Attack(AttackLimit::Immune) => &words.limit_immune,
         Reason::NotInSight => &words.limit_sight,

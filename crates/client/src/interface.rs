@@ -1829,6 +1829,7 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             NoAttack::Indestructible => &text.limit_hq,
             NoAttack::NotInSight => &text.limit_sight,
             NoAttack::Limit(AttackLimit::OutOfRange) => &text.limit_range,
+            NoAttack::Limit(AttackLimit::Blocked) => &text.limit_blocked,
             NoAttack::Limit(AttackLimit::WrongTarget) => &text.limit_target,
             NoAttack::Limit(AttackLimit::Immune) => &text.limit_immune,
         }),
@@ -2152,6 +2153,7 @@ pub fn cover(
             ),
             Outcome::NobodyLeft => (None, &text.over_nobody),
             Outcome::TickLimit => (None, &text.over_limit),
+            Outcome::Stalemate => (None, &text.over_stalemate),
         };
         Cover::Over(winner, reason.clone())
     } else if desk.screen.is_some() {

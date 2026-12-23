@@ -127,6 +127,10 @@ impl Terrain {
     ];
 }
 
+/// Units a match can hold so far. The map editor offers the same ones. The others come with stages
+/// 4 and 5.
+pub const READY_UNITS: [&str; 2] = ["infantry", "tank"];
+
 /// Position in [`Data::units`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct UnitId(pub usize);

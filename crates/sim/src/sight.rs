@@ -12,12 +12,13 @@ use core::mem;
 use rules::{
     actor::Kind,
     board::Tile,
-    combat::in_sight,
+    combat::detects,
     command::{ActorId, PlayerId},
 };
 
 use crate::{
     event::{Event, EventKind, Players, SightChange, WakeCause},
+    setup::Setup,
     state::{Action, Actor, Effect, Known, State},
 };
 
@@ -29,12 +30,19 @@ impl State {
         }
     }
 
-    /// Whether this actor alone sees a tile. A suspended building sees nothing.
+    /// Whether this actor alone sees who is on a tile. A suspended building sees nothing.
     pub(crate) fn detects(&self, actor: &Actor, tile: Tile) -> bool {
-        actor.works() && in_sight(self.sight(actor.kind), actor.tile, tile)
+        actor.works() && self.detects_from(actor.kind, actor.tile, tile)
     }
 
-    /// Whether a player sees a tile now.
+    /// The same for an actor of this kind on any tile.
+    pub(crate) fn detects_from(&self, kind: Kind, from: Tile, tile: Tile) -> bool {
+        let Setup { data, board, .. } = &self.setup;
+        detects(data, board, self.sight(kind), from, tile)
+    }
+
+    /// Whether a player sees who is on a tile now. Trees show their ground from farther away, but
+    /// that never clears a marker.
     pub fn sees(&self, player: PlayerId, tile: Tile) -> bool {
         let mut actors = self.now.actors.values();
         actors.any(|actor| actor.owner == Some(player) && self.detects(actor, tile))

@@ -3,7 +3,9 @@ mod game;
 
 use game::*;
 use rules::actor::{Defeat, Opening, Outcome};
+use rules::board::Board;
 use rules::command::{Command, GroupNumber, GroupOrder, Order, Reason};
+use rules::data::Terrain;
 use sim::{EventKind, MatchCommand, Setup, StartError, State};
 
 /// Player 0 on the left, player 1 far out of sight on the right.
@@ -383,9 +385,14 @@ fn starts_that_need_later_stages_are_refused() {
         refuse(&|start| start.seats.truncate(1)),
         StartError::SeatCount(1)
     );
-    let forest = rules::data::Terrain::Forest;
-    assert_eq!(
-        refuse(&|start| start.board = rules::board::Board::filled(23, 1, forest)),
-        StartError::TerrainNotReady(forest)
-    );
+    // An HQ needs Plains or Road, and only foot units climb mountains.
+    for (ground, wrong) in [
+        (Terrain::Forest, StartError::HqPlace(tile(0, 0))),
+        (Terrain::Mountain, StartError::HqPlace(tile(0, 0))),
+    ] {
+        assert_eq!(
+            refuse(&|start| start.board = Board::filled(23, 1, ground)),
+            wrong
+        );
+    }
 }

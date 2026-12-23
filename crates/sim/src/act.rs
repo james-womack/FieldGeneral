@@ -16,6 +16,7 @@ use rules::{
 
 use crate::{
     event::{Attacked, ClosedBy, Event, EventKind, MatchCommand, Moved, Step},
+    setup::Setup,
     state::{Action, Effect, Known, Member, State},
 };
 
@@ -183,9 +184,9 @@ impl State {
         let Kind::Unit(unit) = seen.kind else {
             return Err(Reason::Indestructible);
         };
-        let armor = self.setup.data.unit_values(unit).armor;
+        let Setup { data, board, .. } = &self.setup;
         let from = self.now.actors[&shooter].tile;
-        shot(&self.setup.data, weapon, armor, from, seen.tile).map_err(Reason::Attack)
+        shot(data, board, weapon, data.unit_values(unit), from, seen.tile).map_err(Reason::Attack)
     }
 
     pub(crate) fn next_action(&mut self) -> ActionNumber {
@@ -387,7 +388,7 @@ pub(crate) fn last_stop(from: Tile, entered: &[Tile], taken: impl Fn(Tile) -> bo
 mod tests {
     use super::*;
 
-    /// Not reachable in a match before concealment, since a friend beside a blocker sees it.
+    /// Happens when own units stand between the start and an enemy hidden in trees.
     #[test]
     fn contact_falls_back_past_taken_tiles() {
         let tiles = [1, 2, 3].map(|x| Tile::new(x, 0));

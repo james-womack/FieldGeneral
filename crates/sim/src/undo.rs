@@ -8,7 +8,6 @@ use alloc::{collections::BTreeMap, vec::Vec};
 use rules::{
     actor::Kind,
     board::Tile,
-    combat::in_sight,
     command::{ActionNumber, ActorId, Lock, Reason},
 };
 
@@ -148,7 +147,7 @@ impl State {
                     .then_some(actor.tile),
                 Kind::Unit(_) => own.get(id).copied(),
             };
-            at.is_some_and(|at| in_sight(self.sight(actor.kind), at, tile))
+            at.is_some_and(|at| self.detects_from(actor.kind, at, tile))
         })
     }
 

@@ -10,7 +10,7 @@ use rules::{
     actor::Kind,
     board::{Board, Tile},
     command::{ActorId, PlayerId},
-    data::{Cover, Data, Terrain, UnitId},
+    data::{Data, READY_UNITS, Terrain, UnitId},
     numbers::Quarters,
     route::Walker,
 };
@@ -44,11 +44,9 @@ pub struct Seat {
 pub enum StartError {
     /// Fewer than two or more than eight.
     SeatCount(usize),
-    /// Ground with cover, or that blocks or hides, comes with stage 4.
-    TerrainNotReady(Terrain),
     /// Outside the board, not Plains or Road, or on another HQ.
     HqPlace(Tile),
-    /// Only Infantry and Tanks are ready.
+    /// Not one of [`READY_UNITS`].
     UnitNotReady(UnitId),
     /// Outside the board, on another unit or on another player's HQ.
     UnitPlace(Tile),
@@ -139,17 +137,6 @@ fn check(setup: &Setup) -> Result<(), StartError> {
     if !(2..=8).contains(&count) {
         return Err(StartError::SeatCount(count));
     }
-    let none = Cover {
-        direct: 0,
-        indirect: 0,
-    };
-    for (_, terrain) in setup.board.tiles() {
-        let values = setup.data.terrain(terrain);
-        let open = values.line_clearance == 0 && !values.conceals;
-        if !open || values.foot_cover != none || values.other_cover != none {
-            return Err(StartError::TerrainNotReady(terrain));
-        }
-    }
     let mut hqs = BTreeMap::new();
     for (index, seat) in setup.seats.iter().enumerate() {
         let ground = setup.board.terrain(seat.hq);
@@ -169,7 +156,7 @@ fn check(setup: &Setup) -> Result<(), StartError> {
                 .data
                 .units
                 .get(unit.0)
-                .filter(|values| ["infantry", "tank"].contains(&values.id.as_str()))
+                .filter(|values| READY_UNITS.contains(&values.id.as_str()))
             else {
                 return Err(StartError::UnitNotReady(unit));
             };

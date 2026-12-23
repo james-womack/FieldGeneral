@@ -41,7 +41,16 @@ pub fn attacks(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
                 continue;
             };
             let weapon_values = data.weapon(id);
-            if shot(data, weapon_values, target.armor, own.tile, other.tile).is_ok() {
+            if shot(
+                data,
+                &view.board,
+                weapon_values,
+                target,
+                own.tile,
+                other.tile,
+            )
+            .is_ok()
+            {
                 found.push(GroupOrder::Attack {
                     actor: own.actor,
                     weapon,

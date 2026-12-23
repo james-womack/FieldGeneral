@@ -33,11 +33,15 @@ pub fn priority(seed: &[u8; 32], tick: u32, actor: ActorId) -> [u8; 32] {
 impl State {
     /// Plays until a group needs input or the match ends.
     ///
-    /// This always stops. On open ground some unit can act: one beside a free tile can step there,
-    /// and on a full board two enemies stand side by side. Rest is ignored after a while, and
-    /// a player without units is out.
+    /// This always stops. As long as somebody can act, a playable group comes, since Rest is
+    /// ignored after a while. If nobody can, such as Tanks shut in by mountains, nothing will ever
+    /// change, and the match is a draw. A player without units is out.
     pub(crate) fn advance(&mut self, events: &mut Vec<Event>) {
         while self.now.outcome.is_none() && self.now.open.is_none() {
+            if !self.anyone_can_act() {
+                self.end(Outcome::Stalemate, events);
+                return;
+            }
             let due = self.now.actors.values().filter_map(|actor| actor.due);
             let next = due.min().expect("two players still have units");
             if next > self.now.tick {
@@ -49,6 +53,12 @@ impl State {
             }
             self.start_group(events);
         }
+    }
+
+    /// A legal action of any unit, also one that rests, may still change something.
+    fn anyone_can_act(&self) -> bool {
+        let mut actors = self.now.actors.iter();
+        actors.any(|(&id, actor)| actor.owner.is_some_and(|owner| self.can_act(owner, id)))
     }
 
     /// Actors with a due tick in order: tick, speed, seeded priority, then ID.

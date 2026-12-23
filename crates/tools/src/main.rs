@@ -59,7 +59,7 @@ fn random(count: u64, first: u64) -> Result<(), String> {
             record.captures,
         ))
     });
-    let (mut hqs, mut units, mut limit, mut nobody) = (0, 0, 0, 0);
+    let (mut hqs, mut units, mut limit, mut nobody, mut stuck) = (0, 0, 0, 0, 0);
     let (mut commands, mut turns, mut undos, mut captures) = (0, 0, 0, 0);
     for result in results {
         let (outcome, more_commands, more_turns, more_undos, more_captures) = result?;
@@ -74,6 +74,7 @@ fn random(count: u64, first: u64) -> Result<(), String> {
             } => units += 1,
             Outcome::TickLimit => limit += 1,
             Outcome::NobodyLeft => nobody += 1,
+            Outcome::Stalemate => stuck += 1,
         }
         commands += more_commands;
         turns += more_turns;
@@ -81,7 +82,7 @@ fn random(count: u64, first: u64) -> Result<(), String> {
         captures += more_captures;
     }
     println!(
-        "{count} matches: {hqs} won by HQ capture, {units} by destroying the last units, {limit} at the tick limit, {nobody} with nobody left"
+        "{count} matches: {hqs} won by HQ capture, {units} by destroying the last units, {limit} at the tick limit, {nobody} with nobody left, {stuck} with nobody able to act"
     );
     println!(
         "{commands} commands, {turns} turns, {undos} undos, {captures} captures, every replay the same"

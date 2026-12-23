@@ -29,6 +29,8 @@ pub enum Outcome {
     /// Nobody survived the last check.
     NobodyLeft,
     TickLimit,
+    /// Nobody can ever do anything again.
+    Stalemate,
 }
 
 /// Why a player is out. Only the final result may say it.

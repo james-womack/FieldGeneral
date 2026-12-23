@@ -6,7 +6,7 @@ use alloc::{collections::BTreeSet, vec::Vec};
 use rules::{
     actor::{Kind, Opening},
     board::Tile,
-    combat::{AttackLimit, in_sight, shot},
+    combat::{AttackLimit, sees_tile, shot},
     command::{GroupOrder, Handle},
     data::Data,
     numbers::{Quarters, delay},
@@ -52,13 +52,13 @@ pub enum NoAttack {
     Limit(AttackLimit),
 }
 
-/// Every tile the player sees now.
+/// Every tile whose ground the player sees now. Someone may still hide in trees there.
 pub fn visible_tiles(data: &Data, view: &View) -> BTreeSet<Tile> {
     let mut found = BTreeSet::new();
     for own in view.own.iter().filter(|own| !own.suspended) {
         let sight = unit(data, own.kind).map_or(data.match_values.building_sight, |it| it.sight);
         let tiles = view.board.tiles().map(|(tile, _)| tile);
-        found.extend(tiles.filter(|&tile| in_sight(sight, own.tile, tile)));
+        found.extend(tiles.filter(|&tile| sees_tile(data, &view.board, sight, own.tile, tile)));
     }
     found
 }
@@ -172,7 +172,12 @@ pub fn targets(data: &Data, view: &View, own: &Own) -> Vec<Handle> {
 }
 
 /// Every weapon that can hit the target, the most damaging first, or the limit that stops all.
-pub fn attack(data: &Data, own: &Own, target: &Other) -> Result<Vec<AttackPreview>, NoAttack> {
+pub fn attack(
+    data: &Data,
+    view: &View,
+    own: &Own,
+    target: &Other,
+) -> Result<Vec<AttackPreview>, NoAttack> {
     let Some(values) = unit(data, target.kind) else {
         return Err(NoAttack::Indestructible);
     };
@@ -182,7 +187,14 @@ pub fn attack(data: &Data, own: &Own, target: &Other) -> Result<Vec<AttackPrevie
     let mut limit = NoAttack::Unarmed;
     let mut found = Vec::new();
     for (weapon, &id) in weapons.iter().enumerate() {
-        match shot(data, data.weapon(id), values.armor, own.tile, target.tile) {
+        match shot(
+            data,
+            &view.board,
+            data.weapon(id),
+            values,
+            own.tile,
+            target.tile,
+        ) {
             Ok(damage) => found.push(AttackPreview {
                 weapon,
                 damage,

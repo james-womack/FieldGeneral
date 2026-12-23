@@ -20,7 +20,7 @@ words! {
     health ap points remaining frozen speed sight weapon_range of span land cover cover_value entry hidden move_land move_open move_hidden last_seen resting skipped attacked
     out_of_ap capture_half occupied
     move_preview move_targets old_information attack_preview destroys press_again cannot_attack
-    limit_unarmed limit_hq limit_sight limit_range limit_target limit_immune limit_ap
+    limit_unarmed limit_hq limit_sight limit_range limit_blocked limit_target limit_immune limit_ap
     route_far route_blocked route_taken
     lock_sighting lock_contact lock_attack lock_needed lock_ended needed_by
     undo_line undo_line_blocked refused refused_waiting save_failed
@@ -28,16 +28,16 @@ words! {
     note_capture_ordered note_capture_started note_capture_warning note_captured note_lost_hq
     note_occupied note_occupying note_released note_woke_hit note_woke_seen note_skipped
     note_eliminated note_timer
-    over_won over_hq over_units over_nobody over_limit quit key_note
+    over_won over_hq over_units over_nobody over_limit over_stalemate quit key_note
     menu_continue menu_shared menu_network menu_saves menu_back menu_map
     menu_west menu_east menu_color menu_your_color menu_their_color menu_timer
     menu_pace menu_base menu_bonus menu_seconds menu_limit menu_ticks
     menu_off menu_names menu_start menu_save menu_save_bad menu_network_note
-    menu_name menu_host menu_address menu_join menu_host_note menu_guest_here
+    menu_name menu_host menu_address menu_join menu_host_note menu_guest_here menu_guest_checks
     menu_guest_away menu_side menu_side_west menu_side_east menu_joining menu_joined
     menu_paused menu_open menu_saved menu_leave_host menu_leave_guest menu_leave
     menu_not_saved menu_not_opened menu_speed menu_text_size menu refusal_version
-    refusal_name refusal_full refusal_started failed_address failed_answer failed_port
+    refusal_name refusal_full refusal_started failed_address failed_answer failed_port failed_map
     speed_normal speed_fast speed_instant speed_button color_blue color_red
     color_green color_purple pace_fast pace_standard pace_slow pace_custom
     ago_now ago_minutes ago_hours ago_days since_title close
