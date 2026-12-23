@@ -17,17 +17,19 @@ use bevy::{
 };
 use rules::{
     actor::{Defeat, Kind, Opening, Outcome},
+    board::Direction,
     combat::AttackLimit,
     command::{Handle as Name, Job, PlayerId},
-    data::{Cover as Shelter, Data, MovementClass, TerrainValues},
-    economy::full_health,
+    data::{Cover as Shelter, Data, MovementClass, Terrain, TerrainValues},
+    economy::{build_ticks, full_health, repair_amount},
     numbers::Quarters,
     route::RouteError,
 };
 use view::{
+    Own, Undelivered,
     message::{Color as Side, Match},
-    orders::{capture, moves},
-    preview::{NoAttack, percent, unused},
+    orders::{finishes, is_former_hq},
+    preview::{NoAttack, Supply, has_use, percent, supply, unused},
 };
 
 use crate::{
@@ -35,7 +37,7 @@ use crate::{
     camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, scene, why},
     focus::Focus,
-    hand::Preview,
+    hand::{Deed, Preview, deeds},
     input::{Action, OnPad, Pressed, key},
     land::Land,
     menu::{Choice, Line, Menu, Page, speed_name},
@@ -91,6 +93,8 @@ pub struct Does(pub Action);
 pub enum Panel {
     Top,
     Timer,
+    /// Money and supply.
+    Purse,
     Notes,
     Card,
     Corner,
@@ -159,6 +163,15 @@ pub fn setup(
             position_type: PositionType::Absolute,
             top: px(8),
             left: px(8),
+            ..default()
+        },
+    ));
+    commands.spawn(at(
+        Panel::Purse,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(8),
+            right: px(8),
             ..default()
         },
     ));
@@ -505,9 +518,18 @@ fn beside(width: f32) -> (f32, f32, f32) {
     }
 }
 
-fn beside_timeline(width: f32) -> f32 {
-    if width < 1300. { 130. } else { 0. }
+/// Room that the timeline leaves on its left and right. On narrow windows money stands with the
+/// timer on the left.
+fn beside_timeline(width: f32) -> (f32, f32) {
+    match width {
+        1300.0.. => (0., 0.),
+        NARROW.. => (130., 130.),
+        _ => (130., 8.),
+    }
 }
+
+/// Below this width the timer's panel shows money and supply as well.
+const NARROW: f32 = 1000.;
 
 /// Keeps the card and the buttons beside it apart, whatever the window and the text size.
 pub fn arrange(
@@ -520,7 +542,7 @@ pub fn arrange(
     let timer = beside_timeline(width);
     for (panel, mut node) in &mut panels {
         let wanted = match panel {
-            Panel::Top => (px(timer), px(8), Val::Auto),
+            Panel::Top => (px(timer.0), px(timer.1), Val::Auto),
             Panel::Card => (px(left), px(right), px(8)),
             Panel::Corner => (Val::Auto, px(8), px(corner)),
             _ => continue,
@@ -1170,6 +1192,84 @@ impl Pen<'_> {
             });
     }
 
+    /// A name with its value.
+    fn pair(&self, parts: &mut Parts, name: &str, value: &str, size: f32) {
+        let row = Node {
+            column_gap: px(8),
+            align_items: AlignItems::Baseline,
+            ..default()
+        };
+        parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+            self.write(parts, name, 13., SOFT);
+            self.stencil(parts, value, size, WHITE);
+        });
+    }
+
+    /// One thing that a unit or building can do, with a picture if there is one.
+    fn offer(&self, parts: &mut Parts, offer: &Offer, tight: bool) {
+        let sure = offer.asked;
+        let node = Node {
+            padding: UiRect::axes(px(7), px(if tight { 2 } else { 4 })),
+            border: UiRect::new(px(4), px(1), px(1), px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            column_gap: px(7),
+            align_items: AlignItems::Center,
+            ..default()
+        };
+        let color = match (offer.fine, sure) {
+            (false, _) => FAINT,
+            (_, true) => INK,
+            _ => WHITE,
+        };
+        let soft = match (offer.fine, sure) {
+            (false, _) => FAINT,
+            (_, true) => Color::srgb(0.3, 0.21, 0.05),
+            _ => SOFT,
+        };
+        let mut button = parts.spawn((
+            node,
+            Button,
+            ActivateOnPress,
+            Hovered::default(),
+            Does(Action::Do(offer.deed)),
+            BackgroundColor(if sure { MAIN[0] } else { BUTTON }),
+            BorderColor::all(match (offer.fine, sure) {
+                (false, _) => FAINT,
+                (_, true) => WHITE,
+                _ => WARM,
+            }),
+        ));
+        if sure {
+            button.insert(Main);
+        }
+        button.with_children(|parts| {
+            if let Some((picture, side)) = offer.picture.as_ref().filter(|_| !tight) {
+                self.portrait(parts, picture, *side, 34.);
+            }
+            let column = Node {
+                flex_direction: if tight {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
+                column_gap: px(6),
+                ..default()
+            };
+            parts
+                .spawn((column, Pickable::IGNORE))
+                .with_children(|parts| {
+                    self.bold(parts, &offer.name, 14., color);
+                    if !offer.note.is_empty() {
+                        self.write(parts, &offer.note, 13., soft);
+                    }
+                });
+            if let Some(key) = offer.key.filter(|_| !self.art.pad) {
+                let hint = fill(&self.words.words.key_note, &[&key]);
+                self.write(parts, &hint, 12., soft);
+            }
+        });
+    }
+
     /// How much health is left of the whole width.
     fn health_bar(&self, parts: &mut Parts, percent: u32, wide: Val, high: f32) {
         let frame = Node {
@@ -1251,6 +1351,21 @@ struct Stat {
     name: String,
     value: String,
     pips: (u32, u32),
+}
+
+/// A deed as the card shows it.
+#[derive(Clone, PartialEq)]
+struct Offer {
+    deed: Deed,
+    name: String,
+    /// Its price, or what an order still needs.
+    note: String,
+    picture: Option<(Option<Handle<Image>>, Option<Side>)>,
+    fine: bool,
+    asked: bool,
+    key: Option<usize>,
+    /// What it does, in one sentence.
+    about: String,
 }
 
 /// Warning stripes along the top and the bottom of a covered screen. They are the same for
@@ -1452,7 +1567,8 @@ pub fn top(
         words: &words,
     };
     let width = window.width() / scale.0;
-    let room = (width - beside_timeline(width) - 16.).min(width * 0.75);
+    let (left, right) = beside_timeline(width);
+    let room = (width - left - right - 16.).min(width * 0.75);
     let now = (stacks, room, settings.portraits && !tight(&window, &scale));
     rebuild(
         &art,
@@ -1561,6 +1677,8 @@ pub struct TimerPanel {
     low: bool,
     ticks: Option<String>,
     alarm: Option<String>,
+    /// Only where the window is too narrow for a panel of its own.
+    purse: Option<[(String, String); 2]>,
 }
 
 pub fn timer(
@@ -1569,9 +1687,12 @@ pub fn timer(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
     mut last: Local<Last<Option<TimerPanel>>>,
 ) {
     let text = &words.words;
+    let narrow = window.width() / scale.0 < NARROW;
     let now = desk.screen.as_ref().map(|screen| {
         let mine = screen.known.turn.is_some() && !screen.watching();
         let seconds = desk.seconds();
@@ -1597,6 +1718,7 @@ pub fn timer(
                 (_, true) => Some(text.connection_lost.clone()),
                 _ => None,
             },
+            purse: narrow.then(|| purse_of(&desk, &words)).flatten(),
         }
     });
     let pen = Pen {
@@ -1627,10 +1749,70 @@ pub fn timer(
                 if let Some(ticks) = &now.ticks {
                     pen.write(parts, ticks, 14., SOFT);
                 }
+                for (name, value) in now.purse.iter().flatten() {
+                    pen.pair(parts, name, value, 14.);
+                }
                 if let Some(alarm) = &now.alarm {
                     pen.bold(parts, alarm, 15., ALARM);
                 }
                 pen.button(parts, &text.menu, Some(Action::Menu), false);
+            });
+        },
+    );
+}
+
+/// The player's answer to an open offer, whether the notices of the last turn are open, and all
+/// notices with their place and alarm.
+type Notices = (Option<bool>, bool, Vec<(String, Option<(f32, f32)>, bool)>);
+
+/// The player's own money and supply, never anybody else's (12.27).
+fn purse_of(desk: &Desk, words: &Words) -> Option<[(String, String); 2]> {
+    let text = &words.words;
+    let (screen, info) = (desk.screen.as_ref()?, desk.info.as_ref()?);
+    let Supply {
+        living,
+        reserved,
+        limit,
+    } = supply(&info.data, &screen.known);
+    let supply = match reserved {
+        0 => fill(&text.supply_value, &[&living, &limit]),
+        _ => fill(&text.supply_ordered, &[&living, &reserved, &limit]),
+    };
+    let money = screen.known.money.to_string();
+    Some([(text.money.clone(), money), (text.supply.clone(), supply)])
+}
+
+pub fn purse(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut commands: Commands,
+    mut last: Local<Last<Option<[(String, String); 2]>>>,
+) {
+    let wide = window.width() / scale.0 >= NARROW;
+    let now = wide.then(|| purse_of(&desk, &words)).flatten();
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &art,
+        &panels,
+        &mut commands,
+        Panel::Purse,
+        &mut last,
+        now,
+        |parts, now| {
+            let Some(pairs) = now else {
+                return;
+            };
+            parts.spawn(panel(true)).with_children(|parts| {
+                for (name, value) in pairs {
+                    pen.pair(parts, name, value, 18.);
+                }
             });
         },
     );
@@ -1642,7 +1824,7 @@ pub fn notes(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Last<(bool, Vec<(String, Option<(f32, f32)>, bool)>)>>,
+    mut last: Local<Last<Notices>>,
 ) {
     let screen = desk.screen.as_ref();
     let since = screen.is_some_and(|screen| screen.since_open);
@@ -1652,7 +1834,9 @@ pub fn notes(
         _ => Vec::new(),
     };
     let notes = notes.into_iter();
+    let vote = screen.and_then(|screen| screen.known.draw.open);
     let now = (
+        vote,
         since,
         notes
             .map(|note| (note.text.clone(), note.at, note.alarm))
@@ -1669,7 +1853,30 @@ pub fn notes(
         Panel::Notes,
         &mut last,
         now,
-        |parts, (since, notes)| {
+        |parts, (vote, since, notes)| {
+            if let Some(agreed) = *vote {
+                let text = &words.words;
+                parts.spawn(panel(true)).with_children(|parts| {
+                    pen.stencil(parts, &text.vote_title, 15., WARM);
+                    let row = Node {
+                        column_gap: px(6),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    };
+                    parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+                        if agreed {
+                            pen.bold(parts, &text.vote_agreed, 14., WHITE);
+                            let back = Some(Action::Vote(false));
+                            pen.button(parts, &text.vote_take_back, back, false);
+                        } else {
+                            let yes = Some(Action::Vote(true));
+                            pen.button(parts, &text.vote_yes, yes, false);
+                            let no = Some(Action::Vote(false));
+                            pen.button(parts, &text.vote_no, no, false);
+                        }
+                    });
+                });
+            }
             if *since {
                 let (mut head, back, edge) = panel(false);
                 head.column_gap = px(12);
@@ -1718,7 +1925,16 @@ pub struct Card {
     /// Width there is for it, and whether it has to stay low.
     room: f32,
     tight: bool,
-    capture: bool,
+    /// What it can do besides moving and attacking, and a producer's orders.
+    offers: Vec<Offer>,
+    makes: bool,
+    queue: Vec<Offer>,
+    /// Where new units come out.
+    exit: Option<String>,
+    /// Whether the pointed tile allows something else as well.
+    turn: bool,
+    /// About the offer in question, and whether it waits for a second press.
+    about: Option<(String, bool)>,
     rest: Option<bool>,
     /// Continue or Skip, and whether it can be pressed yet.
     go_on: Option<(bool, bool)>,
@@ -1844,12 +2060,20 @@ fn card_of(
         if own.rest {
             lines.push(text.resting.clone());
         }
-        // Once the second capture is ordered, this no longer applies.
-        if matches!(own.job, Some(Job::Capture(_)))
+        let half = match own.job {
+            Some(Job::Capture(_)) => Some(&text.capture_half),
+            Some(_) => Some(&text.half_done),
+            None => None,
+        };
+        // Once the second half is ordered, this no longer applies.
+        if let Some(half) = half
             && own.activation.is_none_or(|member| member.ap > 0)
         {
-            lines.push(text.capture_half.clone());
+            lines.push(half.clone());
         }
+        lines.extend(own.claims.then(|| text.claims_well.clone()));
+        lines.extend(own.advanced.then(|| text.advanced.clone()));
+        lines.extend(is_former_hq(view, own).then(|| text.former_hq.clone()));
         let mut frozen = screen.forecast.frozen.iter();
         if let Some((_, left)) = frozen.find(|(it, _)| *it == actor) {
             lines.push(fill(&text.frozen, &[left]));
@@ -1859,13 +2083,24 @@ fn card_of(
         if screen.ready() && own.activation.is_some() && own.kind.is_unit() {
             card.rest = Some(own.rest);
         }
-        let able = screen.hand.able(view).filter(|able| able.actor == actor);
-        card.capture = screen.ready() && able.is_some_and(|own| capture(data, view, own).is_some());
+        if screen.ready() && pointed.is_none() {
+            offer(&mut card, own, screen, info, words, portraits);
+        }
+        // Everyone else's orders stay unknown.
+        if card.queue.is_empty() {
+            for (index, order) in own.orders.iter().enumerate() {
+                let name = &words.names.units[order.unit.0];
+                lines.push(format!("{name}: {}", order_state(index, order, words)));
+            }
+        }
     } else if let Some(other) = view.others.iter().find(|other| other.actor == actor) {
         (kind, owner) = (other.kind, other.owner);
         if !other.in_sight {
             lines.push(text.last_seen.clone());
         }
+        lines.extend(other.working.then(|| text.at_work.clone()));
+        lines.extend(other.claims.then(|| text.claims_well.clone()));
+        lines.extend(other.advanced.then(|| text.advanced.clone()));
     } else {
         return card;
     }
@@ -1904,10 +2139,169 @@ fn card_of(
     (card.lines, card.stats) = (lines, stats);
     if screen.ready() && pointed.is_none() {
         card.preview = preview_lines(screen, data, words);
+        card.turn = screen.hand.options(data, view).len() > 1;
         let found = screen.hand.preview(data, view);
         card.waypoint = matches!(found, Some(Preview::Move(_)));
     }
     card
+}
+
+/// What an order waits for.
+fn order_state(index: usize, order: &Undelivered, words: &Words) -> String {
+    let text = &words.words;
+    match (index, order.left) {
+        (0, 0) => text.order_done.clone(),
+        (0, left) => fill(&text.order_left, &[&left]),
+        _ => text.order_waits.clone(),
+    }
+}
+
+/// Puts everything the actor can do on its card.
+fn offer(
+    card: &mut Card,
+    own: &Own,
+    screen: &Screen,
+    info: &Match,
+    words: &Words,
+    portraits: &Portraits,
+) {
+    let text = &words.words;
+    let (view, data) = (&screen.known, &info.data);
+    let mine = side(info, Some(view.you));
+    let picture = |kind| {
+        let picture = portraits.of(kind, mine, Terrain::Plains, data);
+        Some((picture, mine))
+    };
+    let name_of = |actor: Name| {
+        let mut own = view.own.iter();
+        let mut others = view.others.iter();
+        let kind = own.find(|it| it.actor == actor).map(|it| it.kind);
+        kind.or_else(|| others.find(|it| it.actor == actor).map(|it| it.kind))
+            .map_or("", |kind| kind_name(words, kind))
+    };
+    for (index, (deed, block)) in deeds(data, view, own).into_iter().enumerate() {
+        let (mut note, mut shot) = (String::new(), None);
+        let (name, about) = match deed {
+            Deed::Work(job) => {
+                let paid = finishes(view, own, job);
+                let (name, about) = match job {
+                    Job::Capture(_) => (text.capture.clone(), text.about_capture.clone()),
+                    Job::Build(building) => {
+                        let kind = Kind::Building(building);
+                        shot = picture(kind);
+                        let name = kind_name(words, kind);
+                        let price = data.building(building).price.unwrap_or(0);
+                        if !paid {
+                            note = price.to_string();
+                        }
+                        let about = fill(&text.about_build, &[&name, &price]);
+                        (fill(&text.deed_build, &[&name]), about)
+                    }
+                    Job::Clear => (text.deed_clear.clone(), text.about_clear.clone()),
+                    Job::Demolish(building) => (
+                        fill(&text.deed_demolish, &[&name_of(building)]),
+                        text.about_demolish.clone(),
+                    ),
+                };
+                match paid {
+                    true => {
+                        note = text.deed_finish.clone();
+                        (name, text.about_paid.clone())
+                    }
+                    false => (name, about),
+                }
+            }
+            Deed::Claim => {
+                let pay = data.match_values.oil_well_income;
+                (text.deed_claim.clone(), fill(&text.about_claim, &[&pay]))
+            }
+            Deed::Repair(target) => {
+                let name = name_of(target);
+                let mut all = view.own.iter();
+                let hurt = all.find(|it| it.actor == target);
+                let missing = hurt.and_then(|it| Some(full_health(data, it.kind)? - it.health?));
+                let ap = own.activation.map_or(0, |member| member.ap);
+                let gain = repair_amount(data, ap).min(missing.unwrap_or(0));
+                note = format!("+{gain}");
+                (
+                    fill(&text.deed_repair, &[&name]),
+                    fill(&text.about_repair, &[&gain, &name]),
+                )
+            }
+            Deed::Make(unit) => {
+                let values = data.unit_values(unit);
+                let name = &words.names.units[unit.0];
+                let building = own.kind.building().expect("only buildings make units");
+                let ticks = build_ticks(data, building, unit);
+                shot = picture(Kind::Unit(unit));
+                note = values.price.to_string();
+                let said: [&dyn std::fmt::Display; 4] =
+                    [name, &values.price, &values.supply, &ticks];
+                (name.clone(), fill(&text.about_make, &said))
+            }
+            Deed::Cancel(number) => {
+                let place = own.orders.iter().position(|order| order.number == number);
+                let place = place.expect("only its own orders");
+                let order = &own.orders[place];
+                note = order_state(place, order, words);
+                shot = picture(Kind::Unit(order.unit));
+                let name = &words.names.units[order.unit.0];
+                let price = data.unit_values(order.unit).price;
+                (
+                    fill(&text.deed_cancel, &[name]),
+                    fill(&text.about_cancel, &[&price]),
+                )
+            }
+            Deed::Upgrade => {
+                let price = data.match_values.upgrade_price;
+                note = price.to_string();
+                (
+                    text.deed_upgrade.clone(),
+                    fill(&text.about_upgrade, &[&price]),
+                )
+            }
+            Deed::Scan => {
+                let radius = data.match_values.radar_radius;
+                (text.deed_scan.clone(), fill(&text.about_scan, &[&radius]))
+            }
+        };
+        let about = match block.and_then(|why| crate::desk::why(words, why)) {
+            Some(why) => format!("{about} ({why})"),
+            None => about,
+        };
+        let offer = Offer {
+            deed,
+            name,
+            note,
+            picture: shot,
+            fine: block.is_none(),
+            asked: screen.hand.asked == Some(deed),
+            key: (index < 9).then_some(index + 1),
+            about,
+        };
+        match deed {
+            Deed::Cancel(_) => card.queue.push(offer),
+            _ => card.offers.push(offer),
+        }
+    }
+    card.makes = card
+        .offers
+        .iter()
+        .any(|it| matches!(it.deed, Deed::Make(_)));
+    if card.makes {
+        card.exit = Some(match screen.hand.exit {
+            None => text.exit_any.clone(),
+            Some(side) => {
+                let name = match side {
+                    Direction::North => &text.edit_north,
+                    Direction::East => &text.edit_east,
+                    Direction::South => &text.edit_south,
+                    Direction::West => &text.edit_west,
+                };
+                fill(&text.exit_to, &[name])
+            }
+        });
+    }
 }
 
 fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bool)> {
@@ -1968,7 +2362,7 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             vec![(why.clone(), true)]
         }
         Preview::Attack(target, found) => {
-            let best = found[0];
+            let best = found;
             let mut lines = Vec::new();
             if let Some(own) = screen.hand.own(view)
                 && let Kind::Unit(unit) = own.kind
@@ -2010,6 +2404,7 @@ pub fn card(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     entries: Query<(&Entry, &Hovered)>,
+    buttons: Query<(&Does, &Hovered)>,
     focus: Res<Focus>,
     settings: Res<Settings>,
     portraits: Res<Portraits>,
@@ -2035,6 +2430,19 @@ pub fn card(
     now.tight = tight(&window, &scale);
     now.speed = matches!(now.go_on, Some((false, _))).then_some(settings.speed);
     now.waypoint &= art.pad;
+    let over = buttons.iter().find(|(does, hovered)| {
+        // Whatever a mouse shows by pointing, the focus shows as well.
+        hovered.0 || focus.at == Some(does.0)
+    });
+    let over = over.map(|(does, _)| does.0);
+    let offers = now.offers.iter().chain(&now.queue);
+    let asked = offers.clone().find(|offer| offer.asked);
+    let read = offers.clone().find(|it| over == Some(Action::Do(it.deed)));
+    now.about = match (asked, read) {
+        (Some(asked), _) => Some((fill(&words.words.press_sure, &[&asked.about]), true)),
+        (None, Some(read)) => Some((read.about.clone(), false)),
+        _ => None,
+    };
     let text = &words.words;
     let pen = Pen {
         art: &art,
@@ -2080,6 +2488,44 @@ pub fn card(
                         parts.spawn(panel(true)).with_children(|parts| {
                             for (line, strong) in &now.preview {
                                 pen.bold(parts, line, 15., if *strong { WARM } else { WHITE });
+                            }
+                        });
+                    }
+                    if !now.offers.is_empty() || !now.queue.is_empty() {
+                        parts.spawn(panel(true)).with_children(|parts| {
+                            let row = Node {
+                                column_gap: px(6),
+                                row_gap: px(5),
+                                flex_wrap: FlexWrap::Wrap,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            };
+                            if let Some((about, sure)) = &now.about {
+                                pen.bold(parts, about, 14., if *sure { WARM } else { WHITE });
+                            }
+                            let title = if now.makes {
+                                &text.deeds_make
+                            } else {
+                                &text.deeds_work
+                            };
+                            for (title, offers) in [(title, &now.offers), (&text.queue, &now.queue)]
+                            {
+                                if offers.is_empty() {
+                                    continue;
+                                }
+                                let line = parts.spawn((row.clone(), Pickable::IGNORE));
+                                { line }.with_children(|parts| {
+                                    pen.stencil(parts, title, 14., SOFT);
+                                    for offer in offers {
+                                        pen.offer(parts, offer, now.tight);
+                                    }
+                                    if let Some(exit) =
+                                        now.exit.as_ref().filter(|_| title == &text.deeds_make)
+                                    {
+                                        let next = Some(Action::Waypoint);
+                                        pen.button(parts, exit, next, false);
+                                    }
+                                });
                             }
                         });
                     }
@@ -2161,8 +2607,8 @@ pub fn card(
                         if now.waypoint {
                             pen.button(parts, &text.waypoint, Some(Action::Waypoint), false);
                         }
-                        if now.capture {
-                            pen.button(parts, &text.capture, Some(Action::Capture), true);
+                        if now.turn {
+                            pen.button(parts, &text.turn_target, Some(Action::Turn), false);
                         }
                         if let Some(rests) = now.rest {
                             let label = if rests { &text.wake } else { &text.rest };
@@ -2268,7 +2714,7 @@ fn corner_of(screen: &Screen, data: &Data, words: &Words) -> Corner {
     }
     let count = unused(data, view);
     let others = view::orders::ready(view)
-        .any(|own| Some(own.actor) != screen.hand.selected && !moves(data, view, own).is_empty());
+        .any(|own| Some(own.actor) != screen.hand.selected && has_use(data, view, own));
     Corner {
         undo: actions.iter().any(|standing| standing.blocked.is_none()),
         any: !actions.is_empty(),

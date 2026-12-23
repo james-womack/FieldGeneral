@@ -31,6 +31,8 @@ use crate::{
 const PART: u8 = 16;
 /// Seconds after the last bit of way until a unit counts as standing.
 const HALT: f32 = 0.12;
+/// Seconds between two strokes of someone at work.
+const STROKE: f32 = 2.4;
 
 pub fn shade(side: Side) -> Color {
     match side {
@@ -85,6 +87,9 @@ pub struct Model {
     driven: f32,
     halted: f32,
     falling: bool,
+    acts: u32,
+    /// Seconds since its last stroke of work.
+    idle: f32,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -92,6 +97,7 @@ struct Form {
     kind: Kind,
     owner: Option<PlayerId>,
     marker: bool,
+    site: bool,
 }
 
 /// A part of the ground, by its corner, with a number that changes with what it shows.
@@ -297,12 +303,15 @@ pub fn models(
     let ground = |at: Spot| spot(&land, scene.board, at);
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
-    let hq_at = |at: Spot| {
-        pieces
-            .values()
-            .any(|it| it.kind.is_building() && it.at == at)
+    // What a unit shares its tile with.
+    let under = |piece: &Piece| {
+        let here = |it: &&Piece| it.kind.is_building() && it.at == piece.at;
+        let building = pieces.values().find(here).map(|it| model_id(it.kind, data));
+        let tile = Tile::new(piece.at.0.round() as u8, piece.at.1.round() as u8);
+        let well = scene.board.has_well(tile) && piece.at == (tile.x.into(), tile.y.into());
+        let id = building.or(well.then_some(maps::OIL_WELL));
+        cast.sheet(id.or(piece.site.then_some("work_site"))?)
     };
-    let hq = cast.sheet("hq").expect("the HQ has a model");
     for (entity, mut model, mut place) in &mut models {
         let same = pieces
             .get(&model.actor)
@@ -320,12 +329,7 @@ pub fn models(
             None => piece.aim.unwrap_or(piece.facing),
         };
         model.facing = toward(model.facing, ahead, turn);
-        *place = stand(
-            ground(piece.at),
-            piece,
-            model.facing,
-            hq_at(piece.at).then_some(hq),
-        );
+        *place = stand(ground(piece.at), piece, model.facing, under(piece));
         if let Some(mut turret) = turret.and_then(|it| turrets.get_mut(it).ok()) {
             let aim = piece.aim.unwrap_or(piece.facing) - model.facing;
             model.aim = toward(model.aim, aim, turn);
@@ -340,9 +344,21 @@ pub fn models(
             model.halted += time.delta_secs();
         }
         puppet.driven = piece.driven;
+        puppet.advanced = piece.advanced;
+        if model.acts != piece.act.0 {
+            model.acts = piece.act.0;
+            puppet.once = Some(piece.act.1);
+            model.idle = 0.;
+        }
+        model.idle += time.delta_secs();
+        if let Some(clip) = piece.works.filter(|_| model.idle > STROKE) {
+            puppet.once = Some(clip);
+            model.idle = 0.;
+        }
         puppet.steady = match piece.kind {
             Kind::Building(_) if piece.suspended => "Suspended",
             Kind::Building(_) if piece.owner.is_none() => "Neutral",
+            Kind::Building(_) if piece.busy => "Produce",
             Kind::Unit(_) if model.halted < HALT && piece.driven > 0. => "Move",
             _ => "Idle",
         };
@@ -379,12 +395,7 @@ pub fn models(
     for actor in missing {
         let piece = &pieces[&actor];
         let team = look.team(scene.side(piece.owner), &mut materials);
-        let place = stand(
-            ground(piece.at),
-            piece,
-            piece.facing,
-            hq_at(piece.at).then_some(hq),
-        );
+        let place = stand(ground(piece.at), piece, piece.facing, under(piece));
         let root = commands.spawn((place, Visibility::default())).id();
         // Flat and gray, so nobody takes a memory for a unit (12.22). Buildings stay in place, so
         // theirs is a gray model.
@@ -409,7 +420,21 @@ pub fn models(
                 puppet,
                 Transform::from_scale(Vec3::splat(scale)),
             ));
-            Some(model.id())
+            let model = model.id();
+            if piece.site {
+                // It stays in the middle of the tile while its builder stands beside it.
+                let site = cast.sheet("work_site").expect("the work site has a model");
+                let back = place.compute_affine().inverse();
+                let whole = Transform::from_translation(ground(piece.at))
+                    .with_scale(Vec3::splat(site.scale));
+                let team = look.team(scene.side(piece.owner), &mut materials);
+                commands.spawn((
+                    ChildOf(root),
+                    Puppet::new("work_site", team),
+                    Transform::from_matrix((back * whole.compute_affine()).into()),
+                ));
+            }
+            Some(model)
         };
         commands.entity(root).insert(Model {
             actor,
@@ -421,7 +446,56 @@ pub fn models(
             driven: piece.driven,
             halted: HALT,
             falling: false,
+            acts: piece.act.0,
+            idle: 0.,
         });
+    }
+}
+
+/// The model of an Oil Well with whoever holds it.
+#[derive(Component)]
+pub struct Well(Tile, Option<PlayerId>);
+
+/// Oil Wells belong to the land, so they have no piece of their own.
+pub fn wells(
+    desk: Res<Desk>,
+    menu: Res<Menu>,
+    land: Res<Land>,
+    cast: Res<Cast>,
+    mut look: ResMut<Look>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    shown: Query<(Entity, &Well)>,
+    mut commands: Commands,
+) {
+    let mut wanted = BTreeMap::new();
+    let scene = scene(&desk, &menu);
+    if let Some(scene) = &scene {
+        for &tile in scene.board.wells() {
+            let at = (tile.x.into(), tile.y.into());
+            let holds = |it: &&Piece| it.claims && it.at == at;
+            let holder = scene.pieces.values().find(holds);
+            wanted.insert(tile, holder.and_then(|it| it.owner));
+        }
+    }
+    for (entity, Well(tile, holder)) in &shown {
+        if wanted.get(tile) == Some(holder) {
+            wanted.remove(tile);
+        } else {
+            commands.entity(entity).despawn();
+        }
+    }
+    let (Some(scene), Some(sheet)) = (scene, cast.sheet(maps::OIL_WELL)) else {
+        return;
+    };
+    for (tile, holder) in wanted {
+        let team = look.team(scene.side(holder), &mut materials);
+        let steady = if holder.is_some() { "Idle" } else { "Neutral" };
+        let at = spot(&land, scene.board, (tile.x.into(), tile.y.into()));
+        commands.spawn((
+            Well(tile, holder),
+            Puppet::new(maps::OIL_WELL, team).doing(steady),
+            Transform::from_translation(at).with_scale(Vec3::splat(sheet.scale)),
+        ));
     }
 }
 
@@ -430,6 +504,7 @@ fn form(piece: &Piece) -> Form {
         kind: piece.kind,
         owner: piece.owner,
         marker: piece.marker,
+        site: piece.site,
     }
 }
 
@@ -468,6 +543,29 @@ pub fn effects(
     let (Some(screen), Some(info)) = (screen, info) else {
         return;
     };
+    for ((x, z), puff) in std::mem::take(&mut screen.puffs) {
+        *count += 1;
+        let board = &screen.known.board;
+        let at = spot(&land, board, (x, z));
+        let team = look.team(
+            Some(info.players[screen.known.you.index()].color),
+            &mut materials,
+        );
+        let mut blaster = Blaster {
+            commands: &mut commands,
+            kit: &kit,
+            smoke: &smoke,
+            materials: &mut materials,
+            shake: &mut shake,
+            ground: &|x, z| spot(&land, board, (x, z)).y,
+            menu: false,
+            seed: *count,
+        };
+        blaster.puff(puff, at, &team, info.data.match_values.radar_radius as f32);
+        if let Some((key, gain)) = sound::small(puff) {
+            sounds.effect(key, at, gain);
+        }
+    }
     for burst in std::mem::take(&mut screen.bursts) {
         *count += 1;
         let board = &screen.known.board;
@@ -477,8 +575,8 @@ pub fn effects(
         let end = burst.killed.map(|(kind, owner)| {
             let side = owner.map(|owner| info.players[owner.index()].color);
             let class = match kind {
-                Kind::Unit(unit) => info.data.unit_values(unit).class,
-                Kind::Building(_) => MovementClass::Tracked,
+                Kind::Unit(unit) => Some(info.data.unit_values(unit).class),
+                Kind::Building(_) => None,
             };
             (class, look.team(side, &mut materials))
         });
@@ -495,14 +593,17 @@ pub fn effects(
         // A vehicle's own explosion is larger than any hit.
         if end
             .as_ref()
-            .is_none_or(|(class, _)| *class == MovementClass::Foot)
+            .is_none_or(|(class, _)| *class == Some(MovementClass::Foot))
         {
             blaster.hit(boom, at);
             sounds.effect(sound::impact(boom), at, 0.9);
         }
         if let Some((class, team)) = &end {
-            blaster.kill(*class, at, team);
-            if *class == MovementClass::Foot {
+            match class {
+                Some(class) => blaster.kill(*class, at, team),
+                None => blaster.collapse(at, team),
+            }
+            if *class == Some(MovementClass::Foot) {
                 sounds.later("effect/kit", at, 0.6, 0.35);
             } else {
                 sounds.effect(sound::impact(Boom::Mushroom), at, 1.);

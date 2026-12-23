@@ -2,16 +2,132 @@
 //! (12.13–12.19). Every judgment comes from the shared previews.
 
 use rules::{
-    board::Tile,
-    command::{GroupOrder, Handle},
-    data::Data,
+    actor::{Kind, Opening},
+    board::{Direction, Tile},
+    command::{GroupOrder, Handle, Job, OrderNumber, Reason},
+    data::{Ability, Building, Data, UnitId},
+    economy::{ground_fits, makes},
     route::RouteError,
 };
 use view::{
     Other, Own, View,
-    orders::{moves, ready},
-    preview::{self, AttackPreview, MovePreview, NoAttack},
+    orders::{self, ready},
+    preview::{self, AttackPreview, MovePreview, NoAttack, has_use},
 };
+
+/// Something the selected unit or building can do besides moving and attacking.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deed {
+    Work(Job<Handle>),
+    Claim,
+    Repair(Handle),
+    Make(UnitId),
+    Cancel(OrderNumber),
+    Upgrade,
+    Scan,
+}
+
+impl Deed {
+    /// Whether it can never be undone, so it takes a second press (12.14).
+    fn is_final(self, view: &View) -> bool {
+        match self {
+            Self::Work(_) | Self::Claim => false,
+            Self::Repair(target) => {
+                let mut own = view.own.iter();
+                own.any(|it| it.actor == target && it.kind.is_unit())
+            }
+            Self::Make(_) | Self::Cancel(_) | Self::Upgrade | Self::Scan => true,
+        }
+    }
+
+    fn order(self, actor: Handle, exit: Option<Direction>) -> GroupOrder<Handle> {
+        match self {
+            Self::Work(job) => GroupOrder::Work { actor, job },
+            Self::Claim => GroupOrder::Claim { actor },
+            Self::Repair(target) => GroupOrder::Repair { actor, target },
+            Self::Make(unit) => GroupOrder::Produce { actor, unit, exit },
+            Self::Cancel(order) => GroupOrder::Cancel {
+                producer: actor,
+                order,
+            },
+            Self::Upgrade => GroupOrder::Upgrade { actor },
+            Self::Scan => GroupOrder::Scan { actor },
+        }
+    }
+}
+
+/// Every deed to offer for this actor in the player's own turn, with what stands in its way now.
+pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)> {
+    if view.turn.is_none() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let member = own
+        .activation
+        .filter(|member| member.opening != Opening::Skipped && !member.attacked);
+    let ap = member.map_or(0, |member| member.ap);
+    let free = |deed| (deed, None);
+    if own.kind.is_unit() {
+        if ap == 0 || own.rest {
+            return found;
+        }
+        let jobs = orders::jobs(data, view, own);
+        found.extend(jobs.iter().map(|&job| free(Deed::Work(job))));
+        // What the money does not reach is still worth knowing.
+        if let Kind::Unit(unit) = own.kind
+            && data
+                .unit_values(unit)
+                .abilities
+                .contains(&Ability::Construct)
+        {
+            let here = |kind: Kind, tile| kind.is_building() && tile == own.tile;
+            let taken = view.own.iter().any(|it| here(it.kind, it.tile))
+                || view.others.iter().any(|it| here(it.kind, it.tile));
+            for building in Building::ALL.into_iter().filter(|_| !taken) {
+                let job = Job::Build(building);
+                if data.building(building).price.is_some()
+                    && !jobs.contains(&job)
+                    && ground_fits(&view.board, building, own.tile)
+                {
+                    found.push((Deed::Work(job), Some(Reason::NotEnoughMoney)));
+                }
+            }
+        }
+        if orders::claims(view, own) {
+            found.push(free(Deed::Claim));
+        }
+    } else if let Some(building) = own.kind.building() {
+        let works = member.is_some() && !own.suspended;
+        if !orders::is_former_hq(view, own) && works {
+            for (unit, values) in makes(data, building) {
+                let block = orders::order_block(data, view, own, values);
+                found.push((Deed::Make(unit), block));
+            }
+            if building.upgrades() && !own.advanced {
+                let block = if ap < 2 {
+                    Some(Reason::NotEnoughAp)
+                } else if view.money < data.match_values.upgrade_price {
+                    Some(Reason::NotEnoughMoney)
+                } else {
+                    None
+                };
+                found.push((Deed::Upgrade, block));
+            }
+            if building == Building::Radar {
+                let block = (!orders::can_scan(own)).then_some(Reason::NotEnoughAp);
+                found.push((Deed::Scan, block));
+            }
+        }
+        // Any order can be taken back in any own turn.
+        let numbers = own.orders.iter().map(|order| order.number);
+        found.extend(numbers.map(|number| free(Deed::Cancel(number))));
+    }
+    if ap > 0 && !own.suspended {
+        let hurt = orders::repairable(data, view, own);
+        found.extend(hurt.map(|hurt| free(Deed::Repair(hurt.actor))));
+    }
+    found
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Hand {
@@ -21,13 +137,19 @@ pub struct Hand {
     pub waypoints: Vec<Tile>,
     /// The target of an attack that waits for a second press.
     pub held: Option<Handle>,
+    /// A deed that waits for a second press.
+    pub asked: Option<Deed>,
+    /// How often the player asked for something else to do at the pointed tile.
+    turned: usize,
+    /// Where new units should come out.
+    pub exit: Option<Direction>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Preview {
     Move(MovePreview),
     NoMove(RouteError),
-    Attack(Handle, Vec<AttackPreview>),
+    Attack(Handle, AttackPreview),
     NoAttack(Handle, NoAttack),
     /// The selected unit has nothing left to do with this target.
     Finished,
@@ -58,11 +180,7 @@ impl Hand {
     /// The next or previous member that can still act.
     pub fn step(&mut self, data: &Data, view: &View, forward: bool) {
         let able: Vec<Handle> = ready(view)
-            .filter(|own| {
-                !moves(data, view, own).is_empty()
-                    || !preview::targets(data, view, own).is_empty()
-                    || view::orders::capture(data, view, own).is_some()
-            })
+            .filter(|own| has_use(data, view, own))
             .map(|own| own.actor)
             .collect();
         let entries = view.forecast.entries.iter().map(|entry| entry.actor);
@@ -82,10 +200,14 @@ impl Hand {
     pub fn select(&mut self, actor: Option<Handle>) {
         self.selected = actor;
         self.waypoints.clear();
-        self.held = None;
+        (self.held, self.asked) = (None, None);
+        (self.turned, self.exit) = (0, None);
     }
 
     pub fn point(&mut self, tile: Option<Tile>) {
+        if self.pointed != tile {
+            self.turned = 0;
+        }
         self.pointed = tile;
     }
 
@@ -97,37 +219,102 @@ impl Hand {
         };
         self.selected = self.selected.filter(exists);
         self.held = self.held.filter(exists);
+        self.asked = None;
+    }
+
+    /// Carries a deed out, or asks for a second press first.
+    pub fn deed(&mut self, data: &Data, view: &View, deed: Deed) -> Option<GroupOrder<Handle>> {
+        let own = self.own(view)?;
+        let offered = deeds(data, view, own);
+        if !offered.contains(&(deed, None)) {
+            return None;
+        }
+        let order = deed.order(own.actor, self.exit);
+        self.held = None;
+        if deed.is_final(view) && self.asked.replace(deed) != Some(deed) {
+            return None;
+        }
+        self.asked = None;
+        Some(order)
+    }
+
+    /// The next side where new units should come out, or no wish.
+    pub fn next_exit(&mut self) {
+        let place = self.exit.and_then(|exit| {
+            let mut all = Direction::ALL.iter();
+            all.position(|it| *it == exit)
+        });
+        self.exit = match place {
+            None => Some(Direction::ALL[0]),
+            Some(at) => Direction::ALL.get(at + 1).copied(),
+        };
+    }
+
+    /// Something else to do at the pointed tile, such as another weapon or target.
+    pub fn turn(&mut self, data: &Data, view: &View) {
+        if self.options(data, view).len() > 1 {
+            self.turned += 1;
+            self.held = None;
+        }
     }
 
     /// What pressing the pointed tile is about.
     pub fn preview(&self, data: &Data, view: &View) -> Option<Preview> {
-        let tile = self.pointed?;
-        let own = self.own(view)?;
-        if own.tile == tile || view.turn.is_none() || own.kind.is_building() {
+        let mut options = self.options(data, view);
+        if options.is_empty() {
             return None;
         }
-        let able = self.able(view);
-        if let Some(enemy) = enemy_at(view, tile) {
-            if able.is_none() {
-                return Some(Preview::Finished);
-            }
-            return Some(match preview::attack(data, view, own, enemy) {
-                Ok(found) => Preview::Attack(enemy.actor, found),
-                Err(why) => Preview::NoAttack(enemy.actor, why),
-            });
+        Some(options.swap_remove(self.turned % options.len()))
+    }
+
+    /// Everything a press there could be about, the likeliest first.
+    pub fn options(&self, data: &Data, view: &View) -> Vec<Preview> {
+        let (Some(tile), Some(own)) = (self.pointed, self.own(view)) else {
+            return Vec::new();
+        };
+        if own.tile == tile || view.turn.is_none() || own.kind.is_building() {
+            return Vec::new();
         }
-        able?;
+        let enemies = enemies_at(view, tile);
+        let unit = enemies.iter().find(|enemy| enemy.kind.is_unit());
+        if self.able(view).is_none() {
+            return unit.map(|_| Preview::Finished).into_iter().collect();
+        }
+        let (mut attacks, mut limit) = (Vec::new(), None);
+        for enemy in &enemies {
+            match preview::attack(data, view, own, enemy) {
+                Ok(found) => attacks.extend(found.into_iter().map(|it| (enemy.actor, it))),
+                Err(why) if enemy.kind.is_unit() => {
+                    limit = Some(Preview::NoAttack(enemy.actor, why));
+                }
+                Err(_) => {}
+            }
+        }
+        attacks.sort_by_key(|(_, found)| std::cmp::Reverse(found.damage));
+        let mut options: Vec<_> = attacks
+            .into_iter()
+            .map(|(enemy, found)| Preview::Attack(enemy, found))
+            .collect();
         let mut through = self.waypoints.clone();
         through.push(tile);
-        match preview::route(data, view, own, &through) {
-            Some(found) => Some(Preview::Move(found)),
-            None => preview::blocked(data, view, own, tile).map(Preview::NoMove),
+        let way = preview::route(data, view, own, &through).filter(|_| unit.is_none());
+        if let Some(found) = way {
+            // Whoever can take a building most likely wants to go there.
+            let takes = matches!(own.kind, Kind::Unit(it) if data.unit_values(it).can_capture());
+            let at = if takes { 0 } else { options.len() };
+            options.insert(at, Preview::Move(found));
         }
+        if options.is_empty() {
+            let far = || preview::blocked(data, view, own, tile).map(Preview::NoMove);
+            options.extend(limit.or_else(far));
+        }
+        options
     }
 
     /// Carries out what the preview shows, holds an attack for a second press, or selects.
     pub fn press(&mut self, data: &Data, view: &View) -> Option<GroupOrder<Handle>> {
         let tile = self.pointed?;
+        self.asked = None;
         if let Some(actor) = self.pick(view, tile) {
             self.select(Some(actor));
             return None;
@@ -140,7 +327,7 @@ impl Hand {
                 self.held = None;
                 Some(GroupOrder::Attack {
                     actor: self.selected?,
-                    weapon: found[0].weapon,
+                    weapon: found.weapon,
                     target,
                 })
             }
@@ -208,21 +395,24 @@ impl Hand {
 
     /// Steps back one level. False if there was nothing to cancel (12.19).
     pub fn cancel(&mut self) -> bool {
-        self.held.take().is_some()
+        self.asked.take().is_some()
+            || self.held.take().is_some()
             || self.waypoints.pop().is_some()
             || self.selected.take().is_some()
     }
 }
 
-pub fn enemy_at(view: &View, tile: Tile) -> Option<&Other> {
-    let mut others = view.others.iter();
-    others.find(|other| other.tile == tile && other.in_sight && other.kind.is_unit())
+/// Everything of others in sight there, whether or not a weapon could harm it.
+fn enemies_at(view: &View, tile: Tile) -> Vec<&Other> {
+    let others = view.others.iter();
+    others
+        .filter(|other| other.tile == tile && other.in_sight)
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use rules::{
-        actor::{Kind, Opening},
         command::{GroupNumber, PlayerId},
         data::{BUILT_IN, Terrain},
         numbers::Quarters,
@@ -378,6 +568,51 @@ mod tests {
         hand.select(Some(Handle(0)));
         let order = press(&mut hand, &data, &view, 0, 0);
         assert!(matches!(order, Some(GroupOrder::Move { .. })));
+    }
+
+    #[test]
+    fn an_enemy_building_can_be_entered_or_attacked() {
+        let (data, mut view) = table();
+        view.others[1].kind = Kind::Building(Building::Barracks);
+        view.others[1].health = Some(200);
+        let mut hand = Hand::default();
+        hand.select(Some(Handle(0)));
+        hand.point(Some(Tile::new(0, 0)));
+        assert!(matches!(hand.preview(&data, &view), Some(Preview::Move(_))));
+        hand.turn(&data, &view);
+        let found = hand.preview(&data, &view);
+        assert!(matches!(found, Some(Preview::Attack(Handle(3), _))));
+        // Another tile starts again with the likeliest.
+        hand.point(Some(Tile::new(1, 1)));
+        hand.point(Some(Tile::new(0, 0)));
+        assert!(matches!(hand.preview(&data, &view), Some(Preview::Move(_))));
+        // A Tank cannot capture, so it shoots first.
+        hand.select(Some(Handle(1)));
+        let found = hand.preview(&data, &view);
+        assert!(matches!(found, Some(Preview::Attack(Handle(3), _))));
+    }
+
+    #[test]
+    fn a_unit_is_ordered_with_two_presses() {
+        let (data, mut view) = table();
+        view.money = 1000;
+        view.own[0].kind = Kind::Building(Building::Factory);
+        view.own[0].health = Some(200);
+        let tank = Deed::Make(data.unit_id("tank").unwrap());
+        let mut hand = Hand::default();
+        hand.select(Some(Handle(0)));
+        assert_eq!(hand.deed(&data, &view, tank), None);
+        assert_eq!(hand.asked, Some(tank));
+        hand.next_exit();
+        let order = hand.deed(&data, &view, tank);
+        let north = Some(Direction::ALL[0]);
+        assert!(matches!(order, Some(GroupOrder::Produce { exit, .. }) if exit == north));
+        assert_eq!(hand.asked, None);
+        view.money = 0;
+        assert_eq!(hand.deed(&data, &view, tank), None);
+        assert_eq!(hand.asked, None, "what cannot be paid is not even asked");
+        let offered = deeds(&data, &view, &view.own[0]);
+        assert!(offered.contains(&(tank, Some(Reason::NotEnoughMoney))));
     }
 
     #[test]

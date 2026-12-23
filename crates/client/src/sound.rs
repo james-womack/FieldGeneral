@@ -24,6 +24,7 @@ use crate::{
     desk::Desk,
     land::{name, wet},
     menu::Menu,
+    playback::Puff,
     settings::Settings,
 };
 
@@ -79,6 +80,9 @@ const MANY: &[(&str, u32)] = &[
     ("effect/mushroom", 3),
     ("effect/wreck", 3),
     ("effect/kit", 3),
+    ("effect/build", 3),
+    ("effect/repair", 2),
+    ("effect/collapse", 2),
     ("move/foot", 2),
     ("move/tracked", 2),
     ("move/wheeled", 2),
@@ -242,6 +246,26 @@ fn report(weapon: &str) -> &'static str {
     } else {
         "effect/machine-gun"
     }
+}
+
+/// How something of the economy sounds, and how loud.
+pub fn small(puff: Puff) -> Option<(&'static str, f32)> {
+    Some(match puff {
+        Puff::Work => ("effect/build", 0.7),
+        Puff::Built => ("effect/built", 0.8),
+        Puff::Cleared => ("effect/clear", 0.8),
+        Puff::Torn => ("effect/collapse", 0.9),
+        Puff::Fixed => ("effect/repair", 0.8),
+        Puff::Money(true) => ("effect/income", 0.7),
+        Puff::Money(false) => return None,
+        Puff::Paid => ("effect/order", 0.7),
+        Puff::Out => ("effect/deploy", 0.8),
+        Puff::Upgraded => ("effect/upgrade", 0.8),
+        Puff::Claimed => ("effect/claim", 0.8),
+        Puff::Taken => ("effect/capture", 0.8),
+        Puff::Scan => ("effect/radar", 0.8),
+        Puff::Found => ("effect/found", 0.6),
+    })
 }
 
 /// The same for every weapon with the same visible effect (12.54).
@@ -486,13 +510,25 @@ fn everything(data: &Data) -> Vec<String> {
         "alert/error",
         "alert/low-time",
     ];
+    let small = [
+        "effect/built",
+        "effect/clear",
+        "effect/income",
+        "effect/order",
+        "effect/deploy",
+        "effect/upgrade",
+        "effect/claim",
+        "effect/capture",
+        "effect/radar",
+        "effect/found",
+    ];
     let menus = ["menu/move", "menu/choose", "menu/back", "menu/ready"];
     let steady = ["environment/field", "environment/water"];
     let music = [MENU_MARCH, "music/victory", "music/defeat"];
     let units = data.units.iter();
     let units = units.map(|unit| format!("voice/unit-{}", unit.id));
     let many = MANY.iter().map(|(name, _)| (*name).to_owned());
-    let single = [&alerts[..], &menus, &steady, &music, &MARCHES].concat();
+    let single = [&alerts[..], &small, &menus, &steady, &music, &MARCHES].concat();
     let keys = single.into_iter().map(str::to_owned).chain(many);
     keys.chain(units).flat_map(|key| files(&key)).collect()
 }

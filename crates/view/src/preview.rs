@@ -243,6 +243,18 @@ pub fn attack(
     }
 }
 
+/// Whether a member seems able to do anything now, apart from canceling orders.
+pub fn has_use(data: &Data, view: &View, own: &Own) -> bool {
+    !moves(data, view, own).is_empty()
+        || !jobs(data, view, own).is_empty()
+        || !attacks(data, view, own).is_empty()
+        || !orderable(data, view, own).is_empty()
+        || claims(view, own)
+        || can_upgrade(data, view, own)
+        || can_scan(own)
+        || repairable(data, view, own).next().is_some()
+}
+
 /// Members that seem able to do something and have done nothing yet, for the **End** button.
 /// Resting ones never count (M15).
 pub fn unused(data: &Data, view: &View) -> usize {
@@ -253,18 +265,7 @@ pub fn unused(data: &Data, view: &View) -> usize {
         });
         fresh.is_some() && !own.rest
     });
-    members
-        .filter(|own| {
-            !moves(data, view, own).is_empty()
-                || !jobs(data, view, own).is_empty()
-                || !attacks(data, view, own).is_empty()
-                || !orderable(data, view, own).is_empty()
-                || claims(view, own)
-                || can_upgrade(data, view, own)
-                || can_scan(own)
-                || repairable(data, view, own).next().is_some()
-        })
-        .count()
+    members.filter(|own| has_use(data, view, own)).count()
 }
 
 /// Why a route is refused, for drawing the reason at the pointed tile.

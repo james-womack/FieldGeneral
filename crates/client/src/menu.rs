@@ -10,7 +10,7 @@ use maps::{
     random::{Amount, Choices as Wild, generate},
 };
 use net::{PORT, Refusal, name_is_fine};
-use rules::command::PlayerId;
+use rules::command::{Command, Handle, Order, PlayerId};
 use session::{Entry, Session, Start, library, list, new_name, resume, skirmish};
 use view::message::{Color, FromDevice, Person, Timer};
 
@@ -55,6 +55,8 @@ pub enum Page {
     Test,
     /// During a match.
     Pause,
+    /// Asks once more before giving up.
+    Surrender,
     /// Opened from the main menu or during a match (12.46).
     Settings(Group),
 }
@@ -108,6 +110,8 @@ pub enum Choice {
     Base,
     Bonus,
     TickLimit,
+    /// What every player starts with.
+    Money,
     Side,
     Speed,
     TextSize,
@@ -152,6 +156,8 @@ pub enum Choice {
     Close,
     /// Closes the menu during a match.
     Resume,
+    OfferDraw,
+    Surrender,
     /// Ends or leaves the match.
     Leave,
     Quit,
@@ -257,6 +263,9 @@ pub struct Menu {
     /// Maps for the lobby, those of the game first, and whether they can be played.
     choices: Vec<(Map, bool)>,
     draft: Draft,
+    /// Who gives orders at this device while the menu is open, the number of their next one, and
+    /// whether they may offer a draw.
+    voice: Option<(PlayerId, u32, bool)>,
     /// Where the camera goes back to after a test match.
     pub rig: Option<Rig>,
 }
@@ -265,6 +274,8 @@ pub struct Menu {
 const SIDES: [u8; 10] = [12, 16, 20, 24, 32, 40, 48, 56, 64, 96];
 
 const LIMITS: [Option<u32>; 5] = [None, Some(300), Some(480), Some(960), Some(1920)];
+/// Low, Standard and High come from the rules, the others are for trying things out.
+const FUNDS: [u32; 7] = [800, 1600, 3200, 6400, 0, 200, 400];
 const BASES: [u32; 8] = [15, 30, 45, 60, 90, 120, 180, 300];
 const BONUSES: [u32; 7] = [0, 5, 10, 15, 30, 45, 60];
 const SIZES: [u32; 6] = [80, 100, 125, 150, 175, 200];
@@ -309,6 +320,7 @@ impl Menu {
                     seed: 0,
                 },
             },
+            voice: None,
             rig: None,
         };
         menu.look();
@@ -432,6 +444,9 @@ impl Menu {
             return;
         }
         self.page = Some(self.top());
+        let known = desk.screen.as_ref().map(|screen| &screen.known);
+        let known = known.filter(|known| known.outcome.is_none());
+        self.voice = known.map(|known| (known.you, known.next_command, known.draw.may_offer));
         if matches!(self.place, Some(Place::Shared | Place::Test)) {
             desk.pause(rig);
             link.send(FromDevice::Menu(true));
@@ -442,6 +457,18 @@ impl Menu {
         self.page = None;
         if matches!(self.place, Some(Place::Shared | Place::Test)) {
             link.send(FromDevice::Menu(false));
+        }
+    }
+
+    /// Closes the menu and sends an order that needs no turn.
+    fn say(&mut self, order: Order<Handle>, link: &Link) {
+        self.close(link);
+        if let Some((player, number, _)) = self.voice.take() {
+            link.send(FromDevice::Order(Command {
+                player,
+                number,
+                order,
+            }));
         }
     }
 
@@ -617,6 +644,7 @@ impl Menu {
             Choice::Base => settings.custom.base = after(&BASES, settings.custom.base),
             Choice::Bonus => settings.custom.bonus = after(&BONUSES, settings.custom.bonus),
             Choice::TickLimit => settings.tick_limit = after(&LIMITS, settings.tick_limit),
+            Choice::Money => settings.money = after(&FUNDS, settings.money),
             Choice::Side => settings.host_west = !settings.host_west,
             Choice::Speed => settings.speed = settings.speed.next(),
             Choice::TextSize => settings.text_size = after(&SIZES, settings.text_size),
@@ -744,6 +772,8 @@ impl Menu {
                 (self.place, self.page) = (Some(Place::Test), None);
             }
             Choice::Resume | Choice::Close => self.close(link),
+            Choice::OfferDraw => self.say(Order::OfferDraw, link),
+            Choice::Surrender => self.say(Order::Surrender, link),
             Choice::Leave => self.leave(desk, link, text),
             Choice::Quit => {
                 self.leave(desk, link, text);
@@ -907,6 +937,13 @@ impl Menu {
             None => words.menu_off.clone(),
         };
         rules.push(setting(&words.menu_limit, limit, Choice::TickLimit));
+        let funds = match settings.money {
+            400 => fill(&words.menu_money_low, &[&400]),
+            800 => fill(&words.menu_money_standard, &[&800]),
+            1600 => fill(&words.menu_money_high, &[&1600]),
+            other => other.to_string(),
+        };
+        rules.push(setting(&words.menu_money, funds, Choice::Money));
         let switch = |on: bool| if on { &words.menu_on } else { &words.menu_off }.clone();
         let options = button(
             &words.menu_settings,
@@ -1205,6 +1242,12 @@ impl Menu {
                     _ => &words.menu_saved,
                 }));
                 lines.push(button(&words.go_on, Some(Choice::Resume)));
+                if let Some((_, _, may_offer)) = self.voice {
+                    let offer = may_offer.then_some(Choice::OfferDraw);
+                    lines.push(button(&words.menu_offer_draw, offer));
+                    let give_up = Some(Choice::Go(Page::Surrender));
+                    lines.push(button(&words.menu_surrender, give_up));
+                }
                 if shared && !testing {
                     lines.extend(headphones);
                 }
@@ -1217,6 +1260,12 @@ impl Menu {
                     Some(Choice::Leave),
                 ));
                 lines.push(button(&words.quit, Some(Choice::Quit)));
+            }
+            Page::Surrender => {
+                lines.push(title(&words.menu_surrender));
+                lines.push(plain(&words.menu_surrender_note));
+                lines.push(button(&words.menu_surrender_yes, Some(Choice::Surrender)));
+                lines.push(button(&words.menu_back, Some(Choice::Go(Page::Pause))));
             }
             Page::Settings(open) => {
                 lines.push(title(&words.menu_settings));
@@ -1392,7 +1441,7 @@ fn begin(
         players,
         timer: settings.timer(),
         tick_limit: settings.tick_limit,
-        money: skirmish::data().match_values.starting_money,
+        money: settings.money,
         devices,
     };
     skirmish::start(map, lobby).expect("the lobby offers only maps without errors")

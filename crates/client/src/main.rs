@@ -36,7 +36,10 @@ use bevy::{
     prelude::*,
     window::{MonitorSelection, PrimaryWindow, WindowCloseRequested, WindowMode, WindowResolution},
 };
-use rules::{actor::Kind, command::GroupOrder};
+use rules::{
+    actor::Kind,
+    command::{GroupOrder, Job, Order},
+};
 use view::message::FromDevice;
 
 use crate::{
@@ -44,6 +47,7 @@ use crate::{
     camera::Rig,
     desk::Desk,
     focus::Focus,
+    hand::Deed,
     input::{Action, OnPad, Pressed},
     link::{Link, News, data_folder},
     menu::{Choice, Menu},
@@ -195,7 +199,7 @@ fn main() {
                     camera::glide,
                     camera::blur,
                     board::terrain,
-                    board::models,
+                    (board::models, board::wells),
                     board::effects,
                     overlay::draw,
                 ),
@@ -206,7 +210,7 @@ fn main() {
                 (
                     interface::device,
                     interface::top,
-                    interface::timer,
+                    (interface::timer, interface::purse),
                     interface::notes,
                     interface::card,
                     interface::corner,
@@ -441,11 +445,34 @@ fn act(
                 if let Some(own) = screen.hand.able(view)
                     && let Some(building) = view::orders::capture(&data, view, own)
                 {
-                    let (actor, job) = (own.actor, rules::command::Job::Capture(building));
-                    order = Some(GroupOrder::Work { actor, job });
+                    let deed = Deed::Work(Job::Capture(building));
+                    order = screen.hand.deed(&data, view, deed);
                 }
             }
+            Action::Do(deed) => order = screen.hand.deed(&data, view, deed),
+            Action::Digit(place) => {
+                let own = screen.hand.own(view);
+                let offered = own.map(|own| hand::deeds(&data, view, own));
+                match offered.and_then(|all| all.get(usize::from(place)).copied()) {
+                    Some((deed, None)) => order = screen.hand.deed(&data, view, deed),
+                    Some((_, Some(why))) => {
+                        let said = desk::why(&words, why).unwrap_or(&words.words.refused);
+                        desk.refuse(said.to_owned());
+                    }
+                    None => {}
+                }
+            }
+            Action::Turn => screen.hand.turn(&data, view),
+            Action::Vote(agree) => screen.send(Order::AnswerDraw { agree }, &link),
             Action::Rest => desk.rest(&link),
+            Action::Waypoint
+                if screen
+                    .hand
+                    .own(view)
+                    .is_some_and(|own| own.kind.is_building()) =>
+            {
+                screen.hand.next_exit();
+            }
             Action::Waypoint => {
                 let view = screen.known.clone();
                 screen.hand.add_waypoint(&data, &view);

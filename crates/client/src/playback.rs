@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, VecDeque};
 use rules::{
     actor::Kind,
     board::Tile,
-    command::{Handle, PlayerId},
+    command::{Handle, Job, PlayerId},
     data::WeaponId,
 };
 use view::{Forecast, Seen, Shown, ShownEvent, View};
@@ -39,6 +39,16 @@ pub struct Piece {
     pub marker: bool,
     pub rest: bool,
     pub suspended: bool,
+    /// Holds the Oil Well it stands on.
+    pub claims: bool,
+    /// The clip of its work while it is at work, and whether a new building grows there.
+    pub works: Option<&'static str>,
+    pub site: bool,
+    /// A producer with its upgrade, and one with an order.
+    pub advanced: bool,
+    pub busy: bool,
+    /// Counts what it did once, with the clip of the last of it.
+    pub act: (u32, &'static str),
     /// Tiles driven, for the tracks.
     pub driven: f32,
     /// Shots fired so far, so that the board notices a new one.
@@ -58,12 +68,36 @@ pub struct Burst {
     pub killed: Option<(Kind, Option<PlayerId>)>,
 }
 
+/// Something small to see and hear that is no weapon.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Puff {
+    /// Someone works here.
+    Work,
+    Built,
+    Cleared,
+    Torn,
+    Fixed,
+    /// Money comes in. Only the first of several sources is heard.
+    Money(bool),
+    /// An order was paid for.
+    Paid,
+    /// A new unit comes out.
+    Out,
+    Upgraded,
+    Claimed,
+    Taken,
+    /// A Radar looks around, and what it finds.
+    Scan,
+    Found,
+}
+
 /// What the screen has to do because of the playback.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Signal {
     /// Something worth following happens here.
     Look(Spot),
     Burst(Burst),
+    Puff(Spot, Puff),
     /// A line in the notices.
     Note(ShownEvent),
     Paused(bool),
@@ -85,6 +119,38 @@ enum Beat {
     Note(ShownEvent),
     Forecast(Forecast),
     Rest(Handle, bool),
+    /// Plays a clip once and holds everything else for so long.
+    Act(Handle, &'static str, f32),
+    Puff(Where, Puff),
+    Set(Handle, Set),
+}
+
+/// Where a puff is, looked up only when it is shown.
+#[derive(Clone, Copy, Debug)]
+enum Where {
+    Actor(Handle),
+    Tile(Tile),
+}
+
+/// Something about a piece that changes on the spot.
+#[derive(Clone, Copy, Debug)]
+enum Set {
+    Claims,
+    Advanced,
+    Busy(bool),
+    Health(u32),
+    Owner(PlayerId),
+    Works(Option<&'static str>),
+}
+
+/// The clip of an Engineer or whoever captures.
+fn clip(job: Job<Handle>) -> &'static str {
+    match job {
+        Job::Capture(_) => "Capture",
+        Job::Build(_) => "Build",
+        Job::Clear => "Clear",
+        Job::Demolish(_) => "Demolish",
+    }
 }
 
 #[derive(Debug, Default)]
@@ -124,6 +190,12 @@ impl Piece {
             marker: false,
             rest: false,
             suspended: false,
+            claims: false,
+            works: None,
+            site: false,
+            advanced: false,
+            busy: false,
+            act: (0, ""),
             driven: 0.,
             shots: 0,
             weapon: None,
@@ -140,6 +212,96 @@ impl Piece {
     }
 }
 
+/// What building, producing and paying looks like, before its notice.
+fn economy(event: &ShownEvent, me: PlayerId) -> Vec<Beat> {
+    let puff = |actor: Handle, puff| Beat::Puff(Where::Actor(actor), puff);
+    match event {
+        ShownEvent::TurnStarted { received, .. } => {
+            let from = received.iter().enumerate();
+            from.map(|(index, (actor, _))| puff(*actor, Puff::Money(index == 0)))
+                .collect()
+        }
+        ShownEvent::WorkOrdered { actor, job, .. } | ShownEvent::WorkStarted { actor, job } => {
+            let mut beats = vec![Beat::Act(*actor, clip(*job), SHORT)];
+            if job.shows() {
+                beats.push(puff(*actor, Puff::Work));
+                beats.push(Beat::Set(*actor, Set::Works(Some(clip(*job)))));
+            }
+            beats
+        }
+        ShownEvent::SeenWork { actor } => vec![
+            puff(*actor, Puff::Work),
+            Beat::Set(*actor, Set::Works(Some("Build"))),
+            Beat::Act(*actor, "Build", 0.8),
+        ],
+        ShownEvent::WorkLost { actor, .. } => vec![Beat::Set(*actor, Set::Works(None))],
+        ShownEvent::Built { actor, building } => {
+            let health = None;
+            vec![
+                Beat::Set(*actor, Set::Works(None)),
+                Beat::Place(
+                    building.actor,
+                    Box::new(Piece::seen(building, health, false)),
+                ),
+                puff(building.actor, Puff::Built),
+                Beat::Act(building.actor, "Construct", 1.),
+            ]
+        }
+        ShownEvent::Cleared { tile } => vec![Beat::Puff(Where::Tile(*tile), Puff::Cleared)],
+        ShownEvent::Demolished { building } => vec![
+            puff(*building, Puff::Torn),
+            Beat::Act(*building, "Destroyed", 1.),
+        ],
+        ShownEvent::Claimed { actor } => vec![
+            Beat::Set(*actor, Set::Claims),
+            puff(*actor, Puff::Claimed),
+            Beat::Act(*actor, "Capture", SHORT),
+        ],
+        ShownEvent::Repaired {
+            actor,
+            target,
+            health,
+            ..
+        } => {
+            let provider = actor.map(|actor| Beat::Act(actor, "Repair", 0.));
+            let mut beats: Vec<_> = provider.into_iter().collect();
+            beats.extend([
+                puff(*target, Puff::Fixed),
+                Beat::Set(*target, Set::Health(*health)),
+                Beat::Act(*target, "", 0.8),
+            ]);
+            beats
+        }
+        ShownEvent::Ordered { producer, .. } => vec![
+            Beat::Set(*producer, Set::Busy(true)),
+            puff(*producer, Puff::Paid),
+        ],
+        ShownEvent::Deployed { producer, unit, .. } => vec![
+            Beat::Act(*producer, "Deploy", SHORT),
+            Beat::Place(unit.actor, Box::new(Piece::seen(unit, None, false))),
+            puff(unit.actor, Puff::Out),
+            Beat::Act(unit.actor, "", 0.6),
+        ],
+        ShownEvent::Upgraded { building, .. } => vec![
+            Beat::Set(*building, Set::Advanced),
+            puff(*building, Puff::Upgraded),
+            Beat::Act(*building, "Upgrade", 0.8),
+        ],
+        ShownEvent::Scanned { actor, found } => {
+            let mut beats = vec![puff(*actor, Puff::Scan), Beat::Act(*actor, "Deploy", 1.2)];
+            beats.extend(found.iter().map(|&enemy| puff(enemy, Puff::Found)));
+            beats
+        }
+        ShownEvent::Captured { building } => vec![
+            Beat::Set(*building, Set::Owner(me)),
+            puff(*building, Puff::Taken),
+            Beat::Act(*building, "Captured", 0.8),
+        ],
+        ShownEvent::BuildingLost { building } => vec![puff(*building, Puff::Taken)],
+        _ => Vec::new(),
+    }
+}
+
 impl Playback {
     /// Shows exactly what the view says. Pieces keep the way they face.
     pub fn settle(&mut self, view: &View) {
@@ -149,6 +311,11 @@ impl Playback {
                 health: own.health,
                 rest: own.rest,
                 suspended: own.suspended,
+                claims: own.claims,
+                works: own.job.filter(|job| job.shows()).map(clip),
+                site: matches!(own.job, Some(Job::Build(_))),
+                advanced: own.advanced,
+                busy: !own.orders.is_empty(),
                 ..Piece::new(Some(view.you), own.kind, own.tile)
             };
             (own.actor, piece)
@@ -157,6 +324,9 @@ impl Playback {
             let piece = Piece {
                 health: other.health,
                 marker: !other.in_sight,
+                claims: other.claims,
+                works: other.working.then_some("Build"),
+                advanced: other.advanced,
                 ..Piece::new(other.owner, other.kind, other.tile)
             };
             (other.actor, piece)
@@ -166,7 +336,7 @@ impl Playback {
             if let Some(old) = old.remove(actor) {
                 (piece.facing, piece.aim) = (old.facing, old.aim);
                 (piece.driven, piece.shots) = (old.driven, old.shots);
-                piece.weapon = old.weapon;
+                (piece.weapon, piece.act) = (old.weapon, old.act);
             }
         }
     }
@@ -272,7 +442,10 @@ impl Playback {
                     self.beats.push_back(Beat::Rest(actor, false));
                     self.beats.push_back(Beat::Note(note));
                 }
-                _ => self.beats.push_back(Beat::Note(note)),
+                other => {
+                    self.beats.extend(economy(&other, me));
+                    self.beats.push_back(Beat::Note(note));
+                }
             }
         }
     }
@@ -449,6 +622,9 @@ impl Playback {
                     if let Some((seen, _, left)) = shot.target {
                         if let Some(piece) = self.pieces.get_mut(&seen.actor) {
                             piece.health = Some(left);
+                            if left > 0 {
+                                piece.act = (piece.act.0 + 1, "Hit");
+                            }
                         }
                         signals.push(Signal::Burst(Burst {
                             at: spot(seen.tile),
@@ -475,7 +651,7 @@ impl Playback {
                 if let Some(old) = self.pieces.get(&actor) {
                     (piece.facing, piece.aim) = (old.facing, old.aim);
                     (piece.driven, piece.shots) = (old.driven, old.shots);
-                    piece.weapon = old.weapon;
+                    (piece.weapon, piece.act) = (old.weapon, old.act);
                 }
                 self.pieces.insert(actor, *piece);
                 0.
@@ -487,6 +663,47 @@ impl Playback {
             Beat::Rest(actor, on) => {
                 if let Some(piece) = self.pieces.get_mut(&actor) {
                     piece.rest = on;
+                }
+                0.
+            }
+            Beat::Act(actor, clip, wait) => {
+                if begins
+                    && !clip.is_empty()
+                    && let Some(piece) = self.pieces.get_mut(&actor)
+                {
+                    piece.act = (piece.act.0 + 1, clip);
+                }
+                if self.time >= wait && clip == "Destroyed" {
+                    self.pieces.remove(&actor);
+                }
+                wait
+            }
+            Beat::Puff(place, puff) => {
+                let at = match place {
+                    Where::Actor(actor) => self.pieces.get(&actor).map(|piece| piece.at),
+                    Where::Tile(tile) => Some(spot(tile)),
+                };
+                if let Some(at) = at {
+                    if !matches!(puff, Puff::Money(_) | Puff::Found) {
+                        signals.push(Signal::Look(at));
+                    }
+                    signals.push(Signal::Puff(at, puff));
+                }
+                0.
+            }
+            Beat::Set(actor, what) => {
+                if let Some(piece) = self.pieces.get_mut(&actor) {
+                    match what {
+                        Set::Claims => piece.claims = true,
+                        Set::Advanced => piece.advanced = true,
+                        Set::Busy(on) => piece.busy = on,
+                        Set::Health(health) => piece.health = Some(health),
+                        Set::Owner(owner) => piece.owner = Some(owner),
+                        Set::Works(works) => {
+                            piece.works = works;
+                            piece.site &= works.is_some();
+                        }
+                    }
                 }
                 0.
             }

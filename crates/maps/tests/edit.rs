@@ -1,7 +1,10 @@
 //! Editing steps (10.19, 10.22, 10.24).
 use maps::{
-    Building, HQ, Map, MapId, OIL_WELL, SIDES, Unit, What, check, crossroads,
-    edit::{BACKUP_EVERY, BRUSHES, Edit, Editor, Refusal, STEPS, brush, fill, line, rectangle},
+    Building, HQ, Map, MapId, OIL_WELL, Problem, SIDES, Unit, What, check, crossroads,
+    edit::{
+        BACKUP_EVERY, BRUSHES, Edit, Editor, Refusal, STEPS, Suggested, brush, fill, line,
+        rectangle,
+    },
     read, write,
 };
 use rules::{
@@ -262,6 +265,15 @@ fn random_edits_undo_and_redo_exactly() {
                     let kind = kinds[random.below(kinds.len())];
                     site(kind, a.x, a.y, Some(seat).filter(|seat| *seat < 2))
                 }
+                5 if random.below(4) == 0 => {
+                    let all: Vec<_> = Suggested::ready().collect();
+                    let start = all[random.below(all.len())];
+                    Edit::Start {
+                        tile: a,
+                        seat,
+                        start,
+                    }
+                }
                 5 => unit(kind, a.x, a.y, seat),
                 6 => {
                     let seat = Some(seat).filter(|seat| *seat < 2);
@@ -310,5 +322,24 @@ fn random_edits_undo_and_redo_exactly() {
             assert_eq!(*editor.map(), before[last - step]);
         }
         assert!(!editor.redo());
+    }
+}
+
+/// Two of the same start, far apart on open land, make a map that can be played at once.
+#[test]
+fn every_suggested_start_can_be_played() {
+    let data = data();
+    for start in Suggested::ready() {
+        let mut editor = Editor::new(empty(24, 24), false);
+        for (seat, tile) in [(0, Tile::new(4, 4)), (1, Tile::new(19, 19))] {
+            let edit = Edit::Start { tile, seat, start };
+            editor.apply(&edit, &data).unwrap();
+        }
+        let map = editor.map();
+        assert_eq!(map.buildings().len(), 2 * (1 + start.buildings().len()));
+        assert_eq!(map.units().len(), 2 * start.units().len());
+        let errors = check(map, &data).into_iter().filter(Problem::is_error);
+        assert_eq!(errors.count(), 0, "{start:?}");
+        assert!(editor.undo() && editor.undo() && !editor.undo());
     }
 }

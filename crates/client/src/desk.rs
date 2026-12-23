@@ -20,7 +20,7 @@ use crate::{
     hand::Hand,
     link::Link,
     menu::Menu,
-    playback::{Burst, PAUSE, PAUSE_BUTTON, Piece, Playback, Signal, Spot},
+    playback::{Burst, PAUSE, PAUSE_BUTTON, Piece, Playback, Puff, Signal, Spot},
     settings::Speed,
     sound::{self, Cue},
     text::{Text, fill},
@@ -97,6 +97,7 @@ pub struct Screen {
     pub forecast: Forecast,
     pub notes: VecDeque<Note>,
     pub bursts: Vec<Burst>,
+    pub puffs: Vec<(Spot, Puff)>,
     /// What the player should hear.
     pub cues: Vec<Cue>,
     /// Where the camera should go.
@@ -339,6 +340,7 @@ impl Screen {
             hand: Hand::default(),
             notes: VecDeque::new(),
             bursts: Vec::new(),
+            puffs: Vec::new(),
             cues: Vec::new(),
             look: None,
             told: None,
@@ -447,6 +449,7 @@ impl Screen {
                 }
                 Signal::Look(_) => {}
                 Signal::Burst(burst) => self.bursts.push(burst),
+                Signal::Puff(at, puff) => self.puffs.push((at, puff)),
                 Signal::Paused(on) => link.send(FromDevice::Pause(on)),
                 Signal::Forecast(forecast) => self.forecast = forecast,
                 Signal::Note(event) => {
@@ -486,7 +489,7 @@ impl Screen {
         }
     }
 
-    fn send(&self, order: Order<Handle>, link: &Link) {
+    pub fn send(&self, order: Order<Handle>, link: &Link) {
         link.send(FromDevice::Order(Command {
             player: self.known.you,
             number: self.known.next_command,
@@ -542,28 +545,116 @@ impl Screen {
                 let said = fill(&words.note_sighted, &[&kind_name(text, seen.kind)]);
                 plain(&said, Some(seen.actor))
             }
-            ShownEvent::WorkOrdered {
-                job: Job::Capture(building),
-                ..
-            } => plain(&words.note_capture_ordered, Some(*building)),
+            ShownEvent::TurnStarted { received, .. } if !received.is_empty() => {
+                let from = received.iter().map(|(actor, money)| {
+                    let name = self.name(*actor, text);
+                    format!("{name} {money}")
+                });
+                let sum: u32 = received.iter().map(|(_, money)| money).sum();
+                let from = from.collect::<Vec<_>>().join(", ");
+                plain(&fill(&words.note_received, &[&sum, &from]), None)
+            }
+            ShownEvent::WorkOrdered { actor, job, .. } => match job {
+                Job::Capture(building) => plain(&words.note_capture_ordered, Some(*building)),
+                _ => plain(&words.note_work_ordered, Some(*actor)),
+            },
+            ShownEvent::WorkStarted { actor, .. } => plain(&words.note_work_started, Some(*actor)),
+            ShownEvent::WorkLost { actor, refund } => {
+                let name = self.name(*actor, text);
+                let said = match refund {
+                    0 => fill(&words.note_work_lost, &[&name]),
+                    _ => fill(&words.note_work_refund, &[&name, refund]),
+                };
+                Some((said, Some(*actor), true))
+            }
+            ShownEvent::Built { building, .. } => {
+                let said = fill(&words.note_built, &[&kind_name(text, building.kind)]);
+                plain(&said, Some(building.actor))
+            }
+            ShownEvent::Cleared { .. } => plain(&words.note_cleared, None),
+            ShownEvent::Demolished { building } => {
+                let said = fill(&words.note_demolished, &[&self.name(*building, text)]);
+                plain(&said, Some(*building))
+            }
+            ShownEvent::ClaimOrdered { actor, .. } => {
+                plain(&words.note_claim_ordered, Some(*actor))
+            }
+            ShownEvent::Claimed { actor } => {
+                let said = fill(&words.note_claimed, &[&self.name(*actor, text)]);
+                plain(&said, Some(*actor))
+            }
+            ShownEvent::Repaired { target, amount, .. } => {
+                let said = fill(&words.note_repaired, &[&self.name(*target, text), amount]);
+                plain(&said, Some(*target))
+            }
+            ShownEvent::Ordered {
+                producer, order, ..
+            } => {
+                let name = &text.names.units[order.unit.0];
+                let said = fill(&words.note_ordered, &[name, &order.left]);
+                plain(&said, Some(*producer))
+            }
+            ShownEvent::OrderCanceled {
+                producer, refund, ..
+            } => plain(
+                &fill(&words.note_order_canceled, &[refund]),
+                Some(*producer),
+            ),
+            ShownEvent::OrdersLost { producer, refund } => {
+                let said = fill(&words.note_orders_lost, &[refund]);
+                Some((said, Some(*producer), true))
+            }
+            ShownEvent::Deployed { unit, .. } => {
+                let said = fill(&words.note_deployed, &[&kind_name(text, unit.kind)]);
+                plain(&said, Some(unit.actor))
+            }
+            ShownEvent::Upgraded { building, .. } => {
+                let said = fill(&words.note_upgraded, &[&self.name(*building, text)]);
+                plain(&said, Some(*building))
+            }
+            ShownEvent::Scanned { actor, found } => {
+                let said = match found.len() {
+                    0 => words.note_scan_nothing.clone(),
+                    count => fill(&words.note_scan_found, &[&count]),
+                };
+                plain(&said, Some(*actor))
+            }
+            ShownEvent::DrawOffered { by } => {
+                let name = &info.players[by.index()].name;
+                plain(&fill(&words.note_draw_offered, &[name]), None)
+            }
+            ShownEvent::DrawClosed => plain(&words.note_draw_closed, None),
+            ShownEvent::Surrendered => plain(&words.note_surrendered, None),
             ShownEvent::CaptureStarted { building, .. } => {
                 plain(&words.note_capture_started, Some(*building))
             }
             ShownEvent::CaptureWarning { building } => {
-                Some((words.note_capture_warning.clone(), Some(*building), true))
+                let said = fill(&words.note_capture_warning, &[&self.name(*building, text)]);
+                Some((said, Some(*building), true))
             }
-            ShownEvent::Captured { building } => plain(&words.note_captured, Some(*building)),
+            ShownEvent::Captured { building } => {
+                let said = fill(&words.note_captured, &[&self.name(*building, text)]);
+                plain(&said, Some(*building))
+            }
             ShownEvent::BuildingLost { building } => {
-                Some((words.note_lost_hq.clone(), Some(*building), true))
+                let said = fill(&words.note_lost_building, &[&self.name(*building, text)]);
+                Some((said, Some(*building), true))
             }
             ShownEvent::Suspended { building } => {
                 let mine = self.known.own.iter().any(|own| own.actor == *building);
+                let name = self.name(*building, text);
                 match mine {
-                    true => Some((words.note_occupied.clone(), Some(*building), true)),
-                    false => plain(&words.note_occupying, Some(*building)),
+                    true => {
+                        let said = fill(&words.note_occupied, &[&name]);
+                        Some((said, Some(*building), true))
+                    }
+                    false => plain(&fill(&words.note_occupying, &[&name]), Some(*building)),
                 }
             }
-            ShownEvent::Released { building } => plain(&words.note_released, Some(*building)),
+            ShownEvent::Released { building } => {
+                let said = fill(&words.note_released, &[&self.name(*building, text)]);
+                plain(&said, Some(*building))
+            }
             ShownEvent::Woke { actor, cause } => {
                 let name = self.name(*actor, text);
                 let said = match cause {
@@ -575,10 +666,15 @@ impl Screen {
                 };
                 plain(&said, Some(*actor))
             }
-            // HQs have no orders yet, so their owner need not hear about every skip.
+            // Buildings with nothing to do come by often, so nobody needs to hear about it.
             ShownEvent::TurnSkipped { members } => {
-                let units = members.iter().map(|(actor, _)| self.name(*actor, text));
-                let names: Vec<String> = units.filter(|name| *name != words.hq).collect();
+                let mut units = members.iter().map(|(actor, _)| *actor).collect::<Vec<_>>();
+                let next = self.next.as_ref().unwrap_or(&self.known);
+                units.retain(|actor| {
+                    let mut own = next.own.iter();
+                    own.any(|own| own.actor == *actor && own.kind.is_unit())
+                });
+                let names: Vec<String> = units.iter().map(|it| self.name(*it, text)).collect();
                 let said = fill(&words.note_skipped, &[&names.join(", ")]);
                 (!names.is_empty()).then_some((said, None, false))
             }
@@ -620,6 +716,13 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
         Reason::NotInSight => &words.limit_sight,
         Reason::Indestructible => &words.limit_hq,
         Reason::Finished => &words.limit_ap,
+        Reason::NotEnoughMoney => &words.block_money,
+        Reason::NotEnoughSupply => &words.block_supply,
+        Reason::NotUpgraded => &words.block_upgrade,
+        Reason::SlotsFull => &words.block_slots,
+        Reason::NotEnoughAp => &words.block_ap,
+        Reason::NoExit => &words.block_exit,
+        Reason::OfferTooSoon | Reason::OfferOpen => &words.block_offer,
         Reason::Route(RouteError::TooFar) => &words.route_far,
         Reason::Route(RouteError::StopTaken) => &words.route_taken,
         Reason::Route(_) => &words.route_blocked,

@@ -2,7 +2,7 @@
 //! on top and what is wrong with it below. All parts are those of `interface`.
 
 use bevy::{prelude::*, ui_widgets::ActivateOnPress, ui_widgets::Button, window::PrimaryWindow};
-use maps::edit::BRUSHES;
+use maps::{HQ, OIL_WELL, edit::BRUSHES};
 use rules::{
     actor::Kind,
     board::Tile,
@@ -13,7 +13,7 @@ use view::message::Color as Side;
 use bevy::picking::hover::Hovered;
 
 use crate::{
-    bench::{self, Bench, Form, LANDS, Spoke, Tap, Tool, WHEEL, colors, thing_name},
+    bench::{self, Bench, Form, LANDS, Spoke, Tap, Thing, Tool, WHEEL, colors, thing_name},
     input::{Action, key},
     interface::{
         ALARM, Art, BUTTON, Does, EDGE, INK, Last, MAIN, Main, PANEL, Panel, Parts, Pen, ROUND,
@@ -36,11 +36,14 @@ pub struct Tools {
     form: Form,
     size: u8,
     land: Terrain,
+    thing: Thing,
     unit: UnitId,
-    seat: u8,
+    seat: Option<u8>,
+    /// Whether nobody is an owner to choose.
+    neutral: bool,
     seats: u8,
     portraits: Vec<(UnitId, Option<Handle<Image>>)>,
-    hq: Option<Handle<Image>>,
+    things: Vec<(Thing, Option<Handle<Image>>)>,
 }
 
 /// Puts the panels between each other and shows them only in the editor.
@@ -184,23 +187,40 @@ impl Craft<'_> {
         });
     }
 
-    fn seats(&self, parts: &mut Parts, seats: u8, now: Option<u8>, tap: impl Fn(u8) -> Tap) {
+    /// The seats, and nobody if `neutral`.
+    fn seats(
+        &self,
+        parts: &mut Parts,
+        (seats, neutral): (u8, bool),
+        now: Option<u8>,
+        tap: impl Fn(Option<u8>) -> Tap,
+    ) {
         let words = &self.0.words.words;
         Self::row(parts, |parts| {
-            for seat in 0..seats {
-                let chosen = now == Some(seat);
-                self.choice(parts, tap(seat), chosen, 40., |parts, color| {
-                    self.0.emblem(parts, Some(colors()[usize::from(seat)]), 13.);
-                    let name = fill(&words.seat, &[&(seat + 1)]);
+            let all = (0..seats).map(Some).chain(neutral.then_some(None));
+            for seat in all {
+                self.choice(parts, tap(seat), now == seat, 40., |parts, color| {
+                    let side = seat.map(|seat| colors()[usize::from(seat)]);
+                    self.0.emblem(parts, side, 13.);
+                    let name = match seat {
+                        Some(seat) => fill(&words.seat, &[&(seat + 1)]),
+                        None => words.neutral.clone(),
+                    };
                     self.0.bold(parts, &name, 13., color);
                 });
             }
         });
     }
 
-    fn picture(&self, parts: &mut Parts, picture: &Option<Handle<Image>>, seat: u8, size: f32) {
-        let side = colors()[usize::from(seat)];
-        self.0.portrait(parts, picture, Some(side), size);
+    fn picture(
+        &self,
+        parts: &mut Parts,
+        picture: &Option<Handle<Image>>,
+        seat: Option<u8>,
+        size: f32,
+    ) {
+        let side = seat.map(|seat| colors()[usize::from(seat)]);
+        self.0.portrait(parts, picture, side, size);
     }
 }
 
@@ -215,15 +235,17 @@ pub fn left(
 ) {
     let text = &words.words;
     let now = menu.editor().map(|bench| {
-        let side = Some(colors()[usize::from(bench.seat)]);
+        let side = bench.seat.map(|seat| colors()[usize::from(seat)]);
         let picture = |kind| portraits.of(kind, side, Terrain::Plains, bench.data());
         Tools {
             tool: bench.tool,
             form: bench.form,
             size: bench.size,
             land: bench.land,
+            thing: bench.thing,
             unit: bench.unit,
             seat: bench.seat,
+            neutral: bench.neutral(),
             seats: bench.map().seats(),
             portraits: match bench.tool {
                 Tool::Unit => {
@@ -234,8 +256,17 @@ pub fn left(
                 }
                 _ => Vec::new(),
             },
-            hq: picture(Kind::Building(rules::data::Building::Hq))
-                .filter(|_| bench.tool == Tool::Building),
+            things: match bench.tool {
+                Tool::Building => {
+                    let all = Thing::all().into_iter();
+                    all.map(|thing| match thing {
+                        Thing::Site(site) => (thing, picture(Kind::Building(site))),
+                        _ => (thing, None),
+                    })
+                    .collect()
+                }
+                _ => Vec::new(),
+            },
         }
     });
     let craft = Craft(Pen {
@@ -272,7 +303,7 @@ pub fn left(
                 }
                 if matches!(now.tool, Tool::Building | Tool::Unit | Tool::Owner) {
                     craft.head(parts, &text.edit_side, Some(Action::Capture));
-                    craft.seats(parts, now.seats, Some(now.seat), Tap::Seat);
+                    craft.seats(parts, (now.seats, now.neutral), now.seat, Tap::Seat);
                 }
                 match now.tool {
                     Tool::Land => {
@@ -300,7 +331,24 @@ pub fn left(
                             }
                         });
                     }
-                    Tool::Building => craft.picture(parts, &now.hq, now.seat, 72.),
+                    Tool::Building => {
+                        craft.head(parts, &text.tool_building, Some(Action::Next));
+                        Craft::row(parts, |parts| {
+                            for (thing, picture) in &now.things {
+                                let (tap, chosen) = (Tap::Thing(*thing), *thing == now.thing);
+                                let name = thing.name(&words);
+                                match thing {
+                                    Thing::Site(_) => {
+                                        craft.choice(parts, tap, chosen, 100., |parts, color| {
+                                            craft.picture(parts, picture, now.seat, 26.);
+                                            craft.0.bold(parts, name, 13., color);
+                                        });
+                                    }
+                                    _ => craft.word(parts, tap, chosen, 100., name),
+                                }
+                            }
+                        });
+                    }
                     _ => {}
                 }
                 // Last, so nothing moves when it goes away.
@@ -424,6 +472,9 @@ pub enum Facts {
         /// What stands there, whose, and its picture.
         things: Vec<(String, Option<u8>, Option<Handle<Image>>)>,
         seats: u8,
+        /// Whether it can be given away, and to nobody.
+        owned: bool,
+        neutral: bool,
     },
     Map {
         size: (u8, u8),
@@ -448,6 +499,7 @@ fn facts(bench: &Bench, portraits: &Portraits, words: &Words) -> Facts {
             seats: (0..map.seats()).map(army).collect(),
         };
     };
+    let building = map.buildings().get(&at);
     Facts::Tile {
         at,
         land: map.terrain(at),
@@ -461,6 +513,8 @@ fn facts(bench: &Bench, portraits: &Portraits, words: &Words) -> Facts {
             })
             .collect(),
         seats: map.seats(),
+        owned: map.units().contains_key(&at) || building.is_some_and(|it| it.kind != OIL_WELL),
+        neutral: !map.units().contains_key(&at) && building.is_some_and(|it| it.kind != HQ),
     }
 }
 
@@ -512,6 +566,8 @@ pub fn right(
                     land,
                     things,
                     seats,
+                    owned,
+                    neutral,
                 } => {
                     let name = fill(&text.edit_tile, &[&(at.x + 1), &(at.y + 1)]);
                     pen.stencil(parts, &name, 15., WARM);
@@ -526,8 +582,10 @@ pub fn right(
                         });
                     }
                     if let Some((_, seat, _)) = things.first() {
-                        craft.head(parts, &text.edit_give, None);
-                        craft.seats(parts, *seats, *seat, Tap::Own);
+                        if *owned {
+                            craft.head(parts, &text.edit_give, None);
+                            craft.seats(parts, (*seats, *neutral), *seat, Tap::Own);
+                        }
                         let remove = Some(Action::Edit(Tap::Remove));
                         pen.button(parts, &text.edit_remove, remove, false);
                     }

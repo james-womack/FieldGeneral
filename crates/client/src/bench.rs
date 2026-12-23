@@ -7,8 +7,10 @@ use std::{
 };
 
 use maps::{
-    Building, HQ, Map, OIL_WELL, Problem, Unit, What, check,
-    edit::{self, Edit, Editor, Refusal, Removed, brush, fill as flood, line, rectangle},
+    Building, Map, OIL_WELL, Problem, Unit, What, check,
+    edit::{
+        self, Edit, Editor, Refusal, Removed, Suggested, brush, fill as flood, line, rectangle,
+    },
 };
 use rules::{
     actor::Kind,
@@ -99,6 +101,41 @@ impl Form {
     }
 }
 
+/// What the tool for buildings puts down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Thing {
+    Site(Site),
+    /// Belongs to nobody until a unit claims it.
+    Well,
+    /// An HQ with everything a seat needs to begin.
+    Start(Suggested),
+}
+
+impl Thing {
+    pub fn all() -> Vec<Self> {
+        let sites = Site::ALL.into_iter().map(Self::Site);
+        let starts = Suggested::ready().map(Self::Start);
+        sites.chain([Self::Well]).chain(starts).collect()
+    }
+
+    pub fn name(self, text: &Text) -> &str {
+        let words = &text.words;
+        match self {
+            Self::Site(site) => &text.names.buildings[site as usize],
+            Self::Well => &words.oil_well,
+            Self::Start(Suggested::Standard) => &words.start_standard,
+            Self::Start(Suggested::HqOnly) => &words.start_hq,
+            Self::Start(Suggested::Coastal) => &words.start_coastal,
+            Self::Start(Suggested::Developed) => &words.start_developed,
+        }
+    }
+
+    /// Whether it can also belong to nobody.
+    fn neutral(self) -> bool {
+        matches!(self, Self::Site(site) if site != Site::Hq)
+    }
+}
+
 /// A press on something in the editor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tap {
@@ -107,7 +144,8 @@ pub enum Tap {
     Size(u8),
     Land(Terrain),
     Unit(UnitId),
-    Seat(u8),
+    Thing(Thing),
+    Seat(Option<u8>),
     Undo,
     Redo,
     Save,
@@ -123,7 +161,7 @@ pub enum Tap {
     /// The wheel of tools for a gamepad.
     Wheel,
     /// The thing on the selected tile.
-    Own(u8),
+    Own(Option<u8>),
     Remove,
 }
 
@@ -165,8 +203,10 @@ pub struct Bench {
     pub form: Form,
     pub size: u8,
     pub land: Terrain,
+    pub thing: Thing,
     pub unit: UnitId,
-    pub seat: u8,
+    /// `None` places neutral buildings.
+    pub seat: Option<u8>,
     pub pointed: Option<Tile>,
     /// The first corner of a line or rectangle.
     from: Option<Tile>,
@@ -208,8 +248,9 @@ impl Bench {
             form: Form::Brush,
             size: 1,
             land: Terrain::Forest,
+            thing: Thing::Site(Site::Hq),
             unit,
-            seat: 0,
+            seat: Some(0),
             pointed: None,
             from: None,
             stroke: None,
@@ -302,7 +343,11 @@ impl Bench {
             // Land of another version looks plain, and an error names it.
             map.terrain(tile).unwrap_or(Terrain::Plains)
         });
-        self.board = Board::new(map.width(), land.collect()).expect("a map has whole rows");
+        let wells = map.buildings().iter();
+        let wells = wells.filter(|(_, building)| building.kind == OIL_WELL);
+        let wells = wells.map(|(tile, _)| *tile).collect();
+        let board = Board::new(map.width(), land.collect()).expect("a map has whole rows");
+        self.board = board.with_wells(wells);
         let name = |tile: Tile, unit: bool| {
             Handle(u32::from(unit) << 16 | u32::from(tile.x) << 8 | u32::from(tile.y))
         };
@@ -391,21 +436,32 @@ impl Bench {
                 (Form::Fill, _) => self.lay(self.aim(), text),
             },
             Tool::Building => {
-                let building = Building {
-                    kind: HQ.into(),
-                    seat: Some(seat),
+                let place = |kind: &str, seat| Edit::Building {
+                    tile: at,
+                    building: Building {
+                        kind: kind.into(),
+                        seat,
+                    },
                 };
-                self.edit(&Edit::Building { tile: at, building }, text)
+                let edit = match self.thing {
+                    Thing::Site(site) if self.thing.neutral() => place(site.id(), seat),
+                    Thing::Site(site) => place(site.id(), Some(seat.unwrap_or(0))),
+                    Thing::Well => place(OIL_WELL, None),
+                    Thing::Start(start) => Edit::Start {
+                        tile: at,
+                        seat: seat.unwrap_or(0),
+                        start,
+                    },
+                };
+                self.edit(&edit, text)
             }
             Tool::Unit => {
                 let kind = self.data.unit_values(self.unit).id.clone();
+                let seat = seat.unwrap_or(0);
                 let unit = Unit { kind, seat };
                 self.edit(&Edit::Unit { tile: at, unit }, text)
             }
-            Tool::Owner => {
-                let seat = Some(seat);
-                self.edit(&Edit::Owner { tile: at, seat }, text)
-            }
+            Tool::Owner => self.edit(&Edit::Owner { tile: at, seat }, text),
             Tool::Pick => {
                 self.selected = Some(at);
                 After::Changed
@@ -448,10 +504,15 @@ impl Bench {
             if let Some(kind) = self.data.unit_id(&unit.kind)
                 && READY_UNITS.contains(&unit.kind.as_str())
             {
-                (self.tool, self.unit, self.seat) = (Tool::Unit, kind, unit.seat);
+                (self.tool, self.unit, self.seat) = (Tool::Unit, kind, Some(unit.seat));
             }
         } else if let Some(building) = map.buildings().get(&at) {
-            (self.tool, self.seat) = (Tool::Building, building.seat.unwrap_or(self.seat));
+            self.tool = Tool::Building;
+            if let Some(site) = Site::named(&building.kind) {
+                (self.thing, self.seat) = (Thing::Site(site), building.seat);
+            } else if building.kind == OIL_WELL {
+                self.thing = Thing::Well;
+            }
         } else if let Some(land) = map.terrain(at).filter(|land| LANDS.contains(land)) {
             (self.tool, self.land) = (Tool::Land, land);
         }
@@ -496,6 +557,7 @@ impl Bench {
             Tap::Size(size) => self.size = size,
             Tap::Land(land) => (self.tool, self.land) = (Tool::Land, land),
             Tap::Unit(unit) => (self.tool, self.unit) = (Tool::Unit, unit),
+            Tap::Thing(thing) => (self.tool, self.thing) = (Tool::Building, thing),
             Tap::Seat(seat) => self.seat = seat,
             Tap::Undo | Tap::Redo => {
                 self.removed.clear();
@@ -553,7 +615,6 @@ impl Bench {
                 let Some(tile) = self.selected else {
                     return After::Nothing;
                 };
-                let seat = Some(seat);
                 return self.edit(&Edit::Owner { tile, seat }, text);
             }
             Tap::Remove => {
@@ -587,8 +648,18 @@ impl Bench {
         self.size = edit::BRUSHES[(place.unwrap_or(0) + 1) % edit::BRUSHES.len()];
     }
 
+    /// Whether the tool in hand can also make things neutral.
+    pub fn neutral(&self) -> bool {
+        self.tool == Tool::Owner || self.tool == Tool::Building && self.thing.neutral()
+    }
+
     pub fn next_seat(&mut self) {
-        self.seat = (self.seat + 1) % self.map().seats();
+        let next = self.seat.map_or(0, |seat| seat + 1);
+        self.seat = match next < self.map().seats() {
+            true => Some(next),
+            false if self.neutral() => None,
+            false => Some(0),
+        };
     }
 
     /// The next thing the tool can place.
@@ -601,7 +672,8 @@ impl Bench {
         match self.tool {
             Tool::Land => self.land = next(&LANDS, self.land, ahead),
             Tool::Unit => self.unit = next(&self.units(), self.unit, ahead),
-            Tool::Building | Tool::Owner => self.next_seat(),
+            Tool::Building => self.thing = next(&Thing::all(), self.thing, ahead),
+            Tool::Owner => self.next_seat(),
             Tool::Erase | Tool::Pick => {}
         }
     }
@@ -633,6 +705,7 @@ pub fn refusal(why: Refusal, text: &Text) -> &str {
         Refusal::Size => &words.edit_size,
         Refusal::Name => &words.edit_name,
         Refusal::Nothing => &words.edit_nothing,
+        Refusal::Room => &words.edit_room,
     }
 }
 
@@ -757,6 +830,45 @@ mod tests {
         }
         assert_eq!(bench.land, Terrain::Desert);
         assert_eq!(bench.data.unit_values(bench.unit).id, "tank");
+    }
+
+    #[test]
+    fn every_building_and_start_can_be_placed_and_picked() {
+        for thing in Thing::all() {
+            let (mut bench, mut rig, text) = bench();
+            let at = Tile::new(6, 1);
+            bench.tap(Tap::Thing(thing), &mut rig, &text);
+            bench.point(Some(at), &text);
+            assert!(!thing.name(&text).is_empty());
+            let done = bench.press(&text);
+            assert_eq!(done, After::Changed, "{thing:?}: {:?}", bench.said());
+            bench.tap(Tap::Tool(Tool::Pick), &mut rig, &text);
+            bench.pick();
+            let same = match thing {
+                Thing::Start(_) => Thing::Site(Site::Hq),
+                other => other,
+            };
+            assert_eq!((bench.tool, bench.thing), (Tool::Building, same));
+            bench.tap(Tap::Undo, &mut rig, &text);
+            assert_eq!(*bench.map(), maps::crossroads(), "a start is one step");
+        }
+    }
+
+    #[test]
+    fn buildings_can_belong_to_nobody_but_an_hq_cannot() {
+        let (mut bench, _, _) = bench();
+        bench.tool = Tool::Building;
+        bench.thing = Thing::Site(Site::City);
+        let mut owners = Vec::new();
+        for _ in 0..3 {
+            owners.push(bench.seat);
+            bench.next_seat();
+        }
+        assert_eq!(owners, [Some(0), Some(1), None]);
+        bench.thing = Thing::Site(Site::Hq);
+        bench.seat = Some(1);
+        bench.next_seat();
+        assert_eq!(bench.seat, Some(0));
     }
 
     #[test]

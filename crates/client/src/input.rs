@@ -19,6 +19,7 @@ use crate::{
     camera::{Gliding, Rig, ground, on_land, tile_at},
     desk::Desk,
     focus::Focus,
+    hand::Deed,
     land::Land,
     menu::{Choice, Menu},
     settings::Settings,
@@ -39,7 +40,15 @@ pub enum Action {
     UndoList,
     Capture,
     Rest,
+    /// Another corner on the way, or for a building the next side for new units.
     Waypoint,
+    /// Something else to do at the pointed tile.
+    Turn,
+    /// Something a unit or building can do where it stands, by itself or by its place on the card.
+    Do(Deed),
+    Digit(u8),
+    /// Answers an offer of a draw.
+    Vote(bool),
     Inspect,
     /// Continue after a pause, or skip what is being watched.
     GoOn,
@@ -87,6 +96,7 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::KeyC, Action::Capture, "C"),
     (KeyCode::KeyR, Action::Rest, "R"),
     (KeyCode::KeyF, Action::Waypoint, "F"),
+    (KeyCode::KeyT, Action::Turn, "T"),
     (KeyCode::KeyI, Action::Inspect, "I"),
     (KeyCode::KeyV, Action::Speed, "V"),
     (KeyCode::KeyG, Action::Panels, "G"),
@@ -98,6 +108,18 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::ArrowRight, Action::Cursor(1), "Right"),
     (KeyCode::ArrowDown, Action::Cursor(2), "Down"),
     (KeyCode::ArrowLeft, Action::Cursor(3), "Left"),
+];
+/// The deeds on the card, in order.
+const DIGITS: [KeyCode; 9] = [
+    KeyCode::Digit1,
+    KeyCode::Digit2,
+    KeyCode::Digit3,
+    KeyCode::Digit4,
+    KeyCode::Digit5,
+    KeyCode::Digit6,
+    KeyCode::Digit7,
+    KeyCode::Digit8,
+    KeyCode::Digit9,
 ];
 /// More keys in the map editor. The others keep their sense: next, undo, look and so on.
 const BENCH: &[(KeyCode, Tap, &str)] = &[
@@ -248,6 +270,13 @@ pub fn read_keys(
         }
         if keys.any_just_released([KeyCode::Enter, KeyCode::NumpadEnter]) {
             pressed.0.push(Action::Release);
+        }
+    }
+    if !bench && menu.page.is_none() {
+        for (place, code) in DIGITS.into_iter().enumerate() {
+            if keys.just_pressed(code) {
+                pressed.0.push(Action::Digit(place as u8));
+            }
         }
     }
     for (code, action, _) in KEYS {

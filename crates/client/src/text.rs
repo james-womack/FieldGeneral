@@ -14,7 +14,7 @@ macro_rules! words {
 }
 
 words! {
-    title north hq neutral ready_title ready_note ready wait_title
+    title north neutral ready_title ready_note ready wait_title
     end end_unused undo undo_list undo_nothing next capture rest wake skip go_on
     your_turn waiting connection_lost no_timer ticks_left
     health ap points remaining frozen speed sight weapon_range of span land cover cover_value entry hidden move_land move_open move_hidden last_seen resting skipped attacked
@@ -25,7 +25,7 @@ words! {
     lock_sighting lock_contact lock_attack lock_needed lock_ended needed_by
     undo_line undo_line_blocked refused refused_waiting save_failed
     note_your_hit note_your_loss note_hit note_kill note_sighted note_contact
-    note_capture_ordered note_capture_started note_capture_warning note_captured note_lost_hq
+    note_capture_ordered note_capture_started note_capture_warning note_captured note_lost_building
     note_occupied note_occupying note_released note_woke_hit note_woke_seen note_skipped
     note_eliminated note_timer
     over_agreed over_surrender over_won over_hq over_units over_nobody over_limit over_stalemate quit key_note
@@ -66,7 +66,20 @@ words! {
     menu_delete_sure menu_delete_yes menu_copy_name menu_map_name_new menu_map_failed menu_editing
     menu_go_on_editing menu_save_map menu_leave_editor menu_unsaved menu_save_leave menu_drop_leave
     menu_choose_map menu_change_map menu_test menu_test_note menu_test_start menu_test_leave
-    menu_test_open
+    menu_test_open start_standard start_hq start_coastal start_developed edit_room
+    money supply supply_value supply_ordered deed_build deed_clear deed_demolish deed_claim
+    deed_repair deed_upgrade deed_scan deed_cancel deed_finish about_make about_build about_paid
+    about_clear about_demolish about_capture about_claim about_repair about_upgrade about_scan
+    about_cancel press_sure block_money block_supply block_upgrade block_slots block_ap
+    block_exit block_offer deeds_make deeds_work queue order_left order_waits order_done
+    exit_any exit_to turn_target at_work half_done claims_well advanced former_hq vote_title
+    vote_yes vote_no vote_agreed vote_take_back note_received note_work_ordered
+    note_work_started note_work_lost note_work_refund note_built note_cleared note_demolished
+    note_claim_ordered note_claimed note_repaired note_ordered note_order_canceled
+    note_orders_lost note_deployed note_upgraded note_scan_nothing note_scan_found
+    note_draw_offered note_draw_closed note_surrendered menu_money menu_money_low
+    menu_money_standard menu_money_high menu_offer_draw menu_surrender menu_surrender_note
+    menu_surrender_yes
 }
 
 #[derive(Debug, Resource)]

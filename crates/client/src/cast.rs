@@ -94,6 +94,10 @@ pub struct Puppet {
     tracks: Vec<Handle<StandardMaterial>>,
     exhausts: Vec<Entity>,
     engines: Vec<Entity>,
+    /// What only an upgraded producer shows, and whether it shows now.
+    tier: Option<Entity>,
+    pub advanced: bool,
+    raised: Option<bool>,
 }
 
 impl Puppet {
@@ -114,6 +118,9 @@ impl Puppet {
             tracks: Vec::new(),
             exhausts: Vec::new(),
             engines: Vec::new(),
+            tier: None,
+            advanced: false,
+            raised: None,
         }
     }
 
@@ -258,6 +265,9 @@ pub fn dress(
                 if is(muzzle) {
                     puppet.muzzle = Some(part);
                 }
+                if name.as_str() == "Advanced" {
+                    puppet.tier = Some(part);
+                }
                 if is(turret) {
                     puppet.turret = Some(part);
                 }
@@ -291,6 +301,7 @@ pub fn perform(
     mut puppets: Query<(Entity, &mut Puppet)>,
     mut players: Query<(&mut AnimationPlayer, &mut AnimationTransitions)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut commands: Commands,
 ) {
     let blend = Duration::from_secs_f32(BLEND);
     for (root, mut puppet) in &mut puppets {
@@ -301,6 +312,15 @@ pub fn perform(
         let Some(role) = cast.roles.get(&puppet.id) else {
             continue;
         };
+        if let Some(tier) = puppet.tier
+            && puppet.raised != Some(puppet.advanced)
+        {
+            puppet.raised = Some(puppet.advanced);
+            commands.entity(tier).insert(match puppet.advanced {
+                true => Visibility::Inherited,
+                false => Visibility::Hidden,
+            });
+        }
         let clips = &role.sheet.clips;
         let find = |name: &str| clips.iter().position(|clip| clip.name == name);
         let node = |index: usize| AnimationNodeIndex::new(index + 1);

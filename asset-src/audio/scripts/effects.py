@@ -206,6 +206,82 @@ def click(pitch):
     return mix(0.12, (0, 1, band(noise(0.05), 700, 6000) * fall(0.05, 0.004)), (0, 0.8, slide(0.1, pitch * 1.6, pitch, 0.008) * fall(0.1, 0.014)))
 
 
+def hammer(n):
+    """A few blows on wood and steel, with a short pull of a saw between them."""
+    blows = [(at, loud, mix(0.4, (0, 1, clang(620 + 90 * n, 0.035)), (0, 0.9, band(noise(0.1), 150, 1600) * fall(0.1, 0.012))))
+             for at, loud in ((0, 0.8), (0.2, 1), (0.4, 0.7), (1.05, 0.9), (1.22, 1))]
+    saw = band(noise(0.4), 900, 5200) * fall(0.4, 0.14, 0.12) * (0.6 + 0.4 * np.sin(2 * np.pi * 34 * span(0.4)))
+    return room(mix(1.6, *blows, (0.6, 0.35, saw)), loud=0.15)
+
+
+def weld(n):
+    """Crackling sparks, then a ratchet."""
+    arc = band(noise(0.9), 1400, 9000) * (odd.random(int(0.9 * RATE)) > 0.6) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * (100 + 9 * n) * span(0.9))))
+    clicks = [(0.95 + index * 0.055, 0.7, click(1500 - 90 * n)) for index in range(7)]
+    return room(mix(1.5, (0, 0.55, arc * fall(0.9, 0.5, 0.05)), *clicks, (1.36, 0.5, clang(900, 0.05))), loud=0.12)
+
+
+def fell():
+    """An axe, then something heavy falls into the leaves."""
+    chops = [(at, 1, band(noise(0.14), 220, 2600) * fall(0.14, 0.018)) for at in (0, 0.28, 0.56)]
+    creak = slide(0.5, 210, 90, 0.2) * fall(0.5, 0.3, 0.1) * (0.5 + 0.5 * np.sin(2 * np.pi * 27 * span(0.5)))
+    return room(mix(2.1, *chops, (0.7, 0.35, creak), (1.15, 0.9, band(noise(0.8), 60, 3200) * fall(0.8, 0.13, 0.03))), loud=0.2)
+
+
+def rubble(n):
+    stones = [(0.25 + index * odd.uniform(0.07, 0.11), 0.75 * 0.93 ** index, band(noise(0.18), 90, 1500) * fall(0.18, 0.025))
+              for index in range(16)]
+    return room(mix(2.6, (0, 1, boom(1.8, 34 + 4 * n, 0.22)), *stones), 0.8, 0.3)
+
+
+def coins():
+    drops = [(at, loud, ring([pitch, pitch * 1.51, pitch * 2.63], 0.5, 0.07))
+             for at, loud, pitch in ((0, 0.8, 2100), (0.07, 1, 2500), (0.16, 0.8, 2250), (0.22, 0.7, 2800), (0.33, 0.6, 2400))]
+    return mix(0.95, *drops)
+
+
+def register():
+    """An old cash register: two clicks, a drawer and its bell."""
+    drawer = band(noise(0.25), 200, 2400) * fall(0.25, 0.1, 0.06)
+    return mix(1.2, (0, 0.6, click(700)), (0.08, 0.6, click(900)), (0.14, 0.4, drawer), (0.3, 1, ring([2093, 4186, 5274], 0.8, 0.16)))
+
+
+def gate():
+    """A roller door goes up and a horn sends the new unit off."""
+    roll = band(noise(0.7), 120, 1500) * (0.55 + 0.45 * np.sin(2 * np.pi * 19 * span(0.7))) * fall(0.7, 0.6, 0.08)
+    at = span(0.3)
+    horn = warm(np.sin(2 * np.pi * 311 * at) + np.sin(2 * np.pi * 392 * at), 1.5) * fall(0.3, 0.25, 0.015)
+    return room(mix(1.7, (0, 0.8, roll), (0.7, 0.6, clang(260, 0.07)), (0.95, 0.55, horn[:int(0.12 * RATE)]), (1.12, 0.6, horn)), loud=0.15)
+
+
+def upgrade():
+    drill = motor(140, 0.9)[:int(0.55 * RATE)] * fall(0.55, 0.5, 0.05)
+    return mix(1.9, (0, 0.45, drill), (0.58, 0.7, clang(700, 0.06)), (0.8, 0.9, tone([523, 659, 784, 1047], 0.09, 0.12)))
+
+
+def pump():
+    """A pump starts: two strokes and a gulp."""
+    strokes = [(at, 0.8, mix(0.3, (0, 1, slide(0.25, 170, 70, 0.05) * fall(0.25, 0.06)), (0, 0.5, clang(330, 0.04)))) for at in (0, 0.34)]
+    gulp = slide(0.4, 130, 330, 0.12) * fall(0.4, 0.12, 0.04)
+    return room(mix(1.4, *strokes, (0.72, 0.9, gulp), (0.86, 0.6, gulp)), loud=0.15)
+
+
+def flag():
+    """A flag runs up and snaps in the wind, over a short drum roll."""
+    roll = [(index * 0.045, 0.3 + 0.05 * index, band(noise(0.08), 180, 3800) * fall(0.08, 0.018)) for index in range(12)]
+    snap = band(noise(0.2), 500, 5000) * fall(0.2, 0.03)
+    return room(mix(1.5, *roll, (0.58, 1, snap), (0.6, 0.6, tone([392, 523], 0.12, 0.14))), loud=0.2)
+
+
+def radar():
+    """Three sweeps, each with a rising hum and a clear blip."""
+    parts = []
+    for index in range(3):
+        hum = slide(0.45, 240, 620, 0.2) * fall(0.45, 0.3, 0.1)
+        parts += [(index * 0.45, 0.3, hum), (index * 0.45 + 0.05, 0.9 - 0.2 * index, ring([1568, 3136], 0.4, 0.09))]
+    return room(mix(1.8, *parts), 0.8, 0.35)
+
+
 ALL = {
     'effect/rifle': lambda n: burst(3, 0.1, half=0.014 + 0.002 * n),
     'effect/machine-gun': lambda n: burst(8 + n, 0.066, half=0.016, body=90 + 8 * n),
@@ -238,10 +314,23 @@ ALL = {
     'menu/move': lambda n: click(900),
     'menu/choose': lambda n: mix(0.3, (0, 1, click(420)), (0.03, 0.5, clang(1500, 0.02))),
     'menu/back': lambda n: click(260),
+    'effect/build': hammer,
+    'effect/built': lambda n: room(mix(1.4, (0, 1, clang(420, 0.08)), (0.16, 0.9, clang(560, 0.08)), (0.4, 0.8, tone([392, 523, 659], 0.09, 0.12))), loud=0.15),
+    'effect/clear': lambda n: fell(),
+    'effect/collapse': rubble,
+    'effect/repair': weld,
+    'effect/income': lambda n: coins(),
+    'effect/order': lambda n: register(),
+    'effect/deploy': lambda n: gate(),
+    'effect/upgrade': lambda n: upgrade(),
+    'effect/claim': lambda n: pump(),
+    'effect/capture': lambda n: flag(),
+    'effect/radar': lambda n: radar(),
+    'effect/found': lambda n: tone([1319, 1319], 0.13, 0.05),
 }
 MANY = {'effect/rifle': 4, 'effect/machine-gun': 3, 'effect/sniper': 2, 'effect/cannon': 3, 'effect/heavy-gun': 3,
         'effect/mortar': 2, 'effect/rocket': 3, 'effect/missile': 2, 'effect/torpedo': 2, 'effect/dirt': 4, 'effect/shell': 4,
-        'effect/mushroom': 3, 'effect/wreck': 3, 'effect/kit': 3}
+        'effect/mushroom': 3, 'effect/wreck': 3, 'effect/kit': 3, 'effect/build': 3, 'effect/repair': 2, 'effect/collapse': 2}
 MANY |= {name: 2 for name in ALL if name.startswith('move/')}
 
 if __name__ == '__main__':

@@ -86,6 +86,8 @@ pub struct Settings {
     pub pace: Pace,
     pub custom: Timer,
     pub tick_limit: Option<u32>,
+    /// What every player starts with.
+    pub money: u32,
     /// Whether the host of a network match plays in the west.
     pub host_west: bool,
     pub address: String,
@@ -111,6 +113,7 @@ impl Default for Settings {
             pace: Pace::Standard,
             custom: Timer::STANDARD,
             tick_limit: None,
+            money: 800,
             host_west: true,
             address: String::new(),
             key: None,

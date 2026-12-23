@@ -1,6 +1,6 @@
 //! Small pictures of whole maps for lists and lobbies.
 
-use maps::{HQ, Map};
+use maps::{HQ, Map, OIL_WELL};
 use rules::data::Terrain;
 use view::message::Color as Side;
 
@@ -56,8 +56,14 @@ pub fn picture(map: &Map, sides: &[Side]) -> Picture {
         })
     };
     for (tile, building) in map.buildings() {
-        if building.kind == HQ {
-            fill(tile.x, tile.y, 0, color(building.seat));
+        match building.kind.as_str() {
+            HQ => fill(tile.x, tile.y, 0, color(building.seat)),
+            OIL_WELL => fill(tile.x, tile.y, 1, [20; 3]),
+            // A dark frame tells a building from a unit.
+            _ => {
+                fill(tile.x, tile.y, 0, [40; 3]);
+                fill(tile.x, tile.y, 1, color(building.seat));
+            }
         }
     }
     for (tile, unit) in map.units() {

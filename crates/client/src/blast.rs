@@ -11,6 +11,7 @@ use crate::{
     cast::cloud,
     desk::Desk,
     menu::Menu,
+    playback::Puff,
     scenery::{Shape, chance, muzzle_flash},
     settings::Settings,
     smoke::{Smoke, WISP},
@@ -52,6 +53,7 @@ pub struct Kit {
     barrel: Handle<Mesh>,
     turret: Handle<Mesh>,
     plate: Handle<Mesh>,
+    coin: Handle<Mesh>,
     helmet: Handle<Mesh>,
     rifle: Handle<Mesh>,
     pack: Handle<Mesh>,
@@ -62,6 +64,7 @@ pub struct Kit {
     soil: Handle<StandardMaterial>,
     burnt: Handle<StandardMaterial>,
     canvas: Handle<StandardMaterial>,
+    gold: Handle<StandardMaterial>,
 }
 
 /// Rattles the camera, from 0 to 1.
@@ -181,6 +184,7 @@ pub fn setup(
     };
     let soil = rough(0.3, 0.22, 0.14);
     let (burnt, canvas) = (rough(0.1, 0.095, 0.09), rough(0.36, 0.37, 0.22));
+    let gold = rough(1., 0.72, 0.16);
     let plain = rough(1., 1., 1.);
     let glow = materials.add(StandardMaterial {
         base_color: Color::srgb(1., 0.9, 0.62),
@@ -193,6 +197,7 @@ pub fn setup(
         ring: meshes.add(Annulus::new(0.42, 0.5).mesh().resolution(40)),
         sheet: meshes.add(Rectangle::new(1., 1.)),
         spikes: meshes.add(muzzle_flash()),
+        coin: meshes.add(Cylinder::new(0.06, 0.02)),
         plate: meshes.add(Cuboid::new(0.21, 0.025, 0.14)),
         pack: meshes.add(Cuboid::new(0.12, 0.07, 0.1)),
         wheel,
@@ -206,6 +211,7 @@ pub fn setup(
         soil,
         burnt,
         canvas,
+        gold,
     });
 }
 
@@ -352,6 +358,132 @@ impl Blaster<'_, '_, '_> {
                 self.mushroom(at, 1.);
                 self.wreck(class, at, team);
             }
+        }
+    }
+
+    /// A building comes down in dust, with its walls all around.
+    pub fn collapse(&mut self, at: Vec3, team: &Handle<StandardMaterial>) {
+        self.mushroom(at, 1.15);
+        self.rubble(at, team, 16);
+    }
+
+    fn rubble(&mut self, at: Vec3, team: &Handle<StandardMaterial>, pieces: i32) {
+        let kit = self.kit;
+        for index in 0..pieces {
+            let paint = match index % 4 {
+                0 => team,
+                1 => &kit.burnt,
+                _ => &kit.plain,
+            };
+            let (out, up) = (
+                0.25 + 0.6 * self.roll(index, 31),
+                1. + 1.7 * self.roll(index, 32),
+            );
+            let shape = (
+                0.6 + 0.8 * self.roll(index, 33),
+                4. + 2. * self.roll(index, 34),
+            );
+            let from = at + Vec3::Y * 0.35;
+            self.throw(&kit.plate, paint, index, from, (out, up), shape, 0.02);
+        }
+    }
+
+    /// Clouds of dust around a tile.
+    fn dusty(&mut self, at: Vec3, clouds: i32) {
+        for index in 0..clouds {
+            let angle = index as f32 / clouds as f32 * TAU;
+            let place = at + Vec3::new(angle.cos(), 0.1, angle.sin()) * 0.34;
+            let place = Transform::from_translation(place);
+            self.fume(&self.smoke.dust, place, 1.5);
+        }
+    }
+
+    /// Glowing bits that spray up.
+    fn sparks(&mut self, at: Vec3, count: i32) {
+        let kit = self.kit;
+        for index in 0..count {
+            let aside = |salt| (self.roll(index, salt) - 0.5) * 0.4;
+            let from = at + Vec3::new(aside(35), 0.3, aside(36));
+            let (out, up) = (0.5 + 0.5 * self.roll(index, 37), 1.2 + self.roll(index, 38));
+            let bit = self.throw(
+                &kit.ball,
+                &kit.glow,
+                index,
+                from,
+                (out, up),
+                (0.035, 0.8),
+                0.4,
+            );
+            self.delay(bit, index as f32 * 0.05);
+        }
+    }
+
+    fn circle(&mut self, at: Vec3, color: Color, size: f32, life: f32, late: f32) {
+        let kit = self.kit;
+        let ring = self.tint(color, false, life + late, 0.75);
+        let place = at + Vec3::Y * 0.05;
+        self.add(&kit.ring, &ring, (place, size, life), Way::Ring, late);
+    }
+
+    /// Shows something of the economy. `radius` is how far a Radar sees.
+    pub fn puff(&mut self, puff: Puff, at: Vec3, team: &Handle<StandardMaterial>, radius: f32) {
+        let kit = self.kit;
+        let warm = Color::srgb(1., 0.8, 0.35);
+        let green = Color::srgb(0.45, 1., 0.6);
+        match puff {
+            Puff::Work => {
+                self.dusty(at, 2);
+                self.sparks(at, 5);
+            }
+            Puff::Built => {
+                self.dusty(at, 6);
+                self.circle(at, warm, 2.2, 0.8, 0.);
+            }
+            Puff::Cleared => {
+                self.dusty(at, 5);
+                for index in 0..8 {
+                    let shape = (0.05 + 0.04 * self.roll(index, 39), 2.);
+                    let from = at + Vec3::Y * 0.2;
+                    let force = (0.5, 1.2 + self.roll(index, 40));
+                    self.throw(&kit.ball, &kit.soil, index, from, force, shape, 0.4);
+                }
+            }
+            Puff::Torn => {
+                self.dusty(at, 7);
+                self.rubble(at, team, 12);
+                self.shake.0 = (self.shake.0 + 0.3).min(1.);
+            }
+            Puff::Fixed => {
+                self.sparks(at, 12);
+                self.circle(at, green, 1.6, 0.7, 0.2);
+            }
+            Puff::Money(_) => {
+                for index in 0..6 {
+                    let force = (0.22 + 0.2 * self.roll(index, 41), 2. + self.roll(index, 42));
+                    let from = at + Vec3::Y * 0.7;
+                    let coin =
+                        self.throw(&kit.coin, &kit.gold, index, from, force, (1., 1.6), 0.02);
+                    self.delay(coin, index as f32 * 0.06);
+                }
+            }
+            Puff::Paid => self.circle(at, warm, 1.7, 0.6, 0.),
+            Puff::Out => {
+                self.dusty(at, 4);
+                self.circle(at, warm, 1.8, 0.7, 0.);
+            }
+            Puff::Upgraded => {
+                self.sparks(at, 14);
+                self.circle(at, warm, 2.4, 0.8, 0.);
+                self.circle(at, warm, 2.4, 0.8, 0.3);
+            }
+            Puff::Claimed | Puff::Taken => self.circle(at, warm, 2.2, 0.8, 0.),
+            Puff::Scan => {
+                for turn in 0..3 {
+                    let late = turn as f32 * 0.45;
+                    self.circle(at, green, 2. * radius + 1., 1.1, late);
+                }
+            }
+            Puff::Found => self.circle(at, Color::srgb(1., 0.4, 0.3), 1.8, 1.2, 0.),
         }
     }
 

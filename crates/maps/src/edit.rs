@@ -41,6 +41,12 @@ pub enum Edit {
         tile: Tile,
         unit: Unit,
     },
+    /// Puts a whole suggested start down, with the HQ on this tile and the rest around it.
+    Start {
+        tile: Tile,
+        seat: u8,
+        start: Suggested,
+    },
     /// Gives what stands on a tile to another seat, or buildings to nobody.
     Owner {
         tile: Tile,
@@ -79,6 +85,48 @@ pub enum Refusal {
     Name,
     /// There is nothing to give away.
     Nothing,
+    /// Too little free land around it.
+    Room,
+}
+
+/// What a seat can begin with (10.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Suggested {
+    Standard,
+    HqOnly,
+    Coastal,
+    Developed,
+}
+
+impl Suggested {
+    const ALL: [Self; 4] = [Self::Standard, Self::HqOnly, Self::Coastal, Self::Developed];
+
+    /// Those a match can hold.
+    pub fn ready() -> impl Iterator<Item = Self> {
+        let ready = |unit: &&str| READY_UNITS.contains(unit);
+        Self::ALL
+            .into_iter()
+            .filter(move |start| start.units().iter().all(|unit| ready(unit)))
+    }
+
+    /// Besides the HQ.
+    pub fn buildings(self) -> &'static [Kind] {
+        match self {
+            Self::Standard => &[Kind::Barracks, Kind::Factory],
+            Self::HqOnly => &[],
+            Self::Coastal => &[Kind::NavalYard, Kind::Barracks, Kind::Factory],
+            Self::Developed => &[Kind::Barracks, Kind::Factory, Kind::City, Kind::Refinery],
+        }
+    }
+
+    pub fn units(self) -> &'static [&'static str] {
+        match self {
+            Self::Standard => &["infantry", "infantry", "engineer"],
+            Self::HqOnly => &["engineer"],
+            Self::Coastal => &["lander", "infantry", "infantry", "engineer"],
+            Self::Developed => &["infantry", "infantry", "engineer", "humvee", "tank"],
+        }
+    }
 }
 
 /// Something that an edit took off the map because its tile no longer carries it.
@@ -279,6 +327,10 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
             map.units.insert(*tile, unit.clone());
             Ok(Vec::new())
         }
+        Edit::Start { tile, seat, start } => {
+            settle(map, data, *tile, *seat, *start)?;
+            Ok(Vec::new())
+        }
         Edit::Owner { tile, seat } => {
             if seat.is_some_and(|seat| seat >= map.seats) {
                 return Err(Refusal::Seat);
@@ -340,6 +392,59 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
             Ok(Vec::new())
         }
     }
+}
+
+/// Tiles that new things of a start may lie away from its HQ.
+const REACH: u32 = 7;
+
+/// Buildings keep a tile between each other, so units find a way out and through.
+fn settle(
+    map: &mut Map,
+    data: &Data,
+    tile: Tile,
+    seat: u8,
+    start: Suggested,
+) -> Result<(), Refusal> {
+    let own = |kind: &str| Building {
+        kind: kind.into(),
+        seat: Some(seat),
+    };
+    change(
+        map,
+        &Edit::Building {
+            tile,
+            building: own(HQ),
+        },
+        data,
+    )?;
+    let mut near: Vec<Tile> = map.tiles().map(|(tile, _)| tile).collect();
+    near.retain(|other| (1..=REACH).contains(&tile.distance(*other)));
+    near.sort_by_key(|other| (tile.distance(*other), other.y, other.x));
+    for kind in start.buildings() {
+        let building = own(kind.id());
+        let fits = |place: &&Tile| {
+            let free = |other: &Tile| other.distance(**place) >= 2;
+            can_build(map, **place, &building).is_ok()
+                && !map.units.contains_key(*place)
+                && map.buildings.keys().all(free)
+        };
+        let place = *near.iter().find(fits).ok_or(Refusal::Room)?;
+        map.buildings.insert(place, building);
+    }
+    for kind in start.units() {
+        let unit = Unit {
+            kind: (*kind).into(),
+            seat,
+        };
+        let fits = |place: &&Tile| {
+            !map.units.contains_key(*place)
+                && !map.buildings.contains_key(*place)
+                && can_stand(map, data, **place, &unit).is_ok()
+        };
+        let place = *near.iter().find(fits).ok_or(Refusal::Room)?;
+        map.units.insert(place, unit);
+    }
+    Ok(())
 }
 
 /// Whether this building may be put here now.
