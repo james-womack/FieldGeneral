@@ -26,7 +26,7 @@ fn noise(at: vec2<f32>, fine: f32) -> f32 {
     let place = at * fine;
     let cell = floor(place);
     let part = place - cell;
-    let ease = part * part * (3.0 - 2.0 * part);
+    let ease = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
     let round = ROUND * fine;
     let left = i32(cell.x - floor(cell.x / round) * round);
     let right = select(left + 1, 0, f32(left) + 1.0 >= round);
@@ -52,15 +52,34 @@ fn strength(shore: f32) -> f32 {
     return 0.11 * smoothstep(0.6, 2.6, shore);
 }
 
+/// Layers of noise that drift against each other, so no pattern shows, from 0 to 1.
 fn ripple(at: vec2<f32>) -> f32 {
     let time = sea.x;
-    let one = noise(at + vec2(0.0, 0.22 * time), 3.0);
-    let two = noise(at - vec2(0.0, 0.31 * time) + vec2(0.0, 17.0), 6.0);
-    return 0.65 * one + 0.35 * two;
+    // Bent by a slow, wide noise.
+    let bent = at + 0.35 * vec2(noise(at + vec2(0.0, 0.07 * time), 1.0), noise(at + vec2(0.0, 31.0), 1.0));
+    let one = noise(bent + vec2(0.0, 0.2 * time), 2.0);
+    let two = noise(bent - vec2(0.0, 0.27 * time) + vec2(0.0, 17.0), 5.0);
+    let three = noise(bent + vec2(0.0, 0.36 * time) + vec2(0.0, 5.0), 11.0);
+    return 0.5 * one + 0.32 * two + 0.18 * three;
 }
 
 fn height(at: vec2<f32>, shore: f32) -> f32 {
-    return swell(at) * strength(shore) + ripple(at) * 0.05 * smoothstep(0.0, 0.5, shore);
+    return swell(at) * strength(shore) + ripple(at) * mix(0.035, 0.085, smoothstep(0.0, 1.5, shore));
+}
+
+/// Torn, soft patches, from 0 to 1.
+fn torn(at: vec2<f32>) -> f32 {
+    return 0.45 * noise(at, 4.0) + 0.33 * noise(at + vec2(0.0, 9.0), 9.0)
+        + 0.22 * noise(at + vec2(0.0, 23.0), 19.0);
+}
+
+/// Light that the waves gather on the bed.
+fn caustics(at: vec2<f32>) -> f32 {
+    let time = sea.x;
+    let bent = at + 0.3 * vec2(ripple(at), ripple(at + vec2(0.0, 40.0)));
+    let one = abs(noise(bent + vec2(0.0, 0.13 * time), 3.0) - 0.5);
+    let two = abs(noise(bent - vec2(0.0, 0.17 * time) + vec2(0.0, 13.0), 4.0) - 0.5);
+    return exp(-9.0 * (one + two));
 }
 
 @vertex
@@ -86,7 +105,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let wide = smoothstep(0.6, 2.6, shore);
     let wave = swell(at);
 
-    let step = 0.05;
+    let step = 0.035;
     let here = height(at, shore);
     let slope = vec2(
         height(at + vec2(step, 0.0), shore) - here,
@@ -94,45 +113,45 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     ) / step;
     let normal = normalize(vec3(-slope.x, 1.0, -slope.y));
 
-    // From clear shallows to dark depths.
-    let shallow = vec3(0.13, 0.45, 0.46);
-    let middle = vec3(0.035, 0.235, 0.36);
-    let deep = vec3(0.012, 0.085, 0.19);
-    var color = mix(shallow, middle, smoothstep(0.0, 0.9, shore));
-    color = mix(color, deep, smoothstep(0.8, 3.4, shore));
-    // Crests let light through and troughs are dark.
-    color *= 1.0 + 0.3 * (ripple(at) - 0.5) - 0.35 * wide * smoothstep(0.0, -0.75, wave);
-    color = mix(color, middle * 1.5, 0.75 * wide * smoothstep(0.0, 0.95, wave));
-    var alpha = mix(0.32, 0.95, smoothstep(0.0, 1.9, shore));
+    // Water swallows red first and blue last, so its color follows the depth without a border.
+    let depth = 0.62 * (1.0 - exp(-0.75 * shore)) + 0.03 * wide * wave;
+    let left = exp(-max(depth, 0.0) * vec3(11.0, 4.6, 3.4));
+    var color = mix(vec3(0.008, 0.07, 0.165), vec3(0.2, 0.46, 0.44), left);
+    // Light shines through crests, and troughs are dark.
+    color *= 1.0 + 0.25 * (ripple(at) - 0.5) - 0.3 * wide * smoothstep(0.1, -0.75, wave);
+    color += vec3(0.02, 0.13, 0.15) * wide * smoothstep(-0.1, 0.95, wave);
+    var alpha = 1.0 - exp(-4.6 * max(depth, 0.0));
 
-    // A net of light on the bed where it is shallow.
-    let web = 1.0 - abs(2.0 * noise(at + 0.2 * vec2(0.0, time) + 0.25 * ripple(at), 4.0) - 1.0);
-    let light = pow(web, 7.0) * (1.0 - smoothstep(0.15, 1.1, shore));
-    color += vec3(0.3, 0.42, 0.36) * light * 0.5;
-    alpha += 0.25 * light;
+    let light = caustics(at) * exp(-1.9 * shore) * smoothstep(0.0, 0.25, shore);
+    color += vec3(0.42, 0.5, 0.4) * light * 0.45;
+    alpha += 0.22 * light;
 
-    // Foam laps at the shore, and thin lines roll in toward it.
-    let rough = noise(at + vec2(0.0, 0.1 * time), 7.0);
-    let edge = shore + 0.05 * (rough - 0.5) + 0.018 * sin(0.9 * time + 9.0 * noise(at, 1.0));
-    var foam = 1.0 - smoothstep(0.03, 0.075, edge);
-    let line = abs(fract(1.7 * shore + 0.13 * time + 0.35 * noise(at, 1.0)) - 0.5);
-    foam += smoothstep(0.44, 0.49, line) * smoothstep(0.35, 0.6, rough) * 0.55
-        * (1.0 - smoothstep(0.15, 0.85, shore));
+    // A thin film of water runs up the shore and back, and leaves lace behind.
+    let tear = torn(at + vec2(0.0, 0.06 * time));
+    let wash = 0.09 + 0.05 * sin(0.8 * time + 7.0 * noise(at, 1.0));
+    var foam = 0.85 * exp(-pow(shore / wash, 2.0)) * smoothstep(0.25, 0.7, tear + 0.15);
+    // Low waves break on their way in and fade.
+    let phase = fract(0.09 * time + 0.8 * shore + 0.5 * noise(at, 1.0));
+    let breaker = exp(-pow((phase - 0.5) / 0.09, 2.0));
+    foam += 0.4 * breaker * smoothstep(0.42, 0.75, tear) * smoothstep(0.08, 0.3, shore) * exp(-1.6 * shore);
     // Thin torn white along the highest crests.
-    let torn = noise(at + vec2(0.0, 0.05 * time), 13.0);
-    let crest = wave + 0.35 * (rough - 0.5);
-    foam += smoothstep(0.7, 0.95, crest) * smoothstep(0.45, 0.8, torn) * 0.5 * wide;
+    let crest = smoothstep(0.55, 1.05, wave + 0.5 * (noise(at, 2.0) - 0.5));
+    foam += 0.55 * crest * smoothstep(0.5, 0.78, tear) * wide;
     foam = clamp(foam, 0.0, 1.0);
-    color = mix(color, vec3(0.8, 0.88, 0.88), foam);
+    color = mix(color, vec3(0.82, 0.88, 0.88), foam);
     alpha = clamp(max(alpha, foam * 0.9), 0.0, 1.0);
 
     var input = pbr_input_from_standard_material(in, is_front);
     input.material.base_color = vec4(color, alpha);
-    input.material.perceptual_roughness = mix(0.24, 0.8, foam);
+    input.material.perceptual_roughness = mix(0.2, 0.8, foam);
     input.world_normal = normal;
     input.N = normal;
     var out: FragmentOutput;
     out.color = apply_pbr_lighting(input);
+    // The flatter the look at a wave, the more sky it mirrors.
+    let glance = pow(1.0 - clamp(dot(normal, input.V), 0.0, 1.0), 4.0);
+    let sky = vec3(0.5, 0.68, 0.85) * (0.05 + 1.5 * glance) * (1.0 - foam);
+    out.color = vec4(out.color.rgb + sky * 0.5 * smoothstep(0.0, 0.5, shore), out.color.a);
     out.color = main_pass_post_lighting_processing(input, out.color);
     return out;
 }
