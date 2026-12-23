@@ -6,6 +6,7 @@
 //! Kinds of picture: `teams` (two teams), `clips` (frames of every clip), `zoom` (match size, all
 //! four diagonals, beside the Abrams), `family` (all given models on one sheet).
 
+mod board;
 mod save;
 
 use std::{
@@ -212,7 +213,8 @@ fn main() {
         files: vec![],
         graphs: default(),
     })
-    .add_systems(Startup, prepare)
+    .add_systems(Startup, (prepare, board::prepare))
+    .add_systems(Update, board::lay)
     .add_systems(Last, pace)
     .add_systems(Update, (connect, dress, animate).chain());
     if words.first().is_some_and(|word| word == "--save") {
@@ -221,9 +223,7 @@ fn main() {
     } else {
         let current = words.first().map_or(0, |id| {
             let catalog = app.world().resource::<Catalog>();
-            catalog
-                .index(id)
-                .unwrap_or_else(|| panic!("no model {id}"))
+            catalog.index(id).unwrap_or_else(|| panic!("no model {id}"))
         });
         app.insert_resource(Show {
             current,
@@ -439,8 +439,8 @@ fn stage(
 ) {
     commands.spawn((Camera3d::default(), Transform::default()));
     let tile = meshes.add(Plane3d::default().mesh().size(1., 1.));
-    let shades = [[190, 201, 158], [180, 192, 148]]
-        .map(|[r, g, b]| materials.add(Color::srgb_u8(r, g, b)));
+    let shades =
+        [[190, 201, 158], [180, 192, 148]].map(|[r, g, b]| materials.add(Color::srgb_u8(r, g, b)));
     for x in -12..=12_i32 {
         for z in -12..=12_i32 {
             commands.spawn((
@@ -469,7 +469,14 @@ fn button(press: Press, text: &str) -> impl Bundle {
         ..default()
     };
     let back = BackgroundColor(Color::srgb_u8(52, 72, 98));
-    (Button, ActivateOnPress, press, node, back, children![label(text)])
+    (
+        Button,
+        ActivateOnPress,
+        press,
+        node,
+        back,
+        children![label(text)],
+    )
 }
 
 /// Rebuilds the models and the panel when another model is chosen.
@@ -546,7 +553,12 @@ fn change(
         padding: UiRect::axes(px(14), px(8)),
         ..default()
     };
-    commands.spawn((Panel, BackgroundColor(PAPER), hints, children![label(HINTS)]));
+    commands.spawn((
+        Panel,
+        BackgroundColor(PAPER),
+        hints,
+        children![label(HINTS)],
+    ));
 }
 
 /// The place of a unit on a building's tile.
@@ -732,7 +744,10 @@ fn flash(
         Some(playing.seek_time())
     });
     let count = show.flashed;
-    let due = weapon.shots.get(count).is_some_and(|shot| clock >= Some(*shot));
+    let due = weapon
+        .shots
+        .get(count)
+        .is_some_and(|shot| clock >= Some(*shot));
     if rig.shown == actor.clip && due {
         let muzzle = &weapon.muzzles[count % weapon.muzzles.len()];
         if let Some(Ok(at)) = rig.names.get(muzzle).map(|it| places.get(*it)) {

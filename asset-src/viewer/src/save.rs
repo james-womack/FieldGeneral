@@ -10,7 +10,11 @@ use bevy::{
     },
 };
 
-use crate::{Actor, Catalog, Entry, Rig, guest};
+use crate::{
+    Actor, Catalog, Entry, Rig,
+    board::{Land, Patch, SAMPLE},
+    guest,
+};
 
 #[derive(Resource)]
 pub struct Job {
@@ -65,11 +69,7 @@ fn lift(entry: &Entry, clip: &str) -> f32 {
 }
 
 fn plan(kind: &str, ids: &[String], catalog: &Catalog) -> Sheet {
-    let index = |id: &String| {
-        catalog
-            .index(id)
-            .unwrap_or_else(|| panic!("no model {id}"))
-    };
+    let index = |id: &String| catalog.index(id).unwrap_or_else(|| panic!("no model {id}"));
     let mut cells = vec![];
     let mut names = vec![];
     match kind {
@@ -139,13 +139,45 @@ fn plan(kind: &str, ids: &[String], catalog: &Catalog) -> Sheet {
                 columns,
                 rows: ids.len().div_ceil(columns),
                 zoom: 150.,
-                cell: if sites { Vec2::splat(1.45) } else { Vec2::new(1.12, 1.05) },
+                cell: if sites {
+                    Vec2::splat(1.45)
+                } else {
+                    Vec2::new(1.12, 1.05)
+                },
                 names,
                 left: 0.,
             }
         }
         _ => panic!("kinds are teams, clips, zoom and family"),
     }
+}
+
+/// Units and buildings on the sample patch: model, tile and quarter turns.
+const BOARD: [(&str, i32, i32, f32); 20] = [
+    ("tank", 3, 2, 0.),
+    ("infantry", 1, 3, 0.),
+    ("hq", 2, 9, 0.),
+    ("sniper", 4, 0, 0.),
+    ("engineer", 4, 3, 3.),
+    ("humvee", 5, 8, 2.),
+    ("stealth_fighter", 9, 5, 0.),
+    ("helicopter", 8, 2, 2.),
+    ("battle_tank", 10, 8, 2.),
+    ("mortar", 7, 1, 0.),
+    ("rocket_man", 10, 0, 3.),
+    ("machine_gunner", 4, 7, 0.),
+    ("barracks", 0, 7, 0.),
+    ("airfield", 9, 9, 0.),
+    ("factory", 5, 9, 0.),
+    ("gun_boat", 5, 6, 0.),
+    ("destroyer", 1, 11, 0.),
+    ("oil_well", 10, 10, 0.),
+    ("artillery", 8, 4, 2.),
+    ("howitzer", 2, 1, 3.),
+];
+
+fn target(size: UVec2) -> Image {
+    Image::new_target_texture(size.x, size.y, TextureFormat::Rgba8UnormSrgb, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -155,6 +187,8 @@ pub fn step(
     catalog: Res<Catalog>,
     actors: Query<Has<Rig>, With<Actor>>,
     props: Query<Entity, With<Prop>>,
+    patches: Query<(), (With<Patch>, Without<Children>)>,
+    land: Res<Land>,
     shots: Query<(), With<Screenshot>>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -163,7 +197,7 @@ pub fn step(
 ) {
     let family = job.kind == "family";
     if job.wait > 0 {
-        if actors.iter().any(|ready| !ready) {
+        if actors.iter().any(|ready| !ready) || !patches.is_empty() {
             return;
         }
         job.wait += 1;
@@ -171,7 +205,11 @@ pub fn step(
         let ready = if job.next == 0 { 200 } else { 100 };
         if job.wait == ready {
             let name = if family { "family" } else { &job.ids[job.next] };
-            let suffix = if job.kind == "teams" { "bevy" } else { &job.kind };
+            let suffix = if job.kind == "teams" {
+                "bevy"
+            } else {
+                &job.kind
+            };
             let folder = job.folder.replace("{id}", name);
             commands
                 .spawn(Screenshot::image(job.target.clone()))
@@ -195,6 +233,40 @@ pub fn step(
         return;
     }
     job.wait = 1;
+    if job.kind == "board" {
+        // Here the names are seeds.
+        let patch = Patch {
+            seed: job.ids[job.next].parse().expect("a seed"),
+            ..SAMPLE
+        };
+        job.target = images.add(target(UVec2::new(1500, 1000)));
+        commands.spawn((
+            Prop,
+            Camera3d::default(),
+            DebandDither::Disabled,
+            Projection::Perspective(PerspectiveProjection {
+                fov: 0.5,
+                ..default()
+            }),
+            RenderTarget::Image(job.target.clone().into()),
+            Transform::from_xyz(12.5, 15., 12.5).looking_at(Vec3::new(0.7, 0., 0.7), Vec3::Y),
+        ));
+        for (n, &(id, x, z, turn)) in BOARD.iter().enumerate() {
+            let Some(index) = catalog.index(id) else {
+                continue;
+            };
+            let entry = &catalog.entries[index];
+            let at = patch.place(&land, x, z) + Vec3::Y * lift(entry, "") * 2.;
+            let place = Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(turn * std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::splat(entry.scale));
+            let mut actor = Actor::new(index, n % 4);
+            actor.at = Some(0.);
+            commands.spawn((Prop, actor, place, Visibility::default()));
+        }
+        commands.spawn((Prop, patch, Transform::default(), Visibility::default()));
+        return;
+    }
     let ids = if family {
         job.ids.clone()
     } else {
@@ -260,9 +332,8 @@ pub fn step(
         (Vec2::new(1200., 720.), place, Projection::Perspective(view))
     };
     let size = size.as_uvec2();
-    let format = TextureFormat::Rgba8UnormSrgb;
-    job.target = images.add(Image::new_target_texture(size.x, size.y, format, None));
-    let target = RenderTarget::Image(job.target.clone().into());
+    job.target = images.add(target(size));
+    let onto = RenderTarget::Image(job.target.clone().into());
     let eye = commands
         .spawn((
             Prop,
@@ -270,7 +341,7 @@ pub fn step(
             // Dithering would make the files several times larger.
             DebandDither::Disabled,
             projection,
-            target,
+            onto,
             place,
         ))
         .id();
