@@ -535,16 +535,44 @@ const NARROW: f32 = 1000.;
 pub fn arrange(
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut panels: Query<(&Panel, &mut Node)>,
+    mut panels: Query<(&Panel, &mut Node, &ComputedNode)>,
 ) {
     let width = window.width() / scale.0;
     let (left, right, corner) = beside(width);
     let timer = beside_timeline(width);
-    for (panel, mut node) in &mut panels {
+    // Where the buttons have no room beside the card, they stay above it, however high it is, and
+    // the notices keep to their left.
+    let above = corner > 8.;
+    let high = |which: fn(&Panel) -> bool| {
+        let panel = panels.iter().find(|(panel, ..)| which(panel));
+        panel.map_or(0., |(.., it)| it.size().y * it.inverse_scale_factor())
+    };
+    let bar = high(|panel| matches!(panel, Panel::Top)) + 12.;
+    let corner = if above {
+        let free = window.height() / scale.0 - bar - high(|panel| matches!(panel, Panel::Corner));
+        (high(|panel| matches!(panel, Panel::Card)) + 16.).min(free)
+    } else {
+        corner
+    };
+    for (panel, mut node, _) in &mut panels {
         let wanted = match panel {
             Panel::Top => (px(timer.0), px(timer.1), Val::Auto),
             Panel::Card => (px(left), px(right), px(8)),
             Panel::Corner => (Val::Auto, px(8), px(corner)),
+            Panel::Notes => {
+                let (right, top, most) = match above {
+                    true => (
+                        px(BUTTONS),
+                        px(bar),
+                        px((width - BUTTONS - timer.0 - 8.).clamp(120., 300.)),
+                    ),
+                    false => (px(8), px(112), px(300)),
+                };
+                if (node.right, node.top, node.max_width) != (right, top, most) {
+                    (node.right, node.top, node.max_width) = (right, top, most);
+                }
+                continue;
+            }
             _ => continue,
         };
         if (node.left, node.right, node.bottom) != wanted {
@@ -552,6 +580,9 @@ pub fn arrange(
         }
     }
 }
+
+/// Room for the buttons beside the notices on narrow windows.
+const BUTTONS: f32 = 310.;
 
 pub fn compass(
     rig: Res<Rig>,
@@ -2432,6 +2463,11 @@ pub fn card(
     now.tight = tight(&window, &scale);
     now.speed = matches!(now.go_on, Some((false, _))).then_some(settings.speed);
     now.waypoint &= art.pad;
+    // The land gives way to what can be done.
+    if now.tight && !(now.preview.is_empty() && now.offers.is_empty()) {
+        now.land.clear();
+        now.stats.truncate(3);
+    }
     let over = buttons.iter().find(|(does, hovered)| {
         // Whatever a mouse shows by pointing, the focus shows as well.
         hovered.0 || focus.at == Some(does.0)

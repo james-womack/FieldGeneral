@@ -295,6 +295,8 @@ pub fn take(
         for side in sides {
             wanted.extend(all.clone().map(|kind| (kind, Some(side), Terrain::Plains)));
         }
+        let neutral = Building::ALL.into_iter().filter(|it| *it != Building::Hq);
+        wanted.extend(neutral.map(|it| (Kind::Building(it), None, Terrain::Plains)));
         data = Some(bench.data());
     } else if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
         wanted = in_match(screen, info);
