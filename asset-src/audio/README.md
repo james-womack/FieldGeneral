@@ -15,6 +15,8 @@ Scripts make every file in `assets/audio`. Nothing is recorded, and nothing is t
 2. Set `AUDIO_TOOLS` to that folder.
 3. Run `python music.py`, `python effects.py` and, with Piper's Python, `python voices.py`. Words after the name limit it to matching files, such as `python music.py kalinka`.
 
+`music.py` plays every instrument by itself, measures it strain by strain as the ear hears it, and sets it to the level of its part, listed at the top of the script. `--report` prints the levels before and after. All marches end up equally loud.
+
 `music.py` and `effects.py` give the same sound every time. `voices.py` speaks each line a little differently, so listen before you replace one.
 
 ## Rules for new audio

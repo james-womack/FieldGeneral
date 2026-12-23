@@ -171,6 +171,7 @@ Requested after stage 2: the instruments of the [marches](../../asset-src/audio/
 - Render each instrument by itself, measure its loudness as the ear hears it, and set its level for its part: melody in front, countermelody just behind, then chords and bass, with drums carrying the beat without covering anything.
 - No instrument jumps out or disappears, above all piccolo, glockenspiel, whistle, cymbals and tuba. Keep the planned difference between quiet and loud strains.
 - Then even out the tracks among each other, so changing from one to the next needs no volume change. No track clips.
+- **Done 2026-12-23** The owner compared two tracks and accepted the balance for all. The marches are within 0.1 LUFS of each other and none clips.
 - Do it in `music.py` for every track and short piece. Record the measured levels before and after, and let the owner compare two tracks before making all of them.
 
 ### Before and after

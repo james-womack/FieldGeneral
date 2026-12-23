@@ -30,6 +30,23 @@ def read_wav(path):
         return data.reshape(-1, file.getnchannels()).T, file.getframerate()
 
 
+def loudness(sound, gate=-12):
+    """How loud it is to the ear while it sounds, in LUFS: weighted by pitch as in ITU-R BS.1770, silence left out."""
+    sound = np.atleast_2d(sound)
+    heard = np.fft.rfft(sound, axis=1)
+    f = np.maximum(np.fft.rfftfreq(sound.shape[1], 1 / RATE), 1e-3)
+    s = 1j * f
+    low = s ** 2 / (s ** 2 + s * 38.1 / 0.5 + 38.1 ** 2)
+    shelf = (1.585 * s ** 2 + s * 1682 / 0.7072 * 1.26 + 1682. ** 2) / (s ** 2 + s * 1682 / 0.7072 + 1682. ** 2)
+    sound = np.fft.irfft(heard * low * shelf, sound.shape[1], axis=1)
+    step = RATE // 10
+    power = (sound[:, :sound.shape[1] // step * step] ** 2).reshape(sound.shape[0], -1, step).mean(axis=2).sum(axis=0)
+    if not len(power) or power.max() < 1e-10:
+        return -100.
+    loud = power[power > np.quantile(power, 0.95) * 10 ** (gate / 10)]
+    return -0.691 + 10 * np.log10(loud.mean())
+
+
 def encode(wav, name, filters='anull', quality=4, channels=1):
     """Writes assets/audio/<name>.ogg, the same bytes each time."""
     out = OUT / f'{name}.ogg'

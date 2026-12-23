@@ -11,7 +11,11 @@ import subprocess
 import sys
 import tempfile
 
-from common import TOOLS, encode
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+
+from common import RATE, TOOLS, encode, loudness, read_wav, write_wav
 
 TICKS = 480
 STEPS = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
@@ -19,6 +23,10 @@ TRUMPET, TROMBONE, TUBA, HORN, SAX, CLARINET, PICCOLO, WHISTLE, GLOCK, BASSOON =
     56, 57, 58, 60, 65, 71, 72, 78, 9, 70)
 KICK, SNARE, RIM, CRASH, SPLASH, RIDE = 36, 38, 37, 49, 55, 51
 DRUMS = 9
+# How far behind the melody each part plays, in decibels as the ear hears it. High ornaments stay lighter.
+PARTS = dict(melody=0, counter=-4, ornament=-7, bass=-7, chords=-9, kick=-9, snare=-10, ride=-19, crash=-9)
+# Within a part, those who double the leading trumpet stand a little behind it.
+DOUBLES = {CLARINET: -4, SAX: -4, PICCOLO: -8, GLOCK: -9, BASSOON: -3}
 SHAPES = {'': (0, 4, 7), 'm': (0, 3, 7), '7': (0, 4, 10), 'm7': (0, 3, 10), 'o': (0, 3, 6)}
 
 
@@ -32,42 +40,53 @@ def pitch(name):
 
 class Band:
     def __init__(self, tempo, seed):
-        self.tempo, self.events, self.odd = tempo, [], random.Random(seed)
-        self.channels, self.at, self.off = {}, 0., 0.5
+        self.tempo, self.odd = tempo, random.Random(seed)
+        # What each player of each part plays, to be heard and set by itself.
+        self.players, self.at, self.off = {}, 0., 0.5
+        # Where each strain starts, and how loud its melody is meant to be.
+        self.strains, self.tunes = [[0., None]], 0
         self.speeds = [(0., tempo)]
 
-    def channel(self, player, pan, loud):
-        key = (player, pan)
-        if key not in self.channels:
-            number = len(self.channels)
-            number += number >= DRUMS
-            self.channels[key] = number
+    def channel(self, player, pan, part):
+        key = (part, player, pan)
+        if key not in self.players:
             # Nobody in a band is quite in tune.
             bend = 8192 + self.odd.randint(-260, 260)
-            for data in (bytes([0xC0 | number, player]), bytes([0xB0 | number, 10, pan]),
-                         bytes([0xB0 | number, 91, 58]), bytes([0xE0 | number, bend & 127, bend >> 7])):
-                self.events.append((0, 0, data))
-        return self.channels[key]
+            self.players[key] = [(0, 0, data) for data in (
+                bytes([0xC0, player]), bytes([0xB0, 10, pan]), bytes([0xB0, 91, 58]), bytes([0xE0, bend & 127, bend >> 7]))]
+        return key
 
     def note(self, channel, key, at, length, loud):
         late = self.odd.gauss(0, 0.012)
         loud = max(20, min(127, int(loud + self.odd.gauss(0, 5))))
         start = max(0, int((self.at + at + late) * TICKS))
         end = max(start + 20, int((self.at + at + late + length) * TICKS))
-        self.events.append((start, 2, bytes([0x90 | channel, key, loud])))
-        self.events.append((end, 1, bytes([0x80 | channel, key, 0])))
+        number, events = 0, None
+        if channel == DRUMS:
+            part = {KICK: 'kick', 41: 'kick', 43: 'kick', 45: 'kick', SNARE: 'snare', RIM: 'snare', RIDE: 'ride'}.get(key, 'crash')
+            number, events = DRUMS, self.players.setdefault((part, DRUMS, 64), [])
+        else:
+            events = self.players[channel]
+        events.append((start, 2, bytes([0x90 | number, key, loud])))
+        events.append((end, 1, bytes([0x80 | number, key, 0])))
 
     def speed(self, tempo):
         self.speeds.append((self.at, tempo))
 
-    def seconds(self):
+    def seconds(self, until=None):
+        until = self.at if until is None else until
         ends = [at for at, _ in self.speeds[1:]] + [self.at]
-        return sum((end - at) * 60 / tempo for (at, tempo), end in zip(self.speeds, ends))
+        return sum(max(0, min(end, until) - at) * 60 / tempo for (at, tempo), end in zip(self.speeds, ends))
 
     def tune(self, bars, players, loud, short=0.82, up=0, unit=1.):
         """`players` are (instrument, pan, octaves up)."""
+        # The first tune of a strain is its melody.
+        part = 'melody' if self.tunes == 0 else 'ornament' if {it[0] for it in players} <= {PICCOLO, GLOCK} else 'counter'
+        self.tunes += 1
+        if part == 'melody':
+            self.strains[-1][1] = loud
         for player, pan, octave in players:
-            channel, at = self.channel(player, pan, loud), 0.
+            channel, at = self.channel(player, pan, part), 0.
             for bar in bars:
                 for word in bar.split():
                     name, length = word.split(':')
@@ -84,12 +103,12 @@ class Band:
             shape, low = SHAPES[chord[len(root):]], pitch(root + '2') + up
             low -= 12 if low > pitch('G2') else 0
             if bass:
-                tuba = self.channel(TUBA, 64, loud)
+                tuba = self.channel(TUBA, 64, 'bass')
                 self.note(tuba, low, bar * 2, 0.55, loud + 10)
                 fifth = low + (7 if low < pitch('C2') else -5)
                 self.note(tuba, fifth, bar * 2 + 1, 0.5, loud + 2)
             for player, pan in pah:
-                channel = self.channel(player, pan, loud)
+                channel = self.channel(player, pan, 'chords')
                 for step in shape:
                     key = low + 24 + step
                     key -= 12 if key > pitch('A4') else 0
@@ -119,11 +138,13 @@ class Band:
 
     def go(self, bars):
         self.at += bars * 2
+        self.strains.append([self.at, None])
+        self.tunes = 0
 
-    def save(self, path):
+    def save(self, path, events):
         data, last = bytearray(), 0
         tempos = [(int(at * TICKS), -1, b'\xff\x51\x03' + int(60e6 / tempo).to_bytes(3, 'big')) for at, tempo in self.speeds]
-        for at, _, message in sorted(tempos + self.events, key=lambda it: it[:2]):
+        for at, _, message in sorted(tempos + events, key=lambda it: it[:2]):
             wait, last = at - last, at
             parts = [wait & 127]
             while wait := wait >> 7:
@@ -648,33 +669,87 @@ def ready(band):
     band.go(1)
 
 
-PIECES = [('music/boots-and-brass', boots_and_brass, 118, -17), ('music/long-road-home', long_road_home, 106, -19),
-          ('music/supply-line-stroll', supply_line_stroll, 98, -19), ('music/yankee-rolls-out', yankee_rolls_out, 112, -19), ('music/kalinka-express', kalinka_express, 92, -19),
-          ('music/jasmine-parade', jasmine_parade, 100, -19), ('music/miyasan-steps-up', miyasan_steps_up, 112, -19),
-          ('music/tipperary-tramp', tipperary_tramp, 112, -19), ('music/glory-on-parade', glory_on_parade, 108, -19),
-          ('music/marseillaise-marches-on', marseillaise_marches_on, 112, -19),
+PIECES = [('music/boots-and-brass', boots_and_brass, 118, -18), ('music/long-road-home', long_road_home, 106, -18),
+          ('music/supply-line-stroll', supply_line_stroll, 98, -18), ('music/yankee-rolls-out', yankee_rolls_out, 112, -18), ('music/kalinka-express', kalinka_express, 92, -18),
+          ('music/jasmine-parade', jasmine_parade, 100, -18), ('music/miyasan-steps-up', miyasan_steps_up, 112, -18),
+          ('music/tipperary-tramp', tipperary_tramp, 112, -18), ('music/glory-on-parade', glory_on_parade, 108, -18),
+          ('music/marseillaise-marches-on', marseillaise_marches_on, 112, -18),
           ('music/victory', victory, 112, -16),
           ('music/defeat', defeat, 76, -17), ('alert/your-turn', your_turn, 128, -17), ('menu/ready', ready, 120, -17)]
 
 
+def play(band, events, folder, number):
+    """One player alone, in the same hall."""
+    midi, wav = folder / f'{number}.mid', folder / f'{number}.wav'
+    band.save(midi, events)
+    subprocess.run(['fluidsynth', '-ni', '-q', '-g', '0.45', '-r', str(RATE), '-o', 'synth.reverb.room-size=0.55',
+                    '-o', 'synth.reverb.level=0.5', '-o', 'synth.chorus.active=0', '-a', 'file', '-F', str(wav),
+                    str(TOOLS / 'FluidR3_GM.sf2'), str(midi)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return read_wav(wav)[0]
+
+
+def mix(band, sounds, report):
+    """Sets every player to the level of the part, strain by strain."""
+    length = int((band.seconds() + 1.2) * RATE)
+    sounds = {key: np.pad(sound[:, :length], ((0, 0), (0, max(0, length - sound.shape[1])))) for key, sound in sounds.items()}
+    starts = [int(band.seconds(at) * RATE) for at, _ in band.strains]
+    levels = {key: np.zeros(len(starts)) for key in sounds}
+    ends = starts[1:] + [length]
+    meant = 90
+    for index, (start, end) in enumerate(zip(starts, ends)):
+        if end - start < RATE // 2 or index == len(starts) - 1:
+            for level in levels.values():
+                level[index] = level[index - 1] if index else 1
+            continue
+        meant = band.strains[index][1] or meant
+        whole = -20 + (meant - 95) * 0.22
+        # Whoever only rings on from the strain before keeps their level.
+        first, last = (int(band.strains[at][0] * TICKS) - 40 for at in (index, index + 1))
+        plays = lambda key: any(rank == 2 and first <= at < last for at, rank, _ in band.players[key])
+        heard = {key: loudness(sound[:, start:end]) if plays(key) else -100 for key, sound in sounds.items()}
+        for key, now in heard.items():
+            part, player, _ = key
+            if now < -65:
+                levels[key][index] = levels[key][index - 1] if index else 1
+                continue
+            # Players of one part share its level.
+            rank = lambda it: DOUBLES.get(it[1], 0) if part in ('melody', 'counter') else 0
+            same = [it for it in heard if it[0] == part and heard[it] >= -65]
+            best = max(map(rank, same))
+            shared = 10 * np.log10(sum(10 ** ((rank(it) - best) / 10) for it in same))
+            wanted = whole + PARTS[part] + rank(key) - best - shared
+            levels[key][index] = 10 ** ((wanted - now) / 20)
+            report.append((index, part, player, now - whole, wanted - whole))
+    total = np.zeros((2, length))
+    for key, sound in sounds.items():
+        # Changes take a tenth of a second.
+        line = np.interp(np.arange(length), [at + side for at in starts for side in (0, RATE // 10)],
+                         [level for index in range(len(starts)) for level in (levels[key][max(0, index - 1)], levels[key][index])])
+        total += sound * line
+    return total
+
+
 def main(only):
-    sound_font = TOOLS / 'FluidR3_GM.sf2'
     for index, (name, piece, tempo, loud) in enumerate(PIECES):
         if only and not any(word in name for word in only):
             continue
         band = Band(tempo, index)
         piece(band)
-        with tempfile.TemporaryDirectory() as folder:
-            midi, wav = pathlib.Path(folder) / 'a.mid', pathlib.Path(folder) / 'a.wav'
-            band.save(midi)
-            subprocess.run(['fluidsynth', '-ni', '-q', '-g', '0.45', '-r', '44100', '-o', 'synth.reverb.room-size=0.55',
-                            '-o', 'synth.reverb.level=0.5', '-o', 'synth.chorus.active=0', '-F', str(wav),
-                            str(sound_font), str(midi)], check=True, stdout=subprocess.DEVNULL)
-            end = band.seconds() + 1.2
-            tidy = f'atrim=0:{end},loudnorm=I={loud}:TP=-1.5:LRA=11,alimiter=limit=0.8:level=0,afade=t=out:st={end - 0.8}:d=0.8'
+        with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(8) as pool:
+            folder, report = pathlib.Path(folder), []
+            jobs = [pool.submit(play, band, events, folder, number) for number, events in enumerate(band.players.values())]
+            total = mix(band, dict(zip(band.players, (job.result() for job in jobs))), report)
+            total *= 10 ** ((loud - loudness(total, gate=-10)) / 20)
+            wav, end = folder / 'a.wav', total.shape[1] / RATE
+            write_wav(wav, total * 0.5)
+            # The limiter only catches single drum strokes.
+            tidy = f'volume=2,alimiter=limit=0.8:level=0:attack=2:release=60,afade=t=out:st={end - 0.8}:d=0.8'
             encode(wav, name, tidy, quality=2, channels=2)
-        print(name, round(end), 's', flush=True)
+        if '--report' in sys.argv:
+            for row in report:
+                print('strain %d %-8s %3d was %+6.1f now %+6.1f' % row)
+        print(name, round(end), 's', f'peak before limiting {20 * np.log10(np.abs(total).max()):+.1f} dB', flush=True)
 
 
 if __name__ == '__main__':
-    main(sys.argv[1:])
+    main([word for word in sys.argv[1:] if not word.startswith('--')])
