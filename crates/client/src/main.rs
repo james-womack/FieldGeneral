@@ -1,6 +1,7 @@
 //! The game's window (13.42). It draws what the player's view says and sends orders. It holds no
 //! rules and cannot name the true match state.
 
+mod blast;
 mod board;
 mod camera;
 mod cast;
@@ -128,12 +129,13 @@ fn main() {
         .init_resource::<portrait::Portraits>()
         .init_resource::<Desk>()
         .init_resource::<Rig>()
+        .init_resource::<blast::Shake>()
         .add_observer(interface::pressed)
         .add_systems(
             Startup,
             (
                 camera::setup,
-                board::setup,
+                (blast::setup, board::setup),
                 interface::setup,
                 (cast::setup, water::setup, title::setup).chain(),
                 portrait::setup,
@@ -151,13 +153,14 @@ fn main() {
                 play,
                 (
                     camera::glide,
+                    camera::blur,
                     board::terrain,
                     board::models,
                     board::effects,
                     overlay::draw,
                 ),
                 (land::gather, title::spread, water::flow).chain(),
-                (title::play, title::fire).chain(),
+                (title::play, title::fire, title::shell, blast::live).chain(),
                 (portrait::take, portrait::frame).chain(),
                 (cast::dress, cast::perform, cast::smoke).chain(),
                 (

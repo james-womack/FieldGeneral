@@ -195,6 +195,8 @@
     group_accessibility: "Accessibility",
     menu_portraits: "Portraits in the timeline",
     menu_fullscreen: "Fullscreen",
+    menu_shake: "Explosions shake the screen",
+    menu_blur: "Blur the match behind the menu",
     menu_moving: "Moving menu background",
     menu_edge: "Move the map at the window's edge",
     menu_player_note: "Used for your next match.",

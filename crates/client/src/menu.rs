@@ -86,7 +86,9 @@ pub enum Choice {
     Fullscreen,
     Portraits,
     MovingMenu,
+    Blur,
     EdgeScroll,
+    Shake,
     /// Closes the menu during a match.
     Resume,
     /// Ends or leaves the match.
@@ -185,6 +187,11 @@ impl Menu {
     pub fn covers(&self) -> bool {
         let network = matches!(self.place, Some(Place::Host | Place::Guest));
         self.page.is_some() && !network
+    }
+
+    /// Whether the moving map takes the place of the board.
+    pub fn scenic(&self, desk: &Desk) -> bool {
+        self.covers() && desk.drawn(self).is_none()
     }
 
     fn look(&mut self) {
@@ -360,8 +367,10 @@ impl Menu {
             Choice::TextSize => settings.text_size = after(&SIZES, settings.text_size),
             Choice::Fullscreen => settings.fullscreen = !settings.fullscreen,
             Choice::Portraits => settings.portraits = !settings.portraits,
+            Choice::Blur => settings.blur = !settings.blur,
             Choice::MovingMenu => settings.moving_menu = !settings.moving_menu,
             Choice::EdgeScroll => settings.edge_scroll = !settings.edge_scroll,
+            Choice::Shake => settings.shake = !settings.shake,
             Choice::Resume => self.close(link),
             Choice::Leave => self.leave(desk, link, text),
             Choice::Quit => {
@@ -627,6 +636,11 @@ impl Menu {
                             switch(settings.moving_menu),
                             Choice::MovingMenu,
                         ));
+                        lines.push(setting(
+                            &words.menu_blur,
+                            switch(settings.blur),
+                            Choice::Blur,
+                        ));
                     }
                     Group::Camera => lines.push(setting(
                         &words.menu_edge,
@@ -641,11 +655,18 @@ impl Menu {
                         ));
                         lines.push(plain(&words.menu_speed_note));
                     }
-                    Group::Accessibility => lines.push(setting(
-                        &words.menu_text_size,
-                        format!("{}%", settings.text_size),
-                        Choice::TextSize,
-                    )),
+                    Group::Accessibility => {
+                        lines.push(setting(
+                            &words.menu_text_size,
+                            format!("{}%", settings.text_size),
+                            Choice::TextSize,
+                        ));
+                        lines.push(setting(
+                            &words.menu_shake,
+                            switch(settings.shake),
+                            Choice::Shake,
+                        ));
+                    }
                 }
                 lines.push(button(&words.menu_back, Some(Choice::Go(self.top()))));
             }

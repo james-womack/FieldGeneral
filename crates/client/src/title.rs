@@ -13,9 +13,11 @@ use bevy::{
 };
 
 use crate::{
+    blast::{Blaster, Boom, Kit, Shake},
     board::shade,
     camera::{Gliding, view},
-    cast::{Cast, Puppet, cloud},
+    cast::{Cast, Puppet},
+    desk::Desk,
     land::Land,
     menu::{Menu, Page},
     scenery::{LAKE, ROAD, ROUND, cartridge, chance, look, muzzle_flash, river, stretch, width},
@@ -36,7 +38,7 @@ const ACROSS: f32 = 19.;
 const ROUND_OF_FIRE: f32 = 8.4;
 /// The same for the battle at the river.
 const BATTLE: f32 = 16.8;
-const SHELLS: f32 = 6.;
+const SHELLS: f32 = 4.;
 const CARTRIDGES: usize = 70;
 
 /// The node with the title's letters, which everything in front is placed around.
@@ -65,8 +67,6 @@ pub enum Part {
     Post(Vec2, f32),
     /// Runs back and forth between two places on the map, with a rest at each.
     Runner(Vec2, Vec2, f32),
-    Burst(usize),
-    Smoke(usize),
     /// Beside the title: -1 left, 1 right.
     Tank(f32),
     /// On top of the letters, from -1 to 1 along them, looking left or right.
@@ -113,7 +113,6 @@ pub fn setup(
     cast: Res<Cast>,
     water: Res<Water>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let front = RenderLayers::layer(FRONT);
@@ -338,36 +337,6 @@ pub fn setup(
             front.clone(),
         ));
     }
-    let puff = meshes.add(Rectangle::new(1., 1.));
-    let soft = images.add(cloud());
-    let mut haze = |color: Color| {
-        materials.add(StandardMaterial {
-            base_color: color,
-            base_color_texture: Some(soft.clone()),
-            unlit: true,
-            alpha_mode: AlphaMode::Blend,
-            ..default()
-        })
-    };
-    let blast = haze(Color::srgb(1., 0.62, 0.18));
-    for index in 0..3 {
-        commands.spawn((
-            ChildOf(stage),
-            Part::Burst(index),
-            Mesh3d(puff.clone()),
-            MeshMaterial3d(blast.clone()),
-            NotShadowCaster,
-        ));
-        let smoke = haze(Color::srgba(0.2, 0.19, 0.17, 0.5));
-        commands.spawn((
-            ChildOf(stage),
-            Part::Smoke(index),
-            Mesh3d(puff.clone()),
-            MeshMaterial3d(smoke),
-            NotShadowCaster,
-        ));
-    }
-
     let heroes = [
         ("tank", Part::Tank(-1.), 1.),
         ("infantry", Part::Soldier(0.44, 1.), 0.3),
@@ -474,24 +443,6 @@ fn stand(part_of: Part, time: f32, center: f32, sign: Sign) -> Transform {
             Transform::from_translation(nearby(from.lerp(to, part), center))
                 .with_rotation(Quat::from_rotation_y(-way.to_angle()))
         }
-        Part::Burst(index) | Part::Smoke(index) => {
-            let length = SHELLS;
-            let since = time + index as f32 * length / 3.;
-            let (count, age) = ((since / length).floor() as i32, since.rem_euclid(length));
-            let spread = |salt| chance(count, index as i32, salt) * 2. - 1.;
-            // It stays on the ground while the map goes on, and away from the road.
-            let begun = center - age * SCROLL;
-            let z = -13. + spread(61) * 3.;
-            let at = v(begun + spread(60) * 9. + z * 0.5, 0.15, z);
-            let (rise, size) = if matches!(part_of, Part::Burst(_)) {
-                let size = during(age, 0.45).map_or(0., |part| (part * PI).sin() * 2.2);
-                (0., size)
-            } else {
-                let part = age / length;
-                (0.2 + part * 1.6, 1. + part * 2.2)
-            };
-            Transform::from_translation(at + Vec3::Y * rise).with_scale(Vec3::splat(size))
-        }
         Part::Tank(side) => {
             let size = tall * 0.36;
             let turn = if side < 0. { PI + 0.5 } else { -0.5 };
@@ -558,6 +509,7 @@ fn stand(part_of: Part, time: f32, center: f32, sign: Sign) -> Transform {
 /// Moves everything to where it is at this moment.
 pub fn play(
     menu: Res<Menu>,
+    desk: Res<Desk>,
     settings: Res<Settings>,
     clock: Res<Time>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -569,10 +521,8 @@ pub fn play(
     mut eye: Single<&mut Transform, (With<Gliding>, Without<Part>)>,
     mut stage: Single<&mut Visibility, With<Stage>>,
     mut parts: Query<(&Part, &mut Transform, Option<&mut Puppet>)>,
-    smokes: Query<(&Part, &MeshMaterial3d<StandardMaterial>)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let wanted = if menu.covers() {
+    let wanted = if menu.scenic(&desk) {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -586,7 +536,7 @@ pub fn play(
     {
         camera.is_active = sign.is_some();
     }
-    if !menu.covers() {
+    if !menu.scenic(&desk) {
         return;
     }
     if settings.moving_menu {
@@ -609,10 +559,6 @@ pub fn play(
     });
     for (part, mut place, puppet) in &mut parts {
         *place = stand(*part, time, center, sign.unwrap_or_default());
-        if let Part::Burst(_) | Part::Smoke(_) = part {
-            // Flat, so it faces the camera.
-            place.rotation = eye.rotation;
-        }
         let Some(mut puppet) = puppet else {
             continue;
         };
@@ -635,26 +581,62 @@ pub fn play(
             _ => {}
         }
     }
-    for (part, paint) in &smokes {
-        if let Part::Smoke(index) = part
-            && let Some(mut paint) = materials.get_mut(&paint.0)
-        {
-            let age = (time + *index as f32 * SHELLS / 3.).rem_euclid(SHELLS) / SHELLS;
-            paint.base_color.set_alpha(0.8 * (1. - age));
-        }
+}
+
+/// Shells come down between the units, never on them.
+pub fn shell(
+    reel: Res<Reel>,
+    menu: Res<Menu>,
+    desk: Res<Desk>,
+    land: Res<Land>,
+    kit: Res<Kit>,
+    mut shake: ResMut<Shake>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut commands: Commands,
+    mut last: Local<i32>,
+) {
+    let count = (reel.time / SHELLS).floor() as i32;
+    if count == std::mem::replace(&mut *last, count) || !menu.scenic(&desk) {
+        return;
     }
+    let center = (reel.time * SCROLL).rem_euclid(ROUND as f32);
+    let spread = |salt| chance(count, 7, salt) * 2. - 1.;
+    // Away from the road.
+    let z = -11. + spread(61) * 4.;
+    let x = center + spread(60) * 8.;
+    let height = |x: f32, z: f32| land.height(&look, x, z);
+    let land_there = look((x.round() as i32).rem_euclid(ROUND), z.round() as i32);
+    if land_there == Some("Water") {
+        return;
+    }
+    let mut blaster = Blaster {
+        commands: &mut commands,
+        kit: &kit,
+        materials: &mut materials,
+        shake: &mut shake,
+        ground: &|x, z| height(x, z - PLACE.z),
+        menu: true,
+        seed: count,
+    };
+    let boom = if count % 2 == 0 {
+        Boom::Mushroom
+    } else {
+        Boom::Shell
+    };
+    blaster.hit(boom, PLACE + Vec3::new(x, height(x, z), z));
 }
 
 /// Everyone fires in turn.
 pub fn fire(
     reel: Res<Reel>,
     menu: Res<Menu>,
+    desk: Res<Desk>,
     settings: Res<Settings>,
     mut gunners: Query<(&mut Gunner, &mut Puppet, &GlobalTransform)>,
     muzzles: Query<&GlobalTransform>,
     mut sparks: Query<&mut Transform, (Without<Part>, Without<Gliding>)>,
 ) {
-    if !menu.covers() || !settings.moving_menu {
+    if !menu.scenic(&desk) || !settings.moving_menu {
         return;
     }
     for (mut gunner, mut puppet, body) in &mut gunners {
@@ -708,7 +690,7 @@ mod tests {
     #[test]
     fn the_show_never_flickers() {
         let mut flashes = Vec::new();
-        for (count, every) in [(3, SHELLS), (6, ROUND_OF_FIRE), (14, BATTLE)] {
+        for (count, every) in [(1, SHELLS), (6, ROUND_OF_FIRE), (14, BATTLE)] {
             // All of them take turns at even distances.
             let events = (0..).map(|event| event as f32 * every / count as f32);
             flashes.extend(events.take_while(|&time| time < 300.));

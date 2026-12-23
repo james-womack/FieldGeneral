@@ -16,6 +16,7 @@ use crate::{
     camera::Rig,
     hand::Hand,
     link::Link,
+    menu::Menu,
     playback::{Burst, PAUSE, PAUSE_BUTTON, Playback, Signal, Spot},
     settings::Speed,
     text::{Text, fill},
@@ -90,6 +91,13 @@ pub struct Note {
 }
 
 impl Desk {
+    /// What the board shows: the player's screen, or while the menu pauses the match on this device,
+    /// what was on it before.
+    pub fn drawn(&self, menu: &Menu) -> Option<&Screen> {
+        let paused = self.paused.as_ref().filter(|_| menu.covers());
+        self.screen.as_ref().or(paused)
+    }
+
     pub fn receive(&mut self, message: ToDevice, text: &Text, rig: &mut Rig) {
         match message {
             ToDevice::Match { info, .. } => self.info = Some(*info),

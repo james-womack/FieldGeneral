@@ -68,8 +68,12 @@ pub struct Settings {
     pub portraits: bool,
     /// Whether the map behind the menus scrolls. Without it everything there stands still.
     pub moving_menu: bool,
+    /// Whether the board is out of focus behind a menu during a match.
+    pub blur: bool,
     /// Whether the pointer moves the map at the edge of the window.
     pub edge_scroll: bool,
+    /// Whether explosions shake the picture (12.42).
+    pub shake: bool,
     /// West and east on a shared device. West is also this player's name on a network.
     pub names: [String; 2],
     pub colors: [Color; 2],
@@ -91,7 +95,9 @@ impl Default for Settings {
             fullscreen: false,
             portraits: true,
             moving_menu: true,
+            blur: true,
             edge_scroll: true,
+            shake: true,
             names: ["Player 1".into(), "Player 2".into()],
             colors: [Color::Blue, Color::Red],
             pace: Pace::Standard,

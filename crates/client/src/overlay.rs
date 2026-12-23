@@ -17,6 +17,7 @@ use view::{
 use crate::{
     desk::{Desk, Screen},
     hand::Preview,
+    menu::Menu,
 };
 
 /// Points along one side of a tile.
@@ -87,6 +88,7 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
 
 pub fn draw(
     desk: Res<Desk>,
+    menu: Res<Menu>,
     mut last: Local<Marks>,
     mut images: ResMut<Assets<Image>>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -94,7 +96,7 @@ pub fn draw(
     sheets: Query<Entity, With<Sheet>>,
     mut commands: Commands,
 ) {
-    let found = match (&desk.screen, &desk.info) {
+    let found = match (desk.drawn(&menu), &desk.info) {
         (Some(screen), Some(info)) => marks(screen, &info.data),
         _ => Marks::default(),
     };

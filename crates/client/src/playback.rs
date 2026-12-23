@@ -7,6 +7,7 @@ use rules::{
     actor::Kind,
     board::Tile,
     command::{Handle, PlayerId},
+    data::WeaponId,
 };
 use view::{Forecast, Seen, Shown, ShownEvent, View};
 
@@ -50,7 +51,9 @@ pub struct Piece {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Burst {
     pub at: Spot,
-    pub big: bool,
+    pub weapon: WeaponId,
+    /// What was hit and whose it was, if that destroyed it.
+    pub killed: Option<(Kind, Option<PlayerId>)>,
 }
 
 /// What the screen has to do because of the playback.
@@ -444,7 +447,8 @@ impl Playback {
                         }
                         signals.push(Signal::Burst(Burst {
                             at: spot(seen.tile),
-                            big: left == 0,
+                            weapon: shot.weapon,
+                            killed: (left == 0).then_some((seen.kind, seen.owner)),
                         }));
                     }
                 }
@@ -606,5 +610,38 @@ mod tests {
         play.skip(true);
         assert!(play.done());
         assert_eq!(play.pieces[&Handle(0)].at, (3., 0.));
+    }
+
+    /// Of three players, one may see only the shooter, only the target or both (12.42).
+    #[test]
+    fn only_a_target_in_sight_explodes() {
+        let me = view(Tile::new(0, 0));
+        let seen = |name, x| view::Seen {
+            actor: Handle(name),
+            owner: Some(PlayerId(1)),
+            kind: Kind::Unit(rules::data::UnitId(0)),
+            tile: Tile::new(x, 0),
+        };
+        let bursts = |shooter, target| {
+            let mut play = Playback::default();
+            play.settle(&me);
+            let event = ShownEvent::Shot(view::SeenShot {
+                shooter,
+                weapon: WeaponId(0),
+                target,
+            });
+            play.add(vec![Shown { number: 0, event }], &me);
+            let signals = play.play(AIM + 0.1, 1.).into_iter();
+            let bursts = signals.filter_map(|signal| match signal {
+                Signal::Burst(burst) => Some(burst),
+                _ => None,
+            });
+            bursts.collect::<Vec<_>>()
+        };
+        assert!(bursts(Some(seen(1, 6)), None).is_empty());
+        let hit = bursts(None, Some((seen(1, 6), 40, 60)));
+        assert!(hit.len() == 1 && hit[0].killed.is_none());
+        let end = bursts(None, Some((seen(1, 6), 60, 0)));
+        assert!(end[0].killed.is_some() && end[0].at == (6., 0.));
     }
 }

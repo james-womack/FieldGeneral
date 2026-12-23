@@ -2,10 +2,14 @@
 
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
 
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{
+    post_process::dof::{DepthOfField, DepthOfFieldMode},
+    prelude::*,
+    window::PrimaryWindow,
+};
 use rules::board::{Board, Direction, Tile};
 
-use crate::playback::Spot;
+use crate::{blast::Shake, desk::Desk, menu::Menu, playback::Spot, settings::Settings};
 
 const FIELD: f32 = 25. * std::f32::consts::PI / 180.;
 /// Down from level, steep enough that far tiles stay easy to point at.
@@ -179,6 +183,7 @@ pub fn setup(mut commands: Commands) {
 pub fn glide(
     time: Res<Time>,
     rig: Res<Rig>,
+    shake: Res<Shake>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&mut Transform, &mut Gliding)>,
 ) {
@@ -190,6 +195,47 @@ pub fn glide(
     gliding.turn += (rig.turn as f32 - gliding.turn) * share;
     let aspect = window.width() / window.height().max(1.);
     *transform = place(&gliding, aspect.max(1.));
+    let (now, far) = (
+        time.elapsed_secs(),
+        shake.0 * shake.0 * gliding.across * 0.008,
+    );
+    let aside = transform.right() * (now * 53.).sin() + transform.up() * (now * 67.).sin();
+    transform.translation += aside * far;
+}
+
+/// Puts the board out of focus behind a menu during a match. The main menu stays sharp.
+pub fn blur(
+    menu: Res<Menu>,
+    desk: Res<Desk>,
+    settings: Res<Settings>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(Entity, Option<&DepthOfField>), With<Gliding>>,
+    mut commands: Commands,
+) {
+    let (camera, now) = *camera;
+    let wide = if menu.page.is_none() || desk.drawn(&menu).is_none() {
+        None
+    } else if menu.covers() {
+        // A pause on one device must not give time to study the board (M5).
+        Some(0.045)
+    } else {
+        settings.blur.then_some(0.012)
+    };
+    let wide = wide.map(|part| part * window.physical_height() as f32);
+    if wide == now.map(|it| it.max_circle_of_confusion_diameter) {
+        return;
+    }
+    match wide {
+        // So near that everything on the board is equally far out of focus.
+        Some(wide) => commands.entity(camera).insert(DepthOfField {
+            mode: DepthOfFieldMode::Gaussian,
+            focal_distance: 0.5,
+            aperture_f_stops: 0.002,
+            max_circle_of_confusion_diameter: wide,
+            ..default()
+        }),
+        None => commands.entity(camera).remove::<DepthOfField>(),
+    };
 }
 
 /// The point on the ground under a place on the screen, by calculation (13.43).

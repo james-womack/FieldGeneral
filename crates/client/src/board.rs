@@ -7,14 +7,16 @@ use rules::{
     actor::Kind,
     board::Tile,
     command::{Handle as Name, PlayerId},
-    data::Data,
+    data::{Data, MovementClass},
 };
 use view::message::Color as Side;
 
 use crate::{
+    blast::{Blaster, Boom, Kit, Shake},
     cast::{Cast, Puppet, Sheet},
     desk::Desk,
     land::{self, Land},
+    menu::Menu,
     playback::{Piece, Spot},
     scenery::{self, Shape},
     water::{self, Water},
@@ -39,10 +41,28 @@ pub struct Look {
     nobody: Handle<StandardMaterial>,
     dark: Handle<StandardMaterial>,
     remembered: Handle<StandardMaterial>,
-    fire: Handle<StandardMaterial>,
     cube: Handle<Mesh>,
-    ball: Handle<Mesh>,
     disc: Handle<Mesh>,
+}
+
+impl Look {
+    fn team(
+        &mut self,
+        side: Option<Side>,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Handle<StandardMaterial> {
+        let Some(side) = side else {
+            return self.nobody.clone();
+        };
+        let team = self.teams.entry(side as usize).or_insert_with(|| {
+            materials.add(StandardMaterial {
+                base_color: shade(side),
+                perceptual_roughness: 0.54,
+                ..default()
+            })
+        });
+        team.clone()
+    }
 }
 
 /// The drawn form of one unit or building.
@@ -71,14 +91,6 @@ struct Form {
 #[derive(Component)]
 pub struct Ground(usize);
 
-/// Grows and goes out.
-#[derive(Component)]
-pub struct Flash {
-    age: f32,
-    length: f32,
-    size: f32,
-}
-
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -97,19 +109,12 @@ pub fn setup(
         perceptual_roughness: 1.,
         ..default()
     });
-    let fire = materials.add(StandardMaterial {
-        base_color: Color::srgb(1., 0.72, 0.25),
-        unlit: true,
-        ..default()
-    });
     commands.insert_resource(Look {
         teams: BTreeMap::new(),
         nobody,
         dark,
         remembered,
-        fire,
         cube: meshes.add(Cuboid::from_length(1.)),
-        ball: meshes.add(Sphere::new(0.5).mesh().ico(2).expect("a small sphere")),
         disc: meshes.add(Cylinder::new(0.5, 1.)),
     });
 }
@@ -217,9 +222,12 @@ pub fn model_id(kind: Kind, data: &Data) -> &str {
 /// Makes the drawn units match the picture. Nothing else is ever drawn.
 pub fn models(
     desk: Res<Desk>,
+    menu: Res<Menu>,
     time: Res<Time>,
     land: Res<Land>,
     cast: Res<Cast>,
+    kit: Res<Kit>,
+    mut shake: ResMut<Shake>,
     mut look: ResMut<Look>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut models: Query<(Entity, &mut Model, &mut Transform)>,
@@ -227,7 +235,7 @@ pub fn models(
     mut turrets: Query<&mut Transform, Without<Model>>,
     mut commands: Commands,
 ) {
-    let (Some(screen), Some(info)) = (&desk.screen, &desk.info) else {
+    let (Some(screen), Some(info)) = (desk.drawn(&menu), &desk.info) else {
         for (entity, ..) in &models {
             commands.entity(entity).despawn();
         }
@@ -291,26 +299,24 @@ pub fn models(
             puppet.once = Some("Fire");
             let way = piece.aim.unwrap_or(piece.facing);
             let front = ground(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
-            flash(&mut commands, &look, front, 0.28, 0.14);
+            let foot = matches!(piece.kind, Kind::Unit(unit)
+                if info.data.unit_values(unit).class == MovementClass::Foot);
+            let mut blaster = Blaster {
+                commands: &mut commands,
+                kit: &kit,
+                materials: &mut materials,
+                shake: &mut shake,
+                ground: &|_, _| 0.,
+                menu: false,
+                seed: piece.shots as i32,
+            };
+            blaster.muzzle(front, way, if foot { 0.2 } else { 0.42 });
         }
     }
     for actor in missing {
         let piece = &pieces[&actor];
         let side = piece.owner.map(|owner| info.players[owner.index()].color);
-        let team = match side {
-            Some(side) => look
-                .teams
-                .entry(side as usize)
-                .or_insert_with(|| {
-                    materials.add(StandardMaterial {
-                        base_color: shade(side),
-                        perceptual_roughness: 0.54,
-                        ..default()
-                    })
-                })
-                .clone(),
-            None => look.nobody.clone(),
-        };
+        let team = look.team(side, &mut materials);
         let place = stand(
             ground(piece.at),
             piece,
@@ -383,42 +389,53 @@ fn stand(at: Vec3, piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform 
         .with_scale(Vec3::splat(scale))
 }
 
-fn flash(commands: &mut Commands, look: &Look, at: Vec3, size: f32, length: f32) {
-    commands.spawn((
-        Flash {
-            age: 0.,
-            length,
-            size,
-        },
-        Mesh3d(look.ball.clone()),
-        MeshMaterial3d(look.fire.clone()),
-        NotShadowCaster,
-        Transform::from_translation(at).with_scale(Vec3::ZERO),
-    ));
-}
-
+/// Shows what weapons do where the player on the screen sees it.
 pub fn effects(
-    time: Res<Time>,
     mut desk: ResMut<Desk>,
     land: Res<Land>,
-    look: Res<Look>,
-    mut flashes: Query<(Entity, &mut Flash, &mut Transform)>,
+    kit: Res<Kit>,
+    mut look: ResMut<Look>,
+    mut shake: ResMut<Shake>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
+    mut count: Local<i32>,
 ) {
-    let covered = desk.screen.is_none();
-    if let Some(screen) = desk.screen.as_mut().filter(|it| !it.bursts.is_empty()) {
-        for burst in std::mem::take(&mut screen.bursts) {
-            let at = spot(&land, &screen.known.board, burst.at) + Vec3::Y * 0.2;
-            let (size, length) = if burst.big { (0.95, 0.7) } else { (0.42, 0.25) };
-            flash(&mut commands, &look, at, size, length);
+    let Desk { screen, info, .. } = &mut *desk;
+    let (Some(screen), Some(info)) = (screen, info) else {
+        return;
+    };
+    for burst in std::mem::take(&mut screen.bursts) {
+        *count += 1;
+        let board = &screen.known.board;
+        let at = spot(&land, board, burst.at);
+        let kind = info.data.weapons[burst.weapon.0].damage_type;
+        let boom = Boom::of(&info.data.damage_types[kind.0].id);
+        let end = burst.killed.map(|(kind, owner)| {
+            let side = owner.map(|owner| info.players[owner.index()].color);
+            let class = match kind {
+                Kind::Unit(unit) => info.data.unit_values(unit).class,
+                Kind::Hq => MovementClass::Tracked,
+            };
+            (class, look.team(side, &mut materials))
+        });
+        let mut blaster = Blaster {
+            commands: &mut commands,
+            kit: &kit,
+            materials: &mut materials,
+            shake: &mut shake,
+            ground: &|x, z| spot(&land, board, (x, z)).y,
+            menu: false,
+            seed: *count,
+        };
+        // A vehicle's own explosion is larger than any hit.
+        if end
+            .as_ref()
+            .is_none_or(|(class, _)| *class == MovementClass::Foot)
+        {
+            blaster.hit(boom, at);
         }
-    }
-    for (entity, mut flash, mut place) in &mut flashes {
-        flash.age += time.delta_secs();
-        let part = flash.age / flash.length;
-        place.scale = Vec3::splat(flash.size * (part * PI).sin().max(0.));
-        if part >= 1. || covered {
-            commands.entity(entity).despawn();
+        if let Some((class, team)) = &end {
+            blaster.kill(*class, at, team);
         }
     }
 }

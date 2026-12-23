@@ -43,12 +43,14 @@ All items are **Default** and numbers are **provisional**.
 - Ship a font covering at least Latin letters. Bevy's built-in one has only basic English characters.
 - Titles and buttons use the stencil font Black Ops One, in menus and in the match. Everything else uses Noto Sans.
 - Portraits are pictures of the game's own models on the land under them, taken once per model, player color and terrain when first needed. The whole model shows. A unit without a tile, such as one still in a factory, stands on plains.
-- Behind the menus the game's own [models](#asset-pipeline) act on a map that scrolls past, all drawn live. It knows nothing about the match. On one device the board is out of the camera's reach there. **Moving menu background** stops it.
+- Behind the menus the game's own [models](#asset-pipeline) act on a map that scrolls past, all drawn live. It knows nothing about the match. On one device the board is out of the camera's reach there. **Moving menu background** stops it. A match stays behind its own menu, out of focus and without panels. On one device it is blurred until nobody can study it ([M5](../rules/screens.md#menus-and-lobby)). Elsewhere **Blur the match behind the menu** turns it off.
 - All text comes from the [text file](content.md#data-files). Test every screen at 80% and 200% size.
 
 ## Models in action
 
 The client reads each model's size, clips and firing times from the lists beside the models, so a new model needs no code. Units play their idle clip out of step with each other, and running engines smoke. Only drawn units do either, so they reveal nothing.
+
+Explosions follow the damage type: bullets throw up dirt, shells burst and explosives raise a mushroom cloud. Destroyed vehicles leave a turret, wheels and plates for 6 to 10 seconds, soldiers their helmet, rifle and pack. They start only from [shown events](../rules/presentation.md#accessibility) whose target the player saw, and the cover between two players removes what is left. Nothing in the rules reads them.
 
 ## Audio
 
