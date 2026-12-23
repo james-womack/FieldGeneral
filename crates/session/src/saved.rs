@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// Raise this when the same commands could give another result (13.32).
-const RULES_VERSION: u32 = 1;
+const RULES_VERSION: u32 = 2;
 
 /// The part that never changes, borrowed for writing and owned for reading.
 #[derive(Serialize)]

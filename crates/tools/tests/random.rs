@@ -31,8 +31,19 @@ fn hidden_twins_look_the_same_to_the_player_who_cannot_see() {
 }
 
 #[test]
+fn enemies_in_the_woods_look_the_same_as_empty_woods() {
+    let results = each(0, 500, |seed| {
+        twin::compare_woods(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
+    });
+    let different: Result<Vec<bool>, String> = results.into_iter().collect();
+    let different = different.unwrap_or_else(|error| panic!("{error}"));
+    let hidden = different.iter().filter(|&&differs| differs).count();
+    assert!(hidden > 450, "too few pairs hid anything: {hidden}");
+}
+
+#[test]
 fn hidden_captures_look_the_same_to_an_uninvolved_player() {
-    let results = each(0, 300, |seed| {
+    let results = each(0, 800, |seed| {
         twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}: {error}"))
     });
     let more: Result<Vec<usize>, String> = results.into_iter().collect();
@@ -52,6 +63,6 @@ fn twenty_matches_give_the_stored_fingerprint() {
     let found = Fingerprint::of(&ends).to_string();
     assert_eq!(
         found,
-        "764525be66d733e624aeda7743d1ccabe73660a5f8f3d7e359710e60b7695d14"
+        "e97014c514b2fe43ea9d3855479098e4bca13015e7b0c9b0aa7aa4ec839394ae"
     );
 }

@@ -100,6 +100,14 @@ fn twins(count: u64, first: u64) -> Result<(), String> {
     }
     println!("{count} pairs looked the same, {different} of them with different hidden states");
     let results = each(first, count, |seed| {
+        twin::compare_woods(seed, 30).map_err(|error| format!("seed {seed}, woods: {error}"))
+    });
+    let mut different = 0;
+    for differs in results {
+        different += u64::from(differs?);
+    }
+    println!("{count} pairs with enemies in the woods looked the same, {different} different");
+    let results = each(first, count, |seed| {
         twin::compare_captures(seed, 30).map_err(|error| format!("seed {seed}, capture: {error}"))
     });
     let mut different = 0;

@@ -12,8 +12,9 @@ use std::{
 };
 
 use bevy::prelude::Resource;
+use maps::Map;
 use net::{Guest, GuestId, Hello, Host, HostEvent, JoinError, Key, Refusal, ToGuest, ToHost};
-use session::{Input, Session, Start, run};
+use session::{Input, Session, Start, run, skirmish::data};
 use view::message::{FromDevice, ToDevice};
 
 /// This computer's place in the session's list of devices, and the guest's.
@@ -27,8 +28,10 @@ const AGAIN: Duration = Duration::from_secs(1);
 #[derive(Debug, PartialEq)]
 pub enum News {
     Device(ToDevice),
-    /// As host: who waits in the lobby.
-    Guest(Option<String>),
+    /// As host: who waits in the lobby, and whether their computer has checked the map.
+    Guest(Option<(String, bool)>),
+    /// As guest: the map the host chose, already checked here.
+    Map(Box<Map>),
     /// As guest: the host has answered, or the connection is lost and will be tried again.
     Joined,
     Lost,
@@ -42,10 +45,14 @@ pub enum Failure {
     NoAnswer,
     /// Another program uses the port.
     Port,
+    /// The host sent a map that this game cannot play.
+    Map,
 }
 
 enum Wish {
     Say(FromDevice),
+    /// As host: play on this map. The guest checks it first.
+    Map(Box<Map>),
     /// As host: begin with the guest in the lobby.
     Start(Box<Start>),
     Quit,
@@ -99,10 +106,10 @@ impl Link {
     }
 
     /// Opens a lobby for one guest.
-    pub fn host(&mut self, port: u16) {
+    pub fn host(&mut self, port: u16, map: Map) {
         self.open(true, move |wishes, news| {
             match Host::listen(port) {
-                Ok(host) => Hosting::new(host, news).serve(&wishes),
+                Ok(host) => Hosting::new(host, news, &map).serve(&wishes),
                 Err(_) => drop(news.send(News::Failed(Failure::Port))),
             }
             Ok(())
@@ -126,6 +133,11 @@ impl Link {
 
     pub fn send(&self, message: FromDevice) {
         self.wish(Wish::Say(message));
+    }
+
+    /// As host in the lobby: another map.
+    pub fn change_map(&self, map: Map) {
+        self.wish(Wish::Map(Box::new(map)));
     }
 
     pub fn start(&self, start: Start) {
@@ -167,16 +179,25 @@ struct Hosting {
     /// Whoever has this key owns the seat, also after losing the connection.
     key: Option<Key>,
     seat: Option<GuestId>,
+    name: String,
+    /// The chosen map as text, how many were chosen, and the last one the guest found fine.
+    map: String,
+    chosen: u32,
+    fine: u32,
     running: Option<(Sender<Input>, Receiver<(usize, ToDevice)>)>,
 }
 
 impl Hosting {
-    fn new(host: Host, news: Sender<News>) -> Self {
+    fn new(host: Host, news: Sender<News>, map: &Map) -> Self {
         Self {
             host,
             news,
             key: None,
             seat: None,
+            name: String::new(),
+            map: maps::write(map),
+            chosen: 1,
+            fine: 0,
             running: None,
         }
     }
@@ -198,6 +219,7 @@ impl Hosting {
             loop {
                 match wishes.try_recv() {
                     Ok(Wish::Say(message)) => self.tell(Input::From(HERE, message)),
+                    Ok(Wish::Map(map)) => self.choose(&map),
                     Ok(Wish::Start(start)) => self.start(*start),
                     Ok(Wish::Quit) | Err(TryRecvError::Disconnected) => return,
                     Err(TryRecvError::Empty) => break,
@@ -213,12 +235,35 @@ impl Hosting {
         }
     }
 
+    fn choose(&mut self, map: &Map) {
+        if self.running.is_none() {
+            self.map = maps::write(map);
+            self.chosen += 1;
+            self.send_map();
+        }
+    }
+
+    /// Whoever waits here has to find the map fine before the match can start.
+    fn send_map(&self) {
+        if let Some(guest) = self.seat {
+            let (number, file) = (self.chosen, self.map.clone());
+            self.host.send(guest, &ToGuest::Map { number, file });
+            self.tell_guest();
+        }
+    }
+
+    fn tell_guest(&self) {
+        let fine = self.fine == self.chosen;
+        let guest = self.seat.map(|_| (self.name.clone(), fine));
+        let _ = self.news.send(News::Guest(guest));
+    }
+
     fn start(&mut self, start: Start) {
         // The guest may have left in the same moment, which the lobby then shows.
-        if self.seat.is_none() || self.running.is_some() {
+        if self.seat.is_none() || self.fine != self.chosen || self.running.is_some() {
             return;
         }
-        let session = Session::start(start).expect("the built-in match is legal");
+        let session = Session::start(start).expect("the lobby offers only maps without errors");
         let (input, inputs) = channel();
         let (output, outputs) = channel();
         thread::spawn(move || {
@@ -249,7 +294,14 @@ impl Hosting {
                     return self.host.refuse(guest, Refusal::Full);
                 }
                 (self.seat, self.key) = (Some(guest), Some(hello.key));
-                let _ = self.news.send(News::Guest(Some(hello.name)));
+                (self.name, self.fine) = (hello.name, 0);
+                self.send_map();
+            }
+            HostEvent::Message(guest, ToHost::MapFine(number)) if Some(guest) == self.seat => {
+                if self.running.is_none() && number == self.chosen {
+                    self.fine = number;
+                    self.tell_guest();
+                }
             }
             HostEvent::Message(guest, ToHost::Device(message)) if Some(guest) == self.seat => {
                 self.tell(Input::From(THERE, message));
@@ -258,7 +310,7 @@ impl Hosting {
                 self.seat = None;
                 match self.running {
                     Some(_) => self.tell(Input::Disconnected(THERE)),
-                    None => drop(self.news.send(News::Guest(None))),
+                    None => self.tell_guest(),
                 }
             }
             HostEvent::Message(..) | HostEvent::Left(_) => {}
@@ -269,6 +321,8 @@ impl Hosting {
 /// The guest's side. Joins again by itself after losing the connection.
 fn visit(address: &str, hello: &Hello, wishes: &Receiver<Wish>, news: &Sender<News>) {
     let mut before = false;
+    // The ground of the last map that passed the checks.
+    let mut checked = None;
     loop {
         let guest = match Guest::join(address, hello) {
             Ok(guest) => guest,
@@ -292,7 +346,26 @@ fn visit(address: &str, hello: &Hello, wishes: &Receiver<Wish>, news: &Sender<Ne
         let _ = news.send(News::Joined);
         loop {
             match guest.poll() {
+                Ok(Some(ToGuest::Map { number, file })) => {
+                    let map = maps::read(&file).ok();
+                    let start = map.as_ref().and_then(|map| maps::start(map, &data()).ok());
+                    let (Some(map), Some(start)) = (map, start) else {
+                        let _ = news.send(News::Failed(Failure::Map));
+                        return;
+                    };
+                    checked = Some(start.board);
+                    let _ = news.send(News::Map(Box::new(map)));
+                    guest.send(&ToHost::MapFine(number));
+                    continue;
+                }
                 Ok(Some(ToGuest::Device(message))) => {
+                    // The match must be on the ground that was checked.
+                    if let ToDevice::Show { now, .. } = &message
+                        && checked.as_ref().is_some_and(|board| *board != now.board)
+                    {
+                        let _ = news.send(News::Failed(Failure::Map));
+                        return;
+                    }
                     let _ = news.send(News::Device(message));
                     continue;
                 }
@@ -305,7 +378,7 @@ fn visit(address: &str, hello: &Hello, wishes: &Receiver<Wish>, news: &Sender<Ne
             }
             match wishes.try_recv() {
                 Ok(Wish::Say(message)) => guest.send(&ToHost::Device(message)),
-                Ok(Wish::Start(_)) => {}
+                Ok(Wish::Start(_) | Wish::Map(_)) => {}
                 Ok(Wish::Quit) | Err(TryRecvError::Disconnected) => return,
                 Err(TryRecvError::Empty) => thread::sleep(REST),
             }
@@ -372,7 +445,13 @@ mod tests {
         };
         let players = [person("Host", Color::Blue), person("Guest", Color::Red)];
         let devices = vec![vec![PlayerId(1)], vec![PlayerId(0)]];
-        skirmish::crossroads(players, None, None, devices)
+        let lobby = skirmish::Lobby {
+            players: players.into(),
+            timer: None,
+            tick_limit: None,
+            devices,
+        };
+        skirmish::start(&maps::crossroads(), lobby).unwrap()
     }
 
     #[test]
@@ -384,12 +463,26 @@ mod tests {
             link
         };
         let mut host = Link::default();
-        host.host(port);
+        host.host(port, maps::crossroads());
         thread::sleep(Duration::from_millis(100));
         let guest = join(1);
-        let waits = News::Guest(Some("Guest".into()));
+        let waits = News::Guest(Some(("Guest".into(), true)));
         wait(&host, |news| *news == waits);
-        wait(&guest, |news| *news == News::Joined);
+        let joined = std::cell::Cell::new(false);
+        wait(&guest, |news| {
+            joined.set(joined.get() || *news == News::Joined);
+            matches!(news, News::Map(map) if **map == maps::crossroads())
+        });
+        assert!(joined.get(), "the host answers before it sends the map");
+        // Another map has to be checked again.
+        let id = maps::MapId::parse("0000000000000001").unwrap();
+        let other = maps::crossroads().copy(id, "Other", "Host").unwrap();
+        host.change_map(other.clone());
+        wait(&host, |news| *news == waits);
+        wait(
+            &guest,
+            |news| matches!(news, News::Map(map) if **map == other),
+        );
         // One seat only.
         let full = News::Refused(Refusal::Full);
         wait(&join(2), |news| *news == full);
@@ -415,6 +508,33 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_leaves_a_host_with_a_map_that_cannot_be_played() {
+        let good = maps::write(&maps::crossroads());
+        let bad = [
+            "nonsense".to_owned(),
+            // It can be read, but breaks a rule.
+            good.replace("(kind: \"hq\", seat: Some(1), x: 1, y: 5),", ""),
+        ];
+        for file in bad {
+            let mut host = Host::listen(0).unwrap();
+            let mut link = Link::default();
+            link.join(
+                format!("127.0.0.1:{}", host.port()),
+                "Guest".into(),
+                [1; 16],
+            );
+            let guest = loop {
+                if let Some(HostEvent::Joined(guest, _)) = host.poll() {
+                    break guest;
+                }
+                thread::sleep(REST);
+            };
+            host.send(guest, &ToGuest::Map { number: 1, file });
+            wait(&link, |news| *news == News::Failed(Failure::Map));
+        }
+    }
+
+    #[test]
     fn failures_say_what_went_wrong() {
         let mut link = Link::default();
         link.join("no address!".into(), "Guest".into(), [0; 16]);
@@ -422,9 +542,9 @@ mod tests {
         link.join("127.0.0.1:47656".into(), "Guest".into(), [0; 16]);
         wait(&link, |news| *news == News::Failed(Failure::NoAnswer));
         let mut hosts = [Link::default(), Link::default()];
-        hosts[0].host(47_657);
+        hosts[0].host(47_657, maps::crossroads());
         thread::sleep(Duration::from_millis(100));
-        hosts[1].host(47_657);
+        hosts[1].host(47_657, maps::crossroads());
         wait(&hosts[1], |news| *news == News::Failed(Failure::Port));
     }
 }

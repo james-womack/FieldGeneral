@@ -11,7 +11,7 @@ pub mod skirmish;
 
 pub use host::{Input, run};
 pub use saved::{ResumeError, new_name, new_seed, resume};
-pub use store::{Entry, list};
+pub use store::{Entry, library, list};
 
 use filter::Viewer;
 use rules::command::{Command, Handle, PlayerId, Reason};

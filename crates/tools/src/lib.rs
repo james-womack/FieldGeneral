@@ -2,6 +2,7 @@
 
 pub mod choose;
 pub mod kill;
+pub mod land;
 pub mod matches;
 pub mod random;
 pub mod screens;

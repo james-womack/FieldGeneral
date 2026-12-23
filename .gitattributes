@@ -1,2 +1,3 @@
 # The data files are built into the game, so their bytes must match on every system.
 /crates/rules/data/** text eol=lf
+/crates/maps/data/** text eol=lf

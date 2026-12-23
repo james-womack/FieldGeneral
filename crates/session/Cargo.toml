@@ -9,6 +9,7 @@ publish.workspace = true
 # Mixes the match seed.
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 filter = { path = "../filter" }
+maps = { path = "../maps" }
 # Turns the match into the bytes that `store` keeps.
 postcard = { version = "1", default-features = false, features = ["alloc"] }
 rules = { path = "../rules" }

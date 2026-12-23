@@ -12,7 +12,7 @@ use rules::{
 use sim::{Event, EventKind, Fingerprint, MatchCommand, Seat, Setup, State};
 use view::preview::{self, AttackPreview, MovePreview, visible_tiles};
 
-use crate::{choose::choose, random::Random};
+use crate::{choose::choose, land::random_start, random::Random};
 
 /// A match with everyone's screen.
 pub struct Table {
@@ -71,19 +71,28 @@ pub struct Record {
     pub captures: usize,
 }
 
-/// Two to four players with a few units on a small open map.
+/// Half the time a random map for two, otherwise two to four players on a smaller board. Both have
+/// every kind of land.
 pub fn random_setup(random: &mut Random) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
+    if random.percent(50) {
+        let maps::Start { board, seats } = random_start(random, &data);
+        let seats = seats.into_iter().map(|(hq, units)| Seat { hq, units });
+        return Setup {
+            board,
+            seats: seats.collect(),
+            tick_limit: Some(300 + random.below(181) as u32),
+            seed: random.seed(),
+            data,
+        };
+    }
     let (width, height) = (8 + random.below(9) as u8, 8 + random.below(9) as u8);
-    let ground = [
-        Terrain::Plains,
-        Terrain::Plains,
-        Terrain::Road,
-        Terrain::Desert,
-        Terrain::Beach,
-    ];
+    // Half the tiles are open.
     let mut terrain: Vec<Terrain> = (0..usize::from(width) * usize::from(height))
-        .map(|_| ground[random.below(ground.len())])
+        .map(|_| match random.percent(50) {
+            true => Terrain::Plains,
+            false => Terrain::ALL[random.below(Terrain::ALL.len())],
+        })
         .collect();
     let mut taken = BTreeSet::new();
     let mut place = |random: &mut Random| loop {
@@ -96,12 +105,18 @@ pub fn random_setup(random: &mut Random) -> Setup {
     let kinds = ["infantry", "tank"].map(|id| data.unit_id(id).expect("in the data files"));
     let seats = (0..2 + random.below(3))
         .map(|_| {
+            let index = |tile: Tile| usize::from(tile.y) * usize::from(width) + usize::from(tile.x);
             let hq = place(random);
-            let index = usize::from(hq.y) * usize::from(width) + usize::from(hq.x);
-            terrain[index] = Terrain::Plains;
-            let units = (0..1 + random.below(5))
-                .map(|_| (kinds[random.below(2)], place(random)))
-                .collect();
+            terrain[index(hq)] = Terrain::Plains;
+            let mut units = Vec::new();
+            for _ in 0..1 + random.below(5) {
+                let tile = place(random);
+                // Tanks cannot stand on mountains.
+                if terrain[index(tile)] == Terrain::Mountain {
+                    terrain[index(tile)] = Terrain::Hill;
+                }
+                units.push((kinds[random.below(2)], tile));
+            }
             Seat { hq, units }
         })
         .collect();
@@ -394,9 +409,13 @@ fn check(table: &Table) -> Result<(), String> {
     }
     for player in state.players() {
         let seen = visible_tiles(state.data(), &table.view(player));
-        let mut tiles = state.board().tiles().map(|(tile, _)| tile);
-        if tiles.any(|tile| seen.contains(&tile) != state.sees(player, tile)) {
-            return fail("a view shows the wrong tiles as seen");
+        for (tile, terrain) in state.board().tiles() {
+            // Trees in sight may hide someone, so there a view shows more than the player finds.
+            let hides = state.data().terrain(terrain).conceals;
+            let finds = state.sees(player, tile);
+            if seen.contains(&tile) != finds && !(hides && !finds) {
+                return fail("a view shows the wrong tiles as seen");
+            }
         }
         for (id, known) in state.known(player) {
             let own = state

@@ -24,7 +24,10 @@ mod text;
 mod title;
 mod water;
 
-use std::{env, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 use bevy::{
     prelude::*,
@@ -47,14 +50,16 @@ use crate::{
 
 const HELP: &str = "\
 field-general [options]
-    --data <folder>     keep saves and settings here instead of the usual place
+  --data <folder>     keep saves and settings here instead of the usual place
   --size <w>x<h>      size of the window
-  --text-size <n>     size of text and panels in percent, 80 to 200";
+  --text-size <n>     size of text and panels in percent, 80 to 200
+  --map <file>        play on this map file instead of the built-in one";
 
 struct Options {
     data: PathBuf,
     size: (u32, u32),
     text_size: Option<u32>,
+    map: Option<PathBuf>,
 }
 
 fn options() -> Option<Options> {
@@ -62,6 +67,7 @@ fn options() -> Option<Options> {
         data: data_folder(),
         size: (1600, 900),
         text_size: None,
+        map: None,
     };
     let mut words = env::args().skip(1);
     while let Some(word) = words.next() {
@@ -76,10 +82,27 @@ fn options() -> Option<Options> {
                 let size = value.parse().ok().filter(|size| (80..=200).contains(size));
                 found.text_size = Some(size?);
             }
+            "--map" => found.map = Some(value.into()),
             _ => return None,
         }
     }
     Some(found)
+}
+
+/// Reads a map to play on, or says everything that is wrong with it.
+fn open_map(path: &Path) -> Result<maps::Map, String> {
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let map = maps::read(&text).map_err(|error| error.to_string())?;
+    match maps::start(&map, &session::skirmish::data()) {
+        Ok(_) => Ok(map),
+        Err(errors) => {
+            let lines = errors.iter().map(|error| match error.tile {
+                Some(tile) => format!("{:?} at {}, {}", error.what, tile.x, tile.y),
+                None => format!("{:?}", error.what),
+            });
+            Err(lines.collect::<Vec<_>>().join("\n"))
+        }
+    }
 }
 
 /// The game's files are beside the program, or in the project while developing.
@@ -97,6 +120,11 @@ fn main() {
         eprintln!("{HELP}");
         std::process::exit(1);
     };
+    let map = options.map.as_deref().map(open_map).transpose();
+    let map = map.unwrap_or_else(|errors| {
+        eprintln!("this map cannot be played:\n{errors}");
+        std::process::exit(1);
+    });
     let words = Words::load();
     let mut settings = Settings::load(&options.data);
     settings.text_size = options.text_size.unwrap_or(settings.text_size);
@@ -123,7 +151,7 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.045, 0.06, 0.085)))
         .insert_resource(words)
         .insert_resource(settings)
-        .insert_resource(Menu::new(options.data.clone()))
+        .insert_resource(Menu::new(options.data.clone(), map))
         .insert_resource(Folder(options.data))
         .init_resource::<UiScale>()
         .init_resource::<Link>()

@@ -18,6 +18,7 @@ use view::{
 };
 
 use crate::{
+    land::{start_of, twin_map},
     matches::Table,
     random::Random,
     screens::{self, Learned},
@@ -26,8 +27,6 @@ use crate::{
 const WATCHED: PlayerId = PlayerId(0);
 const OTHER: PlayerId = PlayerId(1);
 const OBSERVER: Tile = Tile::new(3, 3);
-/// Far units stay east of this, out of sight of everything near the observer.
-const FAR: u8 = 14;
 
 /// What the hidden units do differently.
 #[derive(Clone, Copy, PartialEq)]
@@ -37,11 +36,29 @@ enum Plan {
     /// They begin captures of a third player's HQ, take them back or abandon them. None is ever
     /// finished, since everyone is told of an elimination.
     Capture,
+    /// They walk through woods within the watched player's sight, two tiles and more from every
+    /// place it goes to. Only the trees hide them.
+    Woods,
+}
+
+impl Plan {
+    /// Hidden units stay from this column to the east, and which of the columns after it are woods.
+    fn zone(self) -> (u8, u8) {
+        match self {
+            Self::Far | Self::Capture => (14, 0),
+            Self::Woods => (8, 5),
+        }
+    }
+
+    fn hides(self, tile: Tile) -> bool {
+        let (first, woods) = self.zone();
+        tile.x >= first && (woods == 0 || tile.x < first + woods)
+    }
 }
 
 /// The enemy keeps its observer in place. Its far Infantry can reach the third player's HQ.
 fn capture_setup(random: &mut Random) -> Setup {
-    let start = setup(random);
+    let start = setup(random, Plan::Capture);
     let (tank, infantry) = (start.seats[0].units[0].0, start.seats[0].units[1].0);
     let place = |(unit, x, y)| (unit, Tile::new(x, y));
     let mut seats = start.seats;
@@ -57,29 +74,52 @@ fn capture_setup(random: &mut Random) -> Setup {
         hq: Tile::new(18, 2),
         units: [(infantry, 21, 1)].map(place).into(),
     });
-    Setup { seats, ..start }
+    // The map was made without these pieces. Without a road few captures would ever begin.
+    let road = [
+        (16, 1),
+        (16, 2),
+        (17, 2),
+        (17, 3),
+        (17, 4),
+        (18, 1),
+        (18, 3),
+        (19, 2),
+    ];
+    let ground = start.board.tiles().map(|(tile, terrain)| {
+        let mut units = seats.iter().flat_map(|seat| &seat.units);
+        if seats.iter().any(|seat| seat.hq == tile) {
+            Terrain::Plains
+        } else if road.contains(&(tile.x, tile.y)) {
+            Terrain::Road
+        } else if terrain == Terrain::Mountain && units.any(|(_, at)| *at == tile) {
+            Terrain::Hill
+        } else {
+            terrain
+        }
+    });
+    let board = Board::new(start.board.width(), ground.collect()).expect("the same size");
+    Setup {
+        board,
+        seats,
+        ..start
+    }
 }
 
-fn setup(random: &mut Random) -> Setup {
+/// A random map from a file, with the armies in fixed places.
+fn setup(random: &mut Random, plan: Plan) -> Setup {
     let data = Data::load(&BUILT_IN).expect("the built-in files are correct");
-    let [infantry, tank] =
-        ["infantry", "tank"].map(|id| data.unit_id(id).expect("in the data files"));
-    let own = [(tank, 2, 1), (infantry, 1, 3), (tank, 4, 5)];
-    let near = [(infantry, 3, 3), (tank, 5, 3), (tank, 4, 2)];
-    let far = [(tank, 16, 1), (infantry, 17, 3), (tank, 18, 5)];
-    let place = |(unit, x, y)| (unit, Tile::new(x, y));
+    let own = vec![("tank", 2, 1), ("infantry", 1, 3), ("tank", 4, 5)];
+    let mut enemies = vec![("infantry", 3, 3), ("tank", 5, 3), ("tank", 4, 2)];
+    enemies.extend(match plan {
+        Plan::Woods => [("tank", 9, 1), ("infantry", 8, 3), ("infantry", 10, 5)],
+        _ => [("tank", 16, 1), ("infantry", 17, 3), ("tank", 18, 5)],
+    });
+    let map = twin_map(random, plan.zone(), &[((2, 4), own), ((23, 3), enemies)]);
+    let maps::Start { board, seats } = start_of(&map, &data);
+    let seats = seats.into_iter().map(|(hq, units)| Seat { hq, units });
     Setup {
-        board: Board::filled(24, 7, Terrain::Plains),
-        seats: vec![
-            Seat {
-                hq: Tile::new(2, 4),
-                units: own.map(place).into(),
-            },
-            Seat {
-                hq: Tile::new(23, 3),
-                units: near.into_iter().chain(far).map(place).collect(),
-            },
-        ],
+        board,
+        seats: seats.collect(),
         tick_limit: None,
         seed: random.seed(),
         data,
@@ -191,8 +231,8 @@ struct Sent {
 fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String> {
     let mut random = Random::new(seed);
     let mut table = Table::new(match plan {
-        Plan::Far => setup(&mut random),
         Plan::Capture => capture_setup(&mut random),
+        _ => setup(&mut random, plan),
     });
     let mut near = Random::new(seed ^ 1);
     let mut far = Random::new(hidden);
@@ -218,15 +258,16 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
             views.push_str(&format!("{:?}\n", table.view(WATCHED)));
         } else {
             // Only the far units use the other source, so the near plan stays the same.
-            let is_far = |_: &View, own: &Own| own.tile.x >= FAR && own.kind != Kind::Hq;
-            let is_near = |_: &View, own: &Own| own.tile.x < FAR && own.tile != OBSERVER;
+            let first = plan.zone().0;
+            let is_far = |_: &View, own: &Own| own.tile.x >= first && own.kind != Kind::Hq;
+            let is_near = |_: &View, own: &Own| own.tile.x < first && own.tile != OBSERVER;
             if far.percent(80) {
                 act(
                     &mut table,
                     &mut far,
                     player,
                     is_far,
-                    |tile| tile.x >= FAR,
+                    |tile| plan.hides(tile),
                     plan,
                 )?;
             }
@@ -234,11 +275,11 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
             // match has no such group, so the near plan must not go on in it.
             let near_member = table.state.members().any(|(id, member)| {
                 let near =
-                    matches!(id, ActorId::StartUnit(tile) if tile.x < FAR && tile != OBSERVER);
+                    matches!(id, ActorId::StartUnit(tile) if tile.x < first && tile != OBSERVER);
                 near && member.opening == Opening::CanAct
             });
-            if near_member && plan == Plan::Far {
-                act(&mut table, &mut near, OTHER, is_near, around, plan)?;
+            if near_member && plan != Plan::Capture {
+                act(&mut table, &mut near, OTHER, is_near, around, Plan::Far)?;
             }
             timer = far.percent(20);
         }
@@ -278,6 +319,12 @@ fn sent(seed: u64, hidden: u64, turns: usize, plan: Plan) -> Result<Sent, String
 /// a caller can tell that something was really hidden.
 pub fn compare(seed: u64, turns: usize) -> Result<bool, String> {
     let (first, second) = pair(seed, turns, Plan::Far)?;
+    Ok(first.truth != second.truth)
+}
+
+/// The same with enemies hidden only by trees.
+pub fn compare_woods(seed: u64, turns: usize) -> Result<bool, String> {
+    let (first, second) = pair(seed, turns, Plan::Woods)?;
     Ok(first.truth != second.truth)
 }
 

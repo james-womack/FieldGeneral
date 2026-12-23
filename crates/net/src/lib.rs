@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use view::message::{FromDevice, ToDevice};
 
 /// Both computers need the same version. Raise it with every change to a message.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// The usual port. The host may pick another.
 pub const PORT: u16 = 47_620;
 /// Characters in a player's name.
@@ -54,12 +54,19 @@ pub enum Refusal {
 pub enum ToGuest {
     Device(ToDevice),
     Refused(Refusal),
+    /// The map chosen in the lobby, as the text of its file, counted from 1. The guest trusts
+    /// nothing in it and answers with [`ToHost::MapFine`] once its own checks pass.
+    Map {
+        number: u32,
+        file: String,
+    },
 }
 
 /// What a guest sends after its greeting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ToHost {
     Device(FromDevice),
+    MapFine(u32),
 }
 
 /// Plain text of a sensible length, since it comes from another computer.

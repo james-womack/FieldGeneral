@@ -2204,6 +2204,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_hanabi",
+ "maps",
  "net",
  "ron",
  "rules",
@@ -3700,6 +3701,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "maps"
+version = "0.1.0"
+dependencies = [
+ "ron",
+ "rules",
+ "serde",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5004,6 +5014,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "filter",
+ "maps",
  "postcard",
  "rules",
  "serde",
@@ -5179,6 +5190,7 @@ name = "store"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "maps",
  "postcard",
  "serde",
 ]
@@ -5430,6 +5442,7 @@ name = "tools"
 version = "0.1.0"
 dependencies = [
  "filter",
+ "maps",
  "net",
  "rules",
  "session",

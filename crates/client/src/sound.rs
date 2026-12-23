@@ -1013,7 +1013,7 @@ mod tests {
     fn opponents_on_one_device_hear_nothing_that_tells() {
         let mut settings = Settings::default();
         let folder = std::path::PathBuf::from("/nowhere");
-        let mut menu = Menu::new(folder);
+        let mut menu = Menu::new(folder, None);
         assert!(free(&menu, &settings));
         menu.share();
         assert!(!free(&menu, &settings));

@@ -4,6 +4,7 @@
 use std::{path::PathBuf, time::SystemTime};
 
 use bevy::prelude::Resource;
+use maps::Map;
 use net::{PORT, Refusal, name_is_fine};
 use rules::command::PlayerId;
 use session::{Entry, Session, Start, list, new_name, resume, skirmish};
@@ -156,8 +157,10 @@ pub struct Menu {
     /// Shown on the next page as well, until something else is chosen.
     alarm: Option<String>,
     saves: Vec<Entry>,
-    /// The guest in the lobby.
-    guest: Option<String>,
+    /// The guest in the lobby, and whether their computer has checked the map.
+    guest: Option<(String, bool)>,
+    /// The map for the next match. As guest, the one the host chose.
+    map: Map,
     /// As guest: the host has answered.
     joined: bool,
     /// The match that runs behind the menu.
@@ -183,7 +186,7 @@ fn after<T: PartialEq + Copy>(all: &[T], now: T) -> T {
 }
 
 impl Menu {
-    pub fn new(folder: PathBuf) -> Self {
+    pub fn new(folder: PathBuf, map: Option<Map>) -> Self {
         let mut menu = Self {
             page: Some(Page::Main),
             editing: None,
@@ -191,6 +194,7 @@ impl Menu {
             alarm: None,
             saves: Vec::new(),
             guest: None,
+            map: map.unwrap_or_else(maps::crossroads),
             joined: false,
             place: None,
             quit: false,
@@ -297,6 +301,7 @@ impl Menu {
         match news {
             News::Device(_) => {}
             News::Guest(name) => self.guest = name,
+            News::Map(map) => self.map = *map,
             News::Joined => (self.joined, desk.lost) = (true, false),
             News::Lost => (self.joined, desk.lost) = (false, true),
             News::Refused(why) => {
@@ -316,6 +321,7 @@ impl Menu {
                 self.alarm = Some(match why {
                     Failure::Address => words.failed_address.clone(),
                     Failure::NoAnswer => words.failed_answer.clone(),
+                    Failure::Map => words.failed_map.clone(),
                     Failure::Port => fill(&words.failed_port, &[&PORT]),
                 });
             }
@@ -335,7 +341,7 @@ impl Menu {
         match choice {
             Choice::Go(Page::Host) => {
                 self.page = Some(Page::Host);
-                link.host(PORT);
+                link.host(PORT, self.map.clone());
             }
             Choice::Go(page) => {
                 if self.page == Some(Page::Host) || self.page == Some(Page::Guest) {
@@ -353,13 +359,13 @@ impl Menu {
             }
             Choice::Open(index) => self.resume(index, link, text),
             Choice::Start if self.page == Some(Page::Host) => {
-                if let Some(guest) = &self.guest {
-                    link.start(network_match(settings, guest));
+                if let Some((guest, true)) = &self.guest {
+                    link.start(network_match(settings, &self.map, guest));
                 }
             }
             Choice::Start => {
                 let mut session =
-                    Session::start(shared_match(settings)).expect("the built-in match is legal");
+                    Session::start(shared_match(settings, &self.map)).expect("a checked map");
                 match session.save_in(&self.folder.join("saves"), &new_name()) {
                     Ok(()) => {
                         link.play(session);
@@ -560,7 +566,10 @@ impl Menu {
             }
             Page::Shared => {
                 lines.push(title(&words.menu_shared));
-                lines.push(plain(&fill(&words.menu_map, &[&skirmish::CROSSROADS_NAME])));
+                lines.push(plain(&fill(
+                    &words.menu_map,
+                    &[&self.map.name(), &self.map.width(), &self.map.height()],
+                )));
                 lines.push(input(&words.menu_west, Field::Name(0)));
                 lines.push(color(&words.menu_color, 0));
                 lines.push(input(&words.menu_east, Field::Name(1)));
@@ -608,7 +617,8 @@ impl Menu {
                 lines.push(title(&words.menu_host));
                 lines.push(plain(&words.menu_host_note));
                 lines.push(plain(&match &self.guest {
-                    Some(guest) => fill(&words.menu_guest_here, &[guest]),
+                    Some((guest, true)) => fill(&words.menu_guest_here, &[guest]),
+                    Some((guest, false)) => fill(&words.menu_guest_checks, &[guest]),
                     None => words.menu_guest_away.clone(),
                 }));
                 let side = if settings.host_west {
@@ -620,7 +630,8 @@ impl Menu {
                 lines.push(color(&words.menu_your_color, 0));
                 lines.push(color(&words.menu_their_color, 1));
                 lines.extend(rules);
-                let start = self.guest.as_ref().map(|_| Choice::Start);
+                let ready = matches!(self.guest, Some((_, true)));
+                let start = ready.then_some(Choice::Start);
                 lines.push(button(&words.menu_start, start));
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Network))));
             }
@@ -752,13 +763,28 @@ fn person(name: &str, color: Color) -> Person {
     }
 }
 
-fn shared_match(settings: &Settings) -> Start {
+fn shared_match(settings: &Settings, map: &Map) -> Start {
     let [west, east] = [0, 1].map(|it: usize| person(&settings.names[it], settings.colors[it]));
     let devices = vec![vec![PlayerId(0), PlayerId(1)]];
-    skirmish::crossroads([west, east], settings.timer(), settings.tick_limit, devices)
+    begin(settings, map, vec![west, east], devices)
 }
 
-fn network_match(settings: &Settings, guest: &str) -> Start {
+fn begin(
+    settings: &Settings,
+    map: &Map,
+    players: Vec<Person>,
+    devices: Vec<Vec<PlayerId>>,
+) -> Start {
+    let lobby = skirmish::Lobby {
+        players,
+        timer: settings.timer(),
+        tick_limit: settings.tick_limit,
+        devices,
+    };
+    skirmish::start(map, lobby).expect("the lobby offers only maps without errors")
+}
+
+fn network_match(settings: &Settings, map: &Map, guest: &str) -> Start {
     let host = person(&settings.names[0], settings.colors[0]);
     let guest = person(guest, settings.colors[1]);
     let (players, seats) = match settings.host_west {
@@ -766,7 +792,7 @@ fn network_match(settings: &Settings, guest: &str) -> Start {
         false => ([guest, host], [1, 0]),
     };
     let devices = seats.map(|seat| vec![PlayerId(seat)]).into();
-    skirmish::crossroads(players, settings.timer(), settings.tick_limit, devices)
+    begin(settings, map, players.into(), devices)
 }
 
 pub fn speed_name(speed: Speed, text: &Text) -> &str {
@@ -843,7 +869,7 @@ mod tests {
     impl Game {
         fn new(folder: PathBuf) -> Self {
             Self {
-                menu: Menu::new(folder),
+                menu: Menu::new(folder, None),
                 settings: Settings::default(),
                 desk: Desk::default(),
                 link: Link::default(),

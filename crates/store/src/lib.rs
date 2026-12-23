@@ -1,9 +1,11 @@
-//! Save files (13.28). One file per match: a start, one full state and a small record after every
+//! Save files (13.28), and the player's maps in [`library`]. One save file per match: a start, one full state and a small record after every
 //! change. Everything but the header is a sealed block that this crate does not read.
 //!
 //! A record is on the disk before anyone is shown what it holds. So whatever stops the program,
 //! the newest whole record has everything a player ever saw.
 #![forbid(unsafe_code)]
+
+pub mod library;
 
 use std::{
     ffi::OsStr,
@@ -19,7 +21,7 @@ use serde::{Deserialize, Serialize};
 const MAGIC: &[u8; 8] = b"FGSAVE\r\n";
 /// Raise this when anything in a save changes shape. Until the first playtest an old save may then
 /// be refused (13.32).
-pub const FORMAT: u16 = 1;
+pub const FORMAT: u16 = 2;
 /// Records before a new file is written.
 const RECORDS: u32 = 50;
 /// Length, its own check and the checksum of the contents.
@@ -237,11 +239,17 @@ fn lock(path: &Path) -> Result<File, SaveError> {
 /// Writes a complete file beside the old one, then replaces it in one step. Returns it for adding
 /// records.
 fn write_whole(path: &Path, fixed: &[u8], state: &[u8]) -> Result<File, SaveError> {
-    let new = path.with_extension("new");
     let mut bytes = fixed.to_vec();
     frame(&mut bytes, state)?;
+    replace(path, &bytes)?;
+    Ok(OpenOptions::new().append(true).open(path)?)
+}
+
+/// Writes beside the old file, then takes its place in one step.
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = path.with_extension("new");
     let mut file = File::create(&new)?;
-    file.write_all(&bytes)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
     fs::rename(&new, path)?;
@@ -250,7 +258,7 @@ fn write_whole(path: &Path, fixed: &[u8], state: &[u8]) -> Result<File, SaveErro
     if let Some(folder) = path.parent() {
         File::open(folder)?.sync_all()?;
     }
-    Ok(OpenOptions::new().append(true).open(path)?)
+    Ok(())
 }
 
 fn frame(bytes: &mut Vec<u8>, contents: &[u8]) -> io::Result<()> {
