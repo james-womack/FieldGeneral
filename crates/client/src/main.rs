@@ -9,6 +9,7 @@ mod cast;
 mod desk;
 mod focus;
 mod hand;
+mod help;
 mod input;
 mod interface;
 mod land;
@@ -38,6 +39,7 @@ use bevy::{
 };
 use rules::{
     actor::Kind,
+    board::{Board, Tile},
     command::{GroupOrder, Job, Order},
 };
 use view::message::FromDevice;
@@ -345,6 +347,12 @@ fn act(
     mut sounds: ResMut<Sounds>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    // On a gamepad the tile cursor is always there to be moved.
+    let bare = menu.editor().is_some_and(|bench| bench.pointed.is_none());
+    if bare && menu.page.is_none() && menu.device.is_pad() {
+        let bench = menu.bench.as_mut().expect("the editor is open");
+        bench.point(Some(middle(&rig, &bench.board)), &words);
+    }
     for action in std::mem::take(&mut pressed.0) {
         // Menus and choices that belong to no player come first.
         match action {
@@ -371,6 +379,11 @@ fn act(
             Action::Cancel | Action::Menu if menu.page.is_some() => {
                 sounds.menu("menu/back");
                 menu.back(&mut desk, &mut link, &words);
+                continue;
+            }
+            Action::Help => {
+                sounds.menu("menu/choose");
+                menu.help(&mut desk, &rig, &link);
                 continue;
             }
             Action::Menu => {
@@ -488,10 +501,8 @@ fn act(
                     let own = screen.hand.own(view)?;
                     Some(own.tile)
                 });
-                let at = at.unwrap_or(rules::board::Tile::new(0, 0));
-                let next = at.step(rig.direction(way));
-                let next = next.filter(|&tile| view.board.terrain(tile).is_some());
-                screen.hand.point(Some(next.unwrap_or(at)));
+                let next = walk(&mut rig, &view.board, at, way);
+                screen.hand.point(Some(next));
             }
             Action::Select(actor) => {
                 screen.hand.select(Some(actor));
@@ -505,7 +516,12 @@ fn act(
             }
             Action::Look(x, y) => rig.look((x, y)),
             Action::CloseSince => screen.since_open = false,
-            Action::Ready | Action::Menu | Action::Panels | Action::Speed | Action::Choose(_) => {}
+            Action::Ready
+            | Action::Menu
+            | Action::Help
+            | Action::Panels
+            | Action::Speed
+            | Action::Choose(_) => {}
             Action::Edit(_)
             | Action::Point(_)
             | Action::Release
@@ -530,6 +546,30 @@ fn act(
     }
 }
 
+/// The tile in the middle of the screen.
+fn middle(rig: &Rig, board: &Board) -> Tile {
+    let at = |value: f32, size: u8| value.round().clamp(0., f32::from(size - 1)) as u8;
+    Tile::new(
+        at(rig.center.x, board.width()),
+        at(rig.center.y, board.height()),
+    )
+}
+
+/// Moves the tile cursor by one tile, and the camera along with it. A cursor that was left out of
+/// sight comes back to the middle.
+fn walk(rig: &mut Rig, board: &Board, at: Option<Tile>, way: i32) -> Tile {
+    let spot = |tile: Tile| (tile.x.into(), tile.y.into());
+    let at = at.filter(|&at| rig.shows(spot(at), 1.6));
+    let at = at.unwrap_or_else(|| middle(rig, board));
+    let next = at.step(rig.direction(way));
+    let next = next.filter(|&tile| board.terrain(tile).is_some());
+    let next = next.unwrap_or(at);
+    if !rig.shows(spot(next), 1.6) {
+        rig.look(spot(next));
+    }
+    next
+}
+
 /// One action in the map editor. Keys that mean something else in a match have a similar sense
 /// here.
 fn craft(
@@ -547,7 +587,15 @@ fn craft(
     let mut after = After::Nothing;
     match action {
         Action::Point(tile) => after = bench.point(tile, words),
-        Action::Confirm if bench.wheel.is_some() => bench.spin(),
+        Action::Confirm if bench.wheel.is_some() => after = bench.spin(rig, words),
+        // The second press on the same button takes the spoke as well.
+        Action::End if bench.wheel.flatten().is_some() => after = bench.spin(rig, words),
+        Action::Cursor(way) if bench.wheel.is_some() => bench.turn_wheel(way),
+        // Without a mouse the first press shows where the cursor is.
+        Action::Confirm if bench.pointed.is_none() => {
+            let at = middle(rig, &bench.board);
+            after = bench.point(Some(at), words);
+        }
         Action::Confirm | Action::Press => after = bench.press(words),
         Action::Release => {
             bench.release(words);
@@ -575,19 +623,8 @@ fn craft(
         Action::TurnLeft => rig.turn -= 1,
         Action::TurnRight => rig.turn += 1,
         Action::Cursor(way) => {
-            let middle = || {
-                let at = rig.center.round();
-                rules::board::Tile::new(at.x.max(0.) as u8, at.y.max(0.) as u8)
-            };
-            let at = bench.pointed.unwrap_or_else(middle);
-            let next = at.step(rig.direction(way));
-            let next = next.filter(|&tile| bench.board.terrain(tile).is_some());
-            let next = next.unwrap_or(at);
+            let next = walk(rig, &bench.board, bench.pointed, way);
             after = bench.point(Some(next), words);
-            let spot = (next.x.into(), next.y.into());
-            if !rig.shows(spot, 1.6) {
-                rig.look(spot);
-            }
         }
         Action::Cancel if !bench.cancel() => menu.open(desk, rig, link),
         _ => {}

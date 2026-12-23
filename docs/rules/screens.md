@@ -101,7 +101,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 - Symmetry shows its center lines and previews every copy before the edit.
 - The random map panel shows size, seats, start, water, hills, forest and the seed, and says so when no map fits.
 - Test play opens a short form for seats and settings, and one button returns to the editor.
-- On a gamepad, tools sit on a wheel. Every tool works, though mouse and keyboard are faster.
+- On a gamepad, tools, shape, brush size, seat and Test play sit on a wheel, and one button reaches the panels. Everything works, though mouse and keyboard are faster.
 
 ## Lessons
 

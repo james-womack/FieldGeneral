@@ -91,7 +91,7 @@ The owner starts play testing with this version, so it must be usable without he
 
 1. **Map files** [Format](storage.md#maps) version 1, the library folder, checks, conversion and refusal of hostile files. The built-in Crossroads becomes such a file, joined by [three more](../rules/maps.md#maps-of-the-game). `session` starts a match from any valid map, a save keeps its exact map, and LAN sends it to the guest, who checks it.
 2. **Editing without a window** Steps for painting, placing, owners, resizing, undo and redo, removals with their alert, and automatic backup, all in `maps` with random tests.
-3. **Editor screen** Opened from the title screen, inside the game. Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too.
+3. **Editor screen** Opened from the title screen, inside the game. Map list with new, open, copy and delete, then brushes 1, 3 and 5 wide, line, rectangle and fill, HQ, units and owners, erase, pick, properties, errors that lead to their tile, Save and Test play. Mouse and keyboard first, with every tool on the gamepad too. A page with the [controls](../rules/interface.md) opens from everywhere.
 4. **Playing own maps** Choose any map, own or built in, with a picture when creating a shared or network match. Test play returns to the editor with map and undo steps unchanged.
 5. **[Economy and buildings](#economy-and-buildings)** Money, construction, production and Radar.
 6. **[All units](#all-units)** The whole roster, with water, sonar, and a sea map and an air map.

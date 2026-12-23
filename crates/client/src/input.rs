@@ -62,6 +62,8 @@ pub enum Action {
     OpenStack(Handle),
     Look(f32, f32),
     Menu,
+    /// Shows the controls.
+    Help,
     /// Moves between the board and the buttons.
     Panels,
     Speed,
@@ -108,6 +110,14 @@ impl Device {
         }
     }
 
+    /// Zooming out and in.
+    pub fn triggers(self) -> (&'static str, &'static str) {
+        match self {
+            Device::DualShock | Device::DualSense => ("L2", "R2"),
+            _ => ("LT", "RT"),
+        }
+    }
+
     /// The name of a button that an Xbox gamepad calls `name`. The four signs of a PlayStation
     /// are drawn, see [`Shape`].
     fn name(self, name: &'static str) -> &'static str {
@@ -125,6 +135,9 @@ impl Device {
             "View" if self == Device::DualShock => "Share",
             "View" => "Create",
             "Menu" => "Options",
+            "hold Menu" => "hold Options",
+            "LS" => "L3",
+            "RS" => "R3",
             _ => name,
         }
     }
@@ -168,6 +181,8 @@ const KEYS: &[(KeyCode, Action, &str)] = &[
     (KeyCode::KeyV, Action::Speed, "V"),
     (KeyCode::KeyG, Action::Panels, "G"),
     (KeyCode::KeyM, Action::Menu, "M"),
+    (KeyCode::F1, Action::Help, "F1"),
+    (KeyCode::KeyH, Action::Help, "H"),
     (KeyCode::Space, Action::GoOn, "Space"),
     (KeyCode::KeyZ, Action::TurnLeft, "Z"),
     (KeyCode::KeyX, Action::TurnRight, "X"),
@@ -212,8 +227,8 @@ const PAD: &[(GamepadButton, Action, &str)] = &[
     (GamepadButton::North, Action::Panels, "Y"),
     (GamepadButton::Select, Action::End, "View"),
     (GamepadButton::Start, Action::Menu, "Menu"),
-    (GamepadButton::RightThumb, Action::TurnRight, "right stick"),
-    (GamepadButton::LeftThumb, Action::Inspect, "left stick"),
+    (GamepadButton::RightThumb, Action::TurnRight, "RS"),
+    (GamepadButton::LeftThumb, Action::Inspect, "LS"),
     (GamepadButton::DPadUp, Action::Cursor(0), "Up"),
     (GamepadButton::DPadRight, Action::Cursor(1), "Right"),
     (GamepadButton::DPadDown, Action::Cursor(2), "Down"),
@@ -241,6 +256,7 @@ fn key_of(action: Action, pad: bool) -> Option<&'static str> {
         (Action::Undo, false) => return Some("U"),
         (Action::Undo, true) => return Some("X"),
         (Action::GoOn, true) => return Some("A"),
+        (Action::Help, true) => return Some("hold Menu"),
         (Action::Ready, false) => return Some("Enter"),
         (Action::Ready, true) => return Some("A"),
         (Action::Edit(Tap::Wheel), true) => return Some("View"),
@@ -269,18 +285,24 @@ pub struct Hold(Option<f32>);
 
 impl Hold {
     fn undo(&mut self, pressed: bool, held: bool, time: f32) -> Option<Action> {
+        let long = self.long(pressed, held, time)?;
+        Some(if long { Action::UndoList } else { Action::Undo })
+    }
+
+    /// Whether the press that ends now was a long one.
+    fn long(&mut self, pressed: bool, held: bool, time: f32) -> Option<bool> {
         if pressed {
             self.0 = Some(0.);
         }
         let past = self.0.as_mut()?;
         *past += time;
-        let action = match (*past >= HOLD, held) {
-            (true, _) => Action::UndoList,
-            (_, false) => Action::Undo,
+        let long = match (*past >= HOLD, held) {
+            (true, _) => true,
+            (_, false) => false,
             _ => return None,
         };
         self.0 = None;
-        Some(action)
+        Some(long)
     }
 }
 
@@ -399,11 +421,12 @@ fn stick_way(stick: Vec2, board: bool) -> Option<i32> {
 pub fn read_pad(
     pads: Query<&Gamepad>,
     time: Res<Time>,
-    focus: Res<Focus>,
+    mut focus: ResMut<Focus>,
     mut rig: ResMut<Rig>,
     mut menu: ResMut<Menu>,
     mut settings: ResMut<Settings>,
     mut undo: Local<Hold>,
+    mut start: Local<Hold>,
     mut stick: Local<Option<(i32, f32)>>,
     mut device: ResMut<Device>,
     mut pressed: ResMut<Pressed>,
@@ -413,9 +436,16 @@ pub fn read_pad(
     let new = |button| pads.iter().any(|pad| pad.just_pressed(button));
     let before = pressed.0.len();
     for (button, action, _) in PAD {
-        if new(*button) {
+        // The directions repeat, and the menu button does something else when held.
+        if new(*button) && !matches!(action, Action::Cursor(_) | Action::Menu) {
             pressed.0.push(*action);
         }
+    }
+    let held = any(GamepadButton::Start);
+    if let Some(long) = start.long(new(GamepadButton::Start), held, time) {
+        pressed
+            .0
+            .push(if long { Action::Help } else { Action::Menu });
     }
     let bench = menu.building() && menu.page.is_none();
     if bench
@@ -441,7 +471,11 @@ pub fn read_pad(
         let spoke = (part.round() as i32).rem_euclid(WHEEL.len() as i32) as usize;
         pressed.0.push(Action::Spoke(Some(spoke)));
     }
-    let way = stick_way(left, !focus.on).filter(|_| !wheel);
+    let arrow = PAD.iter().find_map(|(button, action, _)| match action {
+        Action::Cursor(way) if any(*button) => Some(*way),
+        _ => None,
+    });
+    let way = arrow.or_else(|| stick_way(left, !focus.on).filter(|_| !wheel));
     match (way, &mut *stick) {
         (None, held) => *held = None,
         (Some(way), Some((last, wait))) if *last == way => {
@@ -487,6 +521,10 @@ pub fn read_pad(
         }
         return;
     }
+    focus.scroll = match menu.page.is_some() && right.y.abs() > 0.2 {
+        true => right.y * time * 900.,
+        false => 0.,
+    };
     if menu.page.is_none() {
         if right.length() > 0.2 {
             rig.pan(right * time * 0.8);
@@ -663,14 +701,11 @@ mod tests {
         assert_eq!(key(Action::Undo, Device::DualSense), Some("□"));
         assert_eq!(key(Action::End, Device::DualSense), Some("Create"));
         assert_eq!(key(Action::End, Device::DualShock), Some("Share"));
-        // Every name of an Xbox gamepad has another one here, but for the sticks and the pad.
+        // Every name of an Xbox gamepad has another one here, but for the directions.
         for (button, _, name) in PAD {
             let same = Device::DualSense.name(name) == *name;
             use GamepadButton::*;
-            let shared = matches!(
-                button,
-                RightThumb | LeftThumb | DPadUp | DPadRight | DPadDown | DPadLeft
-            );
+            let shared = matches!(button, DPadUp | DPadRight | DPadDown | DPadLeft);
             assert_eq!(same, shared, "{name}");
         }
     }

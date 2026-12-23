@@ -463,6 +463,10 @@ pub fn top(
                 button(&text.edit_save, Tap::Save, !now.saved, false);
                 button(&text.edit_play, Tap::Play, now.play, true);
                 pen.button(parts, &text.menu, Some(Action::Menu), false);
+                if art.device.is_pad() {
+                    pen.button(parts, &text.to_buttons, Some(Action::Panels), false);
+                }
+                pen.button(parts, &text.help, Some(Action::Help), false);
             });
         },
     );
@@ -778,11 +782,11 @@ pub fn wheel(
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Last<Option<(Option<usize>, Form, u8)>>>,
+    mut last: Local<Last<Option<(Option<usize>, Form, u8, Option<u8>)>>>,
 ) {
     let text = &words.words;
     let now = menu.editor();
-    let now = now.and_then(|bench| Some((bench.wheel?, bench.form, bench.size)));
+    let now = now.and_then(|bench| Some((bench.wheel?, bench.form, bench.size, bench.seat)));
     let pen = Pen {
         art: &art,
         words: &words,
@@ -795,15 +799,16 @@ pub fn wheel(
         &mut last,
         now,
         |parts, now| {
-            let Some((at, form, size)) = now else {
+            let Some((at, form, size, seat)) = now else {
                 return;
             };
-            const FAR: f32 = 118.;
+            // Wider than high, so names side by side have room.
+            const FAR: Vec2 = Vec2::new(196., 128.);
             const WIDE: f32 = 104.;
             const HIGH: f32 = 34.;
             let circle = Node {
-                width: px(FAR * 2. + WIDE + 24.),
-                height: px(FAR * 2. + HIGH + 24.),
+                width: px(FAR.x * 2. + WIDE + 24.),
+                height: px(FAR.y * 2. + HIGH + 24.),
                 border: UiRect::all(px(1)),
                 border_radius: BorderRadius::all(px(200)),
                 align_items: AlignItems::Center,
@@ -818,8 +823,8 @@ pub fn wheel(
                     let angle = index as f32 / WHEEL.len() as f32 * std::f32::consts::TAU;
                     let node = Node {
                         position_type: PositionType::Absolute,
-                        left: px(FAR + 12. + angle.sin() * FAR),
-                        top: px(FAR + 12. - angle.cos() * FAR),
+                        left: px(FAR.x + 12. + angle.sin() * FAR.x),
+                        top: px(FAR.y + 12. - angle.cos() * FAR.y),
                         width: px(WIDE),
                         height: px(HIGH),
                         border: UiRect::all(px(1)),
@@ -832,6 +837,12 @@ pub fn wheel(
                         Spoke::Tool(tool) => tool.name(&words).to_owned(),
                         Spoke::Form => fill(&text.edit_wheel_form, &[&form.name(&words)]),
                         Spoke::Size => fill(&text.edit_wheel_size, &[size]),
+                        Spoke::Seat => {
+                            let nobody = || text.neutral.clone();
+                            let name = seat.map_or_else(nobody, |seat| (seat + 1).to_string());
+                            fill(&text.edit_wheel_seat, &[&name])
+                        }
+                        Spoke::Play => text.edit_play.clone(),
                     };
                     let back = if chosen { MAIN[0] } else { BUTTON };
                     let edge = if chosen { WHITE } else { EDGE };

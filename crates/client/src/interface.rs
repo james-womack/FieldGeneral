@@ -33,6 +33,7 @@ use view::{
 };
 
 use crate::{
+    bench::Tap,
     board::{ALTITUDE, shade, spot},
     camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, scene, why},
@@ -74,6 +75,8 @@ pub const INK: Color = Color::srgb(0.09, 0.07, 0.03);
 const WIDE: f32 = 460.;
 /// The same on the first page.
 const TITLE_WIDE: f32 = 360.;
+/// The controls stand beside what they do.
+const GUIDE_WIDE: f32 = 640.;
 /// Corners are nearly square.
 pub const ROUND: f32 = 3.;
 
@@ -89,7 +92,7 @@ pub struct Main;
 #[derive(Component, Clone, Copy)]
 pub struct Does(pub Action);
 
-#[derive(Component, Clone, Copy, PartialEq)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Panel {
     Top,
     Timer,
@@ -338,15 +341,21 @@ pub fn menu(
     scale: Res<UiScale>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Last<(bool, bool, u32, Vec<Line>)>>,
+    mut last: Local<Last<(bool, (bool, bool), u32, Vec<Line>)>>,
 ) {
     let pen = Pen {
         art: &art,
         words: &words,
     };
     let first = menu.page == Some(Page::Main);
+    let guide = matches!(menu.page, Some(Page::Help(_)));
     let room = (window.width() / scale.0) as u32;
-    let now = (menu.covers(), first, room, menu.lines(&settings, &words));
+    let now = (
+        menu.covers(),
+        (first, guide),
+        room,
+        menu.lines(&settings, &words),
+    );
     rebuild(
         &art,
         &panels,
@@ -354,7 +363,7 @@ pub fn menu(
         Panel::Menu,
         &mut last,
         now,
-        |parts, (covers, first, room, lines)| {
+        |parts, (covers, (first, guide), room, lines)| {
             let Some((Line::Title(title), lines)) = lines.split_first() else {
                 return;
             };
@@ -397,7 +406,11 @@ pub fn menu(
                 row_gap: px(9),
                 ..default()
             };
-            let wide = if *first { TITLE_WIDE } else { WIDE };
+            let wide = match (first, guide) {
+                (true, _) => TITLE_WIDE,
+                (_, true) => GUIDE_WIDE.min(*room as f32 - 80.),
+                _ => WIDE,
+            };
             parts.spawn((Scroll, page, back)).with_children(|parts| {
                 parts.spawn(list).with_children(|parts| {
                     if *first {
@@ -432,7 +445,7 @@ pub fn scroll(
     wheel: Res<AccumulatedMouseScroll>,
     window: Single<&Window, With<PrimaryWindow>>,
     menu: Res<Menu>,
-    buttons: Query<(&Does, &UiGlobalTransform)>,
+    buttons: Query<(&Does, &UiGlobalTransform, Has<Main>)>,
     pages: Query<
         (
             Entity,
@@ -445,12 +458,24 @@ pub fn scroll(
     mut last: Local<Scrolled>,
 ) {
     let pointer = window.physical_cursor_position();
-    let moved = last.focus != focus.at;
-    last.focus = focus.at;
+    // Without a ring in the editor, what will be painted or placed stays in sight.
+    let thing = |does: Action| {
+        use Tap::{Land, Thing, Unit};
+        matches!(does, Action::Edit(Land(_) | Thing(_) | Unit(_)))
+    };
+    let mut things = buttons
+        .iter()
+        .filter(|(does, _, main)| *main && thing(does.0));
+    let aim = match focus.on {
+        true => focus.at,
+        false => things.next().map(|(does, ..)| does.0),
+    };
+    let moved = last.focus != aim;
+    last.focus = aim;
     if last.page != menu.page {
         *last = Scrolled {
             page: menu.page,
-            focus: focus.at,
+            focus: aim,
             ..default()
         };
     }
@@ -477,11 +502,16 @@ pub fn scroll(
         let scale = page.inverse_scale_factor;
         let height = page.size.y;
         let most = (page.content_size.y - height).max(0.) * scale;
-        let mut wanted = position.y - turned * 40.;
+        let mut wanted = position.y - turned * 40. - focus.scroll;
         let edge_top = place.translation.y - height / 2.;
-        let at = buttons.iter().find(|(does, _)| Some(does.0) == focus.at);
-        let at = at.filter(|(_, at)| beside(at.translation));
-        if let Some((_, at)) = at.filter(|_| (moved || new) && wheel.delta.y == 0.) {
+        let near = |at: Vec2| at.distance_squared(focus.place);
+        let same = buttons.iter().filter(|(does, ..)| Some(does.0) == aim);
+        let at = same.min_by(|a, b| near(a.1.translation).total_cmp(&near(b.1.translation)));
+        let at = at.filter(|(_, at, _)| beside(at.translation));
+        // Under a mouse in use nothing moves away.
+        let still = !menu.device.is_pad() && pointer.is_some_and(holds);
+        let at = at.filter(|_| focus.on || !still);
+        if let Some((_, at, _)) = at.filter(|_| (moved || new) && wheel.delta.y == 0.) {
             let edge = 60. / scale;
             let over = (at.translation.y - edge_top - (height - edge)).max(0.)
                 + (at.translation.y - edge_top - edge).min(0.);
@@ -489,8 +519,8 @@ pub fn scroll(
             // The first button also shows the title above it.
             let first = buttons
                 .iter()
-                .filter(|(_, other)| beside(other.translation))
-                .all(|(_, other)| other.translation.y >= at.translation.y - 1.);
+                .filter(|(_, other, _)| beside(other.translation))
+                .all(|(_, other, _)| other.translation.y >= at.translation.y - 1.);
             if first {
                 wanted = 0.;
             }
@@ -504,7 +534,8 @@ pub fn scroll(
 }
 
 /// Names on buttons follow the device that was used last.
-pub fn device(device: Res<Device>, mut art: ResMut<Art>) {
+pub fn device(device: Res<Device>, mut art: ResMut<Art>, mut menu: ResMut<Menu>) {
+    menu.device = *device;
     if art.device != *device {
         art.device = *device;
     }
@@ -977,6 +1008,17 @@ impl Pen<'_> {
             Line::Text(text) => note(text, SOFT, &self.art.font),
             Line::Alarm(text) => note(text, ALARM, &self.art.bold),
             Line::Button(text, choice) => self.menu_button(parts, text, *choice, wide),
+            Line::Step(text) => {
+                let node = Node {
+                    width: px(wide),
+                    max_width: percent_of(100.),
+                    ..default()
+                };
+                parts
+                    .spawn((node, Pickable::IGNORE))
+                    .with_children(|parts| self.write(parts, text, 15., WHITE));
+            }
+            Line::Control { does, how } => self.control(parts, does, how, wide),
             Line::Tabs(tabs) => self.tabs(parts, tabs, wide),
             Line::Setting {
                 label,
@@ -1096,6 +1138,36 @@ impl Pen<'_> {
                 .spawn((row, BackgroundColor(OFF), BorderColor::all(EDGE)))
                 .with_children(build),
         };
+    }
+
+    /// What a control does, and how.
+    fn control(&self, parts: &mut Parts, does: &str, how: &str, wide: f32) {
+        let row = Node {
+            width: px(wide),
+            max_width: percent_of(100.),
+            padding: UiRect::axes(px(8), px(2)),
+            border: UiRect::bottom(px(1)),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            column_gap: px(16),
+            ..default()
+        };
+        let half = |grow| Node {
+            flex_basis: percent_of(50.),
+            flex_shrink: 1.,
+            justify_content: grow,
+            ..default()
+        };
+        parts
+            .spawn((row, BorderColor::all(EDGE), Pickable::IGNORE))
+            .with_children(|parts| {
+                parts
+                    .spawn((half(JustifyContent::FlexStart), Pickable::IGNORE))
+                    .with_children(|parts| self.write(parts, does, 14., SOFT));
+                parts
+                    .spawn((half(JustifyContent::FlexEnd), Pickable::IGNORE))
+                    .with_children(|parts| self.hint(parts, how, 14., WHITE));
+            });
     }
 
     /// A label and its value, which a press changes.
@@ -1957,6 +2029,9 @@ pub fn timer(
                     pen.bold(parts, alarm, 15., ALARM);
                 }
                 pen.button(parts, &text.menu, Some(Action::Menu), false);
+                if art.device.is_pad() {
+                    pen.button(parts, &text.to_buttons, Some(Action::Panels), false);
+                }
             });
         },
     );

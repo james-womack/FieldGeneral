@@ -176,9 +176,11 @@ pub enum Spoke {
     Tool(Tool),
     Form,
     Size,
+    Seat,
+    Play,
 }
 
-pub const WHEEL: [Spoke; 8] = [
+pub const WHEEL: [Spoke; 10] = [
     Spoke::Tool(Tool::Land),
     Spoke::Tool(Tool::Building),
     Spoke::Tool(Tool::Unit),
@@ -187,6 +189,8 @@ pub const WHEEL: [Spoke; 8] = [
     Spoke::Tool(Tool::Pick),
     Spoke::Form,
     Spoke::Size,
+    Spoke::Seat,
+    Spoke::Play,
 ];
 
 /// What the window has to do after a press.
@@ -644,14 +648,29 @@ impl Bench {
     }
 
     /// The chosen spoke of the wheel.
-    pub fn spin(&mut self) {
+    pub fn spin(&mut self, rig: &mut Rig, text: &Text) -> After {
         let Some(Some(index)) = self.wheel.take() else {
-            return;
+            return After::Nothing;
         };
         match WHEEL[index] {
             Spoke::Tool(tool) => (self.tool, self.from) = (tool, None),
             Spoke::Form => self.next_form(),
             Spoke::Size => self.next_size(),
+            Spoke::Seat => self.next_seat(),
+            Spoke::Play => return self.tap(Tap::Play, rig, text),
+        }
+        After::Changed
+    }
+
+    /// One spoke on with right and down, or back.
+    pub fn turn_wheel(&mut self, way: i32) {
+        if let Some(spoke) = &mut self.wheel {
+            let ahead = matches!(way, 1 | 2);
+            *spoke = Some(match *spoke {
+                None => 0,
+                Some(now) if ahead => (now + 1) % WHEEL.len(),
+                Some(now) => (now + WHEEL.len() - 1) % WHEEL.len(),
+            });
         }
     }
 
@@ -835,6 +854,28 @@ mod tests {
         bench.tap(Tap::Undo, &mut rig, &text);
         assert!(bench.removed.is_empty() && bench.errors() == 0);
         assert_eq!(bench.tap(Tap::Play, &mut rig, &text), After::Play);
+    }
+
+    #[test]
+    fn the_wheel_turns_by_steps_and_reaches_every_spoke() {
+        let (mut bench, mut rig, text) = bench();
+        let mut take = |bench: &mut Bench, steps: usize, way: i32| {
+            bench.tap(Tap::Wheel, &mut rig, &text);
+            (0..steps).for_each(|_| bench.turn_wheel(way));
+            bench.spin(&mut rig, &text)
+        };
+        take(&mut bench, 3, 1);
+        assert_eq!(bench.tool, Tool::Unit);
+        take(&mut bench, 7, 1);
+        assert_ne!(bench.form, Form::Brush);
+        let seat = bench.seat;
+        take(&mut bench, WHEEL.len() - 1, 1);
+        assert_ne!(bench.seat, seat);
+        // The last one is Test play, and one step back from the first.
+        assert_ne!(take(&mut bench, 2, 3), After::Changed);
+        assert!(bench.wheel.is_none());
+        // Without a step nothing is taken.
+        assert_eq!(take(&mut bench, 0, 1), After::Nothing);
     }
 
     #[test]

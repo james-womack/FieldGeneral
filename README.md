@@ -28,13 +28,14 @@ Show reachable tiles, path cost, target preview and the visible initiative list.
 
 | | Mouse and keyboard | Xbox | PlayStation |
 | --- | --- | --- | --- |
-| Select, then preview, then press again to act | Click, or arrows and Enter | D-pad or left stick and A | The same and ✕ |
+| Select, move, or press twice to attack | Click, or arrows and Enter | D-pad or left stick and A | The same and ✕ |
 | Cancel | Right click or Escape | B | ○ |
 | Next unit | Tab | RB | R1 |
 | Undo, or hold for the list | U | X | □ |
 | End turn | E | View | Create, or Share on PS4 |
-| Reach the other buttons | G | Y | △ |
+| Reach the other buttons, then step through all of them | G, then Tab | Y, then LB and RB | △, then L1 and R1 |
 | Menu | M | Menu | Options |
+| Show the controls | F1 or H | Hold Menu | Hold Options |
 | Move, turn and zoom the camera | Drag or screen edge, Z and X, wheel | Right stick, press it, LT and RT | Right stick, press it, L2 and R2 |
 
 With two players at one screen, only music and menu sounds play, so no sound gives anything away. Turn on **Headphones** in the lobby to hear everything. Volume sliders are under **Settings**, **Sound**.
@@ -54,6 +55,8 @@ By request this milestone also brings the [economy with buildings](docs/architec
 **Play it** — Start the game [as before](#2-play-a-small-3d-match).
 
 - **Build a map** Choose **Map editor**, then **New map** or **Random map**. Paint land, then place one **Standard start** for each seat, which brings an HQ, Barracks, Factory and first units. The line at the bottom says what is still missing. **Save** keeps the map, and **Test play** lets you play every seat, then returns to the editor with nothing changed.
+- **See the controls** Press F1, or hold Menu (Options on PlayStation), in the editor, in a match or in a menu. The page starts with a short walkthrough and lists every control for the device you use. **Controls** in the title, pause and editor menus opens it too.
+- **Edit with a gamepad** The left stick moves the tile cursor and A or ✕ paints. LB and RB change the land, building or unit. View, Create or Share opens the wheel with every tool, shape, brush size, seat and Test play. Y or △ reaches the panels, such as map size, owners and errors.
 - **Play a match** Choose **Play on this device**, press the map to pick another, built in or your own, and set how many play. The map's seats are the most that can, up to eight.
 - **Economy** HQs and Refineries bring money, and so do Oil Wells while a unit on them holds the claim. Cities raise the supply limit for units. Engineers build and repair. Barracks, Factories, Airfields and Naval Yards train units, and an upgrade unlocks the stronger ones.
 - **Maps to begin with** Tank Country for land, Island Chain for ships, Two Ridges for aircraft, Three Ways for a mix, Four Corners and Free for All for up to four and eight players.

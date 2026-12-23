@@ -146,7 +146,8 @@ words! {
     note_orders_lost note_deployed note_upgraded note_scan_nothing note_scan_found
     note_draw_offered note_draw_closed note_surrendered menu_money menu_money_low
     menu_money_standard menu_money_high menu_offer_draw menu_surrender menu_surrender_note
-    menu_surrender_yes
+    menu_surrender_yes edit_wheel_seat
+    help help_match help_menus to_buttons help_editor_1 help_editor_2 help_editor_3 help_editor_4 help_editor_5 help_match_1 help_match_2 help_match_3 help_match_4 help_two help_then help_click_or help_pad_move help_keys_move help_cursor help_paint help_tools help_digits_tools help_kind help_take help_act help_units help_deeds help_deeds_pad help_digits_deeds help_inspect help_undo help_skip help_move help_press help_slider help_slider_how help_type help_type_how help_spell help_scroll help_wheel help_pad_camera help_camera help_drag_right help_drag_left help_turn help_zoom help_wheel_zoom help_panels help_every help_this
 }
 
 #[derive(Debug, Resource)]

@@ -18,6 +18,8 @@ use crate::{
     bench::{Bench, colors},
     camera::Rig,
     desk::Desk,
+    help::{self, Topic},
+    input::{Action, Device, key},
     link::{Failure, Link, News},
     picture::{Picture, picture},
     settings::{Pace, Settings, Speed},
@@ -59,6 +61,8 @@ pub enum Page {
     Surrender,
     /// Opened from the main menu or during a match (12.46).
     Settings(Group),
+    /// The controls, called up from anywhere.
+    Help(Topic),
 }
 
 /// Settings belong to the person at this computer, not to a match (12.46). Controls and Match
@@ -100,6 +104,8 @@ impl Group {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Go(Page),
+    /// From the controls to where they were called up.
+    HelpDone,
     Continue,
     Open(usize),
     Start,
@@ -183,9 +189,16 @@ pub enum Field {
 pub enum Line {
     Title(String),
     Text(String),
+    /// One step of a guide, from the left.
+    Step(String),
     /// Something went wrong or needs care.
     Alarm(String),
     Button(String, Option<Choice>),
+    /// What a control does, and how.
+    Control {
+        does: String,
+        how: String,
+    },
     /// Groups side by side, one of them open.
     Tabs(Vec<(String, Choice, bool)>),
     /// A setting that goes to its next value when pressed.
@@ -256,6 +269,10 @@ struct Draft {
 #[derive(Resource)]
 pub struct Menu {
     pub page: Option<Page>,
+    /// What the player last used, for the controls.
+    pub device: Device,
+    /// The page before the controls. `None` leads back to the game.
+    before: Option<Page>,
     pub editing: Option<Field>,
     folder: PathBuf,
     /// Shown on the next page as well, until something else is chosen.
@@ -341,6 +358,8 @@ impl Menu {
             },
             voice: None,
             rig: None,
+            device: Device::Keys,
+            before: None,
         };
         menu.look();
         menu
@@ -492,6 +511,35 @@ impl Menu {
         self.close(link);
     }
 
+    /// Shows the controls that fit what the player does now.
+    pub fn help(&mut self, desk: &mut Desk, rig: &Rig, link: &Link) {
+        match self.page {
+            Some(Page::Help(_)) => return self.help_done(link),
+            // A lobby on the network goes on by itself and must stay on the screen.
+            Some(Page::Host | Page::Guest) => return,
+            before => self.before = before,
+        }
+        if self.page.is_none() {
+            self.open(desk, rig, link);
+            if self.page.is_none() {
+                return;
+            }
+        }
+        let topic = match (self.building(), self.place, self.before) {
+            (true, _, None) => Topic::Editor,
+            (_, Some(_), None) => Topic::Match,
+            _ => Topic::Menus,
+        };
+        (self.page, self.editing) = (Some(Page::Help(topic)), None);
+    }
+
+    fn help_done(&mut self, link: &Link) {
+        match self.before.take() {
+            Some(page) => self.page = Some(page),
+            None => self.close(link),
+        }
+    }
+
     /// Steps back one level.
     pub fn back(&mut self, desk: &mut Desk, link: &mut Link, text: &Text) {
         if self.editing.take().is_some() {
@@ -501,6 +549,7 @@ impl Menu {
         match self.page {
             None | Some(Page::Main) => {}
             Some(Page::Pause | Page::Edit | Page::Test) => self.close(link),
+            Some(Page::Help(_)) => self.help_done(link),
             Some(Page::Choose) => self.page = Some(self.lobby(link)),
             Some(Page::MapOf(_) | Page::NewMap) => self.page = Some(Page::Maps),
             Some(Page::Delete(index)) => self.page = Some(Page::MapOf(index)),
@@ -617,6 +666,9 @@ impl Menu {
                     self.leave(desk, link, text);
                 }
                 match page {
+                    Page::Help(_) if !matches!(self.page, Some(Page::Help(_))) => {
+                        self.before = self.page;
+                    }
                     Page::Main | Page::Saves => self.look(),
                     Page::Maps => self.look_at_maps(),
                     Page::NewMap => self.draft.name = text.words.menu_map_name_new.clone(),
@@ -624,6 +676,7 @@ impl Menu {
                 }
                 self.page = Some(page);
             }
+            Choice::HelpDone => self.help_done(link),
             Choice::Continue => {
                 if let Some(index) = self.saves.iter().position(|save| save.header.is_ok()) {
                     self.resume(index, link, text);
@@ -1001,6 +1054,12 @@ impl Menu {
             &words.menu_settings,
             Some(Choice::Go(Page::Settings(Group::Player))),
         );
+        let topic = match self.place {
+            Some(Place::Editor) => Topic::Editor,
+            Some(_) => Topic::Match,
+            None => Topic::Menus,
+        };
+        let controls = button(&words.help, Some(Choice::Go(Page::Help(topic))));
         let headphones = [
             setting(
                 &words.menu_headphones,
@@ -1026,6 +1085,7 @@ impl Menu {
                     any.then_some(Choice::Go(Page::Saves)),
                 ));
                 lines.push(button(&words.menu_editor, Some(Choice::Go(Page::Maps))));
+                lines.push(controls);
                 lines.push(options);
                 lines.push(button(&words.quit, Some(Choice::Quit)));
             }
@@ -1191,6 +1251,7 @@ impl Menu {
                     (!saved).then_some(Choice::SaveMap),
                 ));
                 lines.push(button(&words.menu_random, Some(Choice::Go(Page::Random))));
+                lines.push(controls);
                 lines.push(options);
                 lines.push(button(&words.menu_leave_editor, Some(Choice::LeaveEditor)));
             }
@@ -1323,6 +1384,7 @@ impl Menu {
                 if shared && !testing {
                     lines.extend(headphones);
                 }
+                lines.push(controls);
                 lines.push(options);
                 lines.push(button(
                     match testing {
@@ -1339,6 +1401,16 @@ impl Menu {
                 // The first button is chosen already, so it is the harmless one.
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Pause))));
                 lines.push(button(&words.menu_surrender_yes, Some(Choice::Surrender)));
+            }
+            Page::Help(open) => {
+                lines.push(title(&words.help));
+                let tab = |topic: Topic| {
+                    let name = topic.name(text).to_owned();
+                    (name, Choice::Go(Page::Help(topic)), topic == open)
+                };
+                lines.push(Line::Tabs(Topic::ALL.map(tab).into()));
+                lines.extend(help::lines(open, self.device, text));
+                lines.push(button(&words.menu_back, Some(Choice::HelpDone)));
             }
             Page::Settings(open) => {
                 lines.push(title(&words.menu_settings));
@@ -1417,6 +1489,19 @@ impl Menu {
                 }
                 lines.push(button(&words.menu_back, Some(Choice::Go(self.top()))));
             }
+        }
+        // Without a keyboard nobody would guess how to write.
+        let field = lines.iter().position(|line| {
+            matches!(
+                line,
+                Line::Input { editing: true, .. } | Line::Person { editing: true, .. }
+            )
+        });
+        if let Some(place) = field.filter(|_| self.device.is_pad()) {
+            let done = key(Action::Confirm, self.device).unwrap_or_default();
+            let how = fill(&words.help_spell, &[&done]);
+            let does = words.help_type.clone();
+            lines.insert(place + 1, Line::Control { does, how });
         }
         if let Some(alarm) = &self.alarm {
             lines.insert(1, Line::Alarm(alarm.clone()));
@@ -1729,6 +1814,59 @@ mod tests {
             }
             panic!("no cover came")
         }
+    }
+
+    #[test]
+    fn the_controls_open_anywhere_and_lead_back() {
+        let folder = std::env::temp_dir().join(format!("field-general-{}", new_name()));
+        let mut game = Game::new(folder.clone());
+        let call = |game: &mut Game| {
+            let Game {
+                menu,
+                desk,
+                rig,
+                link,
+                ..
+            } = game;
+            menu.help(desk, rig, link);
+            menu.page
+        };
+        // From a page and back to it, also by the button and after another tab.
+        game.choose(Choice::Go(Page::Maps));
+        assert_eq!(call(&mut game), Some(Page::Help(Topic::Menus)));
+        game.choose(Choice::Go(Page::Help(Topic::Match)));
+        game.choose(Choice::HelpDone);
+        assert_eq!(game.menu.page, Some(Page::Maps));
+        // From the editor, which goes on afterwards.
+        game.choose(Choice::Go(Page::NewMap));
+        game.choose(Choice::CreateMap);
+        assert_eq!(game.menu.page, None);
+        assert_eq!(call(&mut game), Some(Page::Help(Topic::Editor)));
+        assert_eq!(call(&mut game), None);
+        assert!(game.menu.building());
+        // During a match the board is covered, and the same player is asked again (M5).
+        let mut game = Game::new(folder.clone());
+        game.choose(Choice::Go(Page::Shared));
+        game.choose(Choice::Start);
+        let first = game.covered();
+        // Before anyone is ready the cover simply stays.
+        assert_eq!(call(&mut game), Some(Page::Help(Topic::Match)));
+        game.choose(Choice::HelpDone);
+        assert_eq!((game.menu.page, game.desk.cover), (None, Some(first)));
+        game.link.send(FromDevice::Ready(first.unwrap()));
+        while game.desk.screen.is_none() {
+            for news in game.link.receive() {
+                let News::Device(message) = news else {
+                    panic!()
+                };
+                game.desk.receive(message, &game.text, &mut game.rig);
+            }
+        }
+        assert_eq!(call(&mut game), Some(Page::Help(Topic::Match)));
+        assert!(game.menu.covers() && game.desk.screen.is_none());
+        game.choose(Choice::HelpDone);
+        assert_eq!((game.menu.page, game.covered()), (None, first));
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

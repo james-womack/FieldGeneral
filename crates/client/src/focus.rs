@@ -4,9 +4,10 @@
 use bevy::{prelude::*, ui::UiGlobalTransform, ui_widgets::Button};
 
 use crate::{
+    bench::Tap,
     desk::Desk,
     input::{Action, Pressed},
-    interface::Does,
+    interface::{Does, Panel},
     menu::{Choice, Menu, Page, VOLUME_STEP},
     sound::Sounds,
 };
@@ -19,7 +20,38 @@ pub struct Focus {
     pub on: bool,
     /// The button, known by what it does, since panels are built again all the time.
     pub at: Option<Action>,
-    place: Vec2,
+    /// Where it is, since two buttons may do the same.
+    pub place: Vec2,
+    /// How far the right stick scrolls a page in this frame.
+    pub scroll: f32,
+    /// Where the buttons of the editor were left.
+    left: Option<Vec2>,
+}
+
+/// The button that does this. Of several, such as two for undo, the one nearest to a place.
+fn find(all: &[(Action, Vec2)], does: Action, near: Vec2) -> Option<usize> {
+    let same = all.iter().enumerate().filter(|(_, (it, _))| *it == does);
+    let away = |at: Vec2| at.distance_squared(near);
+    same.min_by(|(_, a), (_, b)| away(a.1).total_cmp(&away(b.1)))
+        .map(|(index, _)| index)
+}
+
+/// Whether the player wants to go on with the board after this button.
+fn leads_back(does: Action) -> bool {
+    match does {
+        Action::Select(_) | Action::Look(..) | Action::Panels => true,
+        Action::Edit(tap) => matches!(
+            tap,
+            Tap::Land(_)
+                | Tap::Unit(_)
+                | Tap::Thing(_)
+                | Tap::Form(_)
+                | Tap::Size(_)
+                | Tap::Seat(_)
+                | Tap::Problem(_)
+        ),
+        _ => false,
+    }
 }
 
 /// The best button in a direction, 0 up, 1 right, 2 down and 3 left.
@@ -42,7 +74,9 @@ pub fn steer(
     menu: Res<Menu>,
     desk: Res<Desk>,
     window: Single<&Window>,
-    buttons: Query<(&Does, &UiGlobalTransform), With<Button>>,
+    buttons: Query<(Entity, &Does, &UiGlobalTransform), With<Button>>,
+    parents: Query<&ChildOf>,
+    panels: Query<&Panel>,
     mut focus: ResMut<Focus>,
     mut pressed: ResMut<Pressed>,
     mut page: Local<Option<Page>>,
@@ -57,15 +91,30 @@ pub fn steer(
                 (_, Action::Choose(_)) | (None, Action::Ready | Action::Menu)
             )
     };
-    let mut all: Vec<(Action, Vec2)> = buttons
+    // One panel after the other, each from its top.
+    let panel = |entity| {
+        let mut above = parents.iter_ancestors(entity);
+        above.find_map(|it| panels.get(it).ok().copied())
+    };
+    let mut all: Vec<_> = buttons
         .iter()
-        .filter(|(does, _)| reachable(does.0))
-        .map(|(does, place)| (does.0, place.translation))
+        .filter(|(_, does, _)| reachable(does.0))
+        .map(|(entity, does, place)| (panel(entity), does.0, place.translation))
         .collect();
-    all.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x)));
+    all.sort_by(|(p, _, a), (q, _, b)| {
+        let place = a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x));
+        p.cmp(q).then(place)
+    });
+    let card = all.iter().find(|(panel, ..)| *panel == Some(Panel::Card));
+    let card = card.map(|(_, _, at)| *at);
+    let all: Vec<(Action, Vec2)> = all.into_iter().map(|(_, does, at)| (does, at)).collect();
     if menus {
         focus.wanted = false;
     }
+    let building = desk.screen.as_ref().is_some_and(|screen| {
+        let own = screen.hand.own(&screen.known);
+        own.is_some_and(|own| own.kind.is_building())
+    });
     let was = focus.on;
     let mut kept = Vec::new();
     for action in std::mem::take(&mut pressed.0) {
@@ -74,6 +123,24 @@ pub fn steer(
         match action {
             Action::Panels if !menus => focus.wanted = !focus.wanted,
             Action::Cancel if focus.wanted => focus.wanted = false,
+            // The wheel of tools takes the stick and the next press.
+            Action::End if focus.wanted && menu.building() => {
+                focus.wanted = false;
+                kept.push(action);
+            }
+            // Whatever lies between, this reaches every button.
+            Action::Next | Action::Previous if (menus || focus.wanted) && !editing => {
+                let step = if action == Action::Next {
+                    1
+                } else {
+                    all.len().max(1) - 1
+                };
+                let now = focus.at.and_then(|at| find(&all, at, focus.place));
+                let next = now.map_or(0, |now| (now + step) % all.len());
+                if let Some(&(does, place)) = all.get(next) {
+                    (focus.at, focus.place) = (Some(does), place);
+                }
+            }
             // Left and right belong to a slider.
             Action::Cursor(way @ (1 | 3))
                 if matches!(focus.at, Some(Action::Choose(Choice::Volume(_)))) =>
@@ -89,10 +156,12 @@ pub fn steer(
                 }
             }
             Action::Confirm if (menus || focus.wanted) && !editing => {
-                let there = |(does, _): &&(Action, Vec2)| Some(*does) == focus.at;
-                kept.extend(all.iter().find(there).map(|(does, _)| *does));
-                // Choosing a unit or a place leads back to the board.
-                if matches!(focus.at, Some(Action::Select(_) | Action::Look(..))) {
+                let does = focus.at.filter(|at| find(&all, *at, focus.place).is_some());
+                kept.extend(does);
+                // A corner of a route is followed by the next tile, but the side where units
+                // leave a building may be pressed on.
+                let corner = does == Some(Action::Waypoint) && !building;
+                if corner || does.is_some_and(leads_back) {
                     focus.wanted = false;
                 }
             }
@@ -109,24 +178,39 @@ pub fn steer(
     pressed.0 = kept;
     focus.on = menus || focus.wanted;
     if !focus.on {
+        // The ring of a menu that has just closed tells nothing about the panels.
+        if was && menu.building() && page.is_none() {
+            focus.left = Some(focus.place);
+        }
+        *page = menu.page;
         focus.at = None;
         return;
     }
     // A new page starts at its top. Its buttons are only there in the next frame.
     let settings = |page: Option<Page>| matches!(page, Some(Page::Settings(_)));
-    let same = *page == menu.page || settings(*page) && settings(menu.page);
+    let help = |page: Option<Page>| matches!(page, Some(Page::Help(_)));
+    let same = *page == menu.page
+        || settings(*page) && settings(menu.page)
+        || help(*page) && help(menu.page);
     let turned = !same || (!was && menus);
     if turned && menus {
         *page = menu.page;
-        (focus.at, focus.place) = (None, window.physical_size().as_vec2() * Vec2::new(0.5, 0.));
+        // Pages with tabs start at the open one.
+        let tab = menu.page.filter(|&it| settings(Some(it)) || help(Some(it)));
+        focus.at = tab.map(|it| Action::Choose(Choice::Go(it)));
+        focus.place = window.physical_size().as_vec2() * Vec2::new(0.5, 0.);
         return;
     }
     *page = menu.page;
     // The same button again, or else the one nearest to where it was.
-    let again = all.iter().find(|(does, _)| Some(*does) == focus.at);
-    let start = if !was && !menus {
-        // The unit card, which is where most buttons of the turn are.
-        Some(window.physical_size().as_vec2() * Vec2::new(0.6, 1.))
+    let again = focus.at.and_then(|at| find(&all, at, focus.place));
+    let again = again.map(|index| &all[index]);
+    let start = if !was && menu.building() && !menus {
+        // The tools, or wherever the player was before.
+        Some(focus.left.unwrap_or(Vec2::ZERO))
+    } else if !was && !menus {
+        // The first button of the unit card, or else what is near its place.
+        Some(card.unwrap_or(window.physical_size().as_vec2() * Vec2::new(0.6, 1.)))
     } else {
         None
     };
@@ -162,13 +246,16 @@ pub fn click(
 
 pub fn show(
     focus: Res<Focus>,
-    buttons: Query<(Entity, &Does, Option<&Outline>), With<Button>>,
+    buttons: Query<(Entity, &Does, &UiGlobalTransform, Option<&Outline>), With<Button>>,
     mut commands: Commands,
 ) {
-    let mut first = focus.on;
-    for (entity, does, outline) in &buttons {
-        let here = first && focus.at == Some(does.0);
-        first &= !here;
+    let away = |place: &UiGlobalTransform| place.translation.distance_squared(focus.place);
+    let same = buttons.iter();
+    let same = same.filter(|(_, does, ..)| focus.on && focus.at == Some(does.0));
+    let chosen = same.min_by(|a, b| away(a.2).total_cmp(&away(b.2)));
+    let chosen = chosen.map(|(entity, ..)| entity);
+    for (entity, _, _, outline) in &buttons {
+        let here = chosen == Some(entity);
         if here && outline.is_none() {
             commands.entity(entity).insert(Outline {
                 width: px(3),
@@ -199,5 +286,18 @@ mod tests {
         assert_eq!(toward(at(200., 100.), 2, &all), Some(2));
         assert_eq!(toward(at(150., 160.), 2, &all), None);
         assert_eq!(toward(at(400., 110.), 3, &all), Some(1));
+    }
+
+    #[test]
+    fn of_two_equal_buttons_the_nearest_counts() {
+        let at = |x, y| Vec2::new(x, y);
+        let all = [
+            (Action::Undo, at(100., 100.)),
+            (Action::Next, at(200., 100.)),
+            (Action::Undo, at(300., 500.)),
+        ];
+        assert_eq!(find(&all, Action::Undo, at(300., 490.)), Some(2));
+        assert_eq!(find(&all, Action::Undo, at(100., 90.)), Some(0));
+        assert_eq!(find(&all, Action::End, at(0., 0.)), None);
     }
 }
