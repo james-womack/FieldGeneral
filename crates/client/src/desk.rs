@@ -1,0 +1,457 @@
+//! The match as this device knows it. One player's screen exists only while they may see it.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use bevy::prelude::*;
+use rules::{
+    actor::{Kind, Outcome},
+    command::{Command, GroupNumber, GroupOrder, Handle, Order, PlayerId, Reason},
+};
+use view::{
+    Forecast, Shown, ShownEvent, View, Woken,
+    message::{Clock, FromDevice, Match, ToDevice},
+};
+
+use crate::{
+    camera::Rig,
+    hand::Hand,
+    link::Link,
+    playback::{Burst, Playback, Signal, Spot},
+    text::{Text, fill},
+};
+
+const NOTE_TIME: f32 = 12.;
+const MOST_NOTES: usize = 6;
+
+#[derive(Default, Resource)]
+pub struct Desk {
+    pub info: Option<Match>,
+    pub screen: Option<Screen>,
+    /// Set while the board is covered, with the player who is next here.
+    pub cover: Option<Option<PlayerId>>,
+    pub clock: Option<Clock>,
+    /// Milliseconds since the clock arrived.
+    since: f32,
+    /// The match waits for another device.
+    pub away: bool,
+    pub over: Option<Outcome>,
+    /// Camera and selection of each player, which come back with them (12.37).
+    kept: BTreeMap<PlayerId, (Rig, Option<Handle>)>,
+}
+
+/// Everything one player may see. Covering the device drops it whole.
+pub struct Screen {
+    /// What panels show and orders use.
+    pub known: View,
+    /// The view after everything that still has to be played.
+    next: Option<View>,
+    pub play: Playback,
+    pub hand: Hand,
+    pub forecast: Forecast,
+    pub notes: VecDeque<Note>,
+    pub bursts: Vec<Burst>,
+    /// Where the camera should go.
+    pub look: Option<Look>,
+    /// The last group for which the session was told that playback is over.
+    told: Option<GroupNumber>,
+    pub undo_open: bool,
+    /// The opened stack of the timeline.
+    pub stack: Option<Handle>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub at: Spot,
+    /// Only if it is off screen, as on the player's own turn (12.7).
+    pub if_hidden: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub text: String,
+    pub at: Option<Spot>,
+    pub alarm: bool,
+    age: f32,
+}
+
+impl Desk {
+    pub fn receive(&mut self, message: ToDevice, text: &Text, rig: &mut Rig) {
+        match message {
+            ToDevice::Match { info, .. } => self.info = Some(*info),
+            ToDevice::Cover { next } => {
+                // Gone from memory before the next name is known to the screen.
+                self.put_away(rig);
+                self.cover = Some(next);
+            }
+            ToDevice::Show {
+                before,
+                events,
+                now,
+            } => {
+                self.put_away(rig);
+                self.cover = None;
+                let mut screen = Screen::new(*before);
+                if let Some((kept, selected)) = self.kept.remove(&now.you) {
+                    *rig = kept;
+                    screen.hand.select(selected);
+                } else {
+                    let own = now.own.iter().find(|own| own.kind == Kind::Hq);
+                    rig.start(own.map(|own| own.tile), &now.board);
+                }
+                screen.watch(events, *now);
+                self.screen = Some(screen);
+            }
+            ToDevice::Update { events, now } => {
+                if let Some(screen) = &mut self.screen {
+                    screen.update(events, *now);
+                }
+            }
+            ToDevice::Refused { reason, .. } => {
+                let words = &text.words;
+                let said = match reason {
+                    Some(reason) => why(text, reason).unwrap_or(&words.refused),
+                    None => &words.refused_waiting,
+                };
+                self.note(said.to_owned(), None, false);
+            }
+            ToDevice::Clock(clock) => (self.clock, self.since) = (Some(clock), 0.),
+            ToDevice::Waiting(away) => self.away = away,
+            ToDevice::SaveFailed => self.note(text.words.save_failed.clone(), None, true),
+            ToDevice::Over(outcome) => {
+                self.put_away(rig);
+                (self.cover, self.over) = (None, Some(outcome));
+            }
+        }
+    }
+
+    fn put_away(&mut self, rig: &Rig) {
+        self.clock = None;
+        if let Some(screen) = self.screen.take() {
+            let kept = (rig.clone(), screen.hand.selected);
+            self.kept.insert(screen.known.you, kept);
+        }
+    }
+
+    pub fn note(&mut self, text: String, at: Option<Spot>, alarm: bool) {
+        if let Some(screen) = &mut self.screen {
+            screen.note(text, at, alarm);
+        }
+    }
+
+    /// Whole seconds left, rounded so that it never shows more than the session has.
+    pub fn seconds(&self) -> Option<u32> {
+        let clock = self.clock?;
+        let used = if clock.running { self.since } else { 0. };
+        Some((clock.left? as f32 - used).max(0.) as u32 / 1000)
+    }
+
+    pub fn pass(&mut self, seconds: f32, speed: f32, text: &Text, link: &Link) {
+        self.since += seconds * 1000.;
+        let Self { info, screen, .. } = self;
+        let (Some(info), Some(screen)) = (info, screen) else {
+            return;
+        };
+        for note in &mut screen.notes {
+            note.age += seconds;
+        }
+        screen.notes.retain(|note| note.age < NOTE_TIME);
+        let signals = screen.play.play(seconds, speed);
+        screen.take(signals, info, text, link);
+        screen.finish(info, link);
+    }
+
+    /// Ends a pause, or skips what is being watched.
+    pub fn go_on(&mut self, text: &Text, link: &Link) {
+        let Self { info, screen, .. } = self;
+        let (Some(info), Some(screen)) = (info, screen) else {
+            return;
+        };
+        let paused = screen.play.pause().is_some();
+        let signals = match paused {
+            true => screen.play.go_on(),
+            false => screen.play.skip(screen.next.is_none()),
+        };
+        screen.take(signals, info, text, link);
+        screen.finish(info, link);
+    }
+
+    /// Sends an order. It skips the rest of the last animation but never a pause (M10).
+    pub fn order(&mut self, order: GroupOrder<Handle>, text: &Text, link: &Link) {
+        let Self { info, screen, .. } = self;
+        let (Some(info), Some(screen)) = (info, screen) else {
+            return;
+        };
+        let Some(turn) = screen.known.turn.as_ref().filter(|_| screen.ready()) else {
+            return;
+        };
+        let group = turn.group;
+        let signals = screen.play.skip(true);
+        screen.take(signals, info, text, link);
+        screen.send(Order::InGroup { group, order }, link);
+    }
+
+    pub fn rest(&mut self, link: &Link) {
+        if let Some(screen) = &self.screen
+            && let Some(own) = screen.hand.own(&screen.known)
+            && own.kind != Kind::Hq
+        {
+            let (actor, on) = (own.actor, !own.rest);
+            screen.send(Order::Rest { actor, on }, link);
+        }
+    }
+}
+
+impl Screen {
+    fn new(before: View) -> Self {
+        let mut play = Playback::default();
+        play.settle(&before);
+        Self {
+            forecast: before.forecast.clone(),
+            known: before,
+            next: None,
+            play,
+            hand: Hand::default(),
+            notes: VecDeque::new(),
+            bursts: Vec::new(),
+            look: None,
+            told: None,
+            undo_open: false,
+            stack: None,
+        }
+    }
+
+    /// Whether orders can be given now.
+    pub fn ready(&self) -> bool {
+        self.next.is_none() && self.known.turn.is_some() && !self.play.must_pause()
+    }
+
+    /// Whether the player only watches at the moment.
+    pub fn watching(&self) -> bool {
+        self.next.is_some()
+    }
+
+    /// Plays events before the panels change.
+    fn watch(&mut self, events: Vec<Shown>, now: View) {
+        self.play.add(events, &now);
+        self.next = Some(now);
+    }
+
+    fn update(&mut self, events: Vec<Shown>, now: View) {
+        let group = |view: &View| view.turn.as_ref().map(|turn| turn.group);
+        let same = group(&now).is_some() && group(&now) == group(&self.known);
+        if !same || self.next.is_some() {
+            return self.watch(events, now);
+        }
+        // The result of an own order counts at once, whatever is still moving (13.42).
+        self.play.add(events, &now);
+        self.forecast = now.forecast.clone();
+        self.known = now;
+        self.hand.refresh(&self.known);
+        if self
+            .known
+            .turn
+            .as_ref()
+            .is_none_or(|turn| turn.actions.is_empty())
+        {
+            self.undo_open = false;
+        }
+    }
+
+    /// Once nothing is left to play, shows the board exactly as known.
+    fn finish(&mut self, info: &Match, link: &Link) {
+        if !self.play.done() {
+            return;
+        }
+        if let Some(next) = self.next.take() {
+            self.forecast = next.forecast.clone();
+            self.known = next;
+            self.hand.refresh(&self.known);
+            (self.undo_open, self.stack) = (false, None);
+        }
+        self.play.settle(&self.known);
+        let group = self.known.turn.as_ref().map(|turn| turn.group);
+        if group.is_some() && group != self.told {
+            self.told = group;
+            self.hand.begin(&info.data, &self.known);
+            if let Some(own) = self.hand.own(&self.known) {
+                self.look = Some(Look {
+                    at: (own.tile.x.into(), own.tile.y.into()),
+                    if_hidden: true,
+                });
+            }
+            link.send(FromDevice::Played);
+        }
+    }
+
+    fn take(&mut self, signals: Vec<Signal>, info: &Match, text: &Text, link: &Link) {
+        for signal in signals {
+            match signal {
+                Signal::Look(at) if self.next.is_some() => {
+                    let if_hidden = false;
+                    self.look = Some(Look { at, if_hidden });
+                }
+                Signal::Look(at) if self.play.pause().is_some() => {
+                    let if_hidden = true;
+                    self.look = Some(Look { at, if_hidden });
+                }
+                Signal::Look(_) => {}
+                Signal::Burst(burst) => self.bursts.push(burst),
+                Signal::Paused(on) => link.send(FromDevice::Pause(on)),
+                Signal::Forecast(forecast) => self.forecast = forecast,
+                Signal::Note(event) => {
+                    if let Some((said, actor, alarm)) = self.describe(&event, info, text) {
+                        let at = actor.and_then(|actor| self.place(actor));
+                        self.note(said, at, alarm);
+                    }
+                }
+            }
+        }
+    }
+
+    fn note(&mut self, text: String, at: Option<Spot>, alarm: bool) {
+        self.notes.push_back(Note {
+            text,
+            at,
+            alarm,
+            age: 0.,
+        });
+        while self.notes.len() > MOST_NOTES {
+            self.notes.pop_front();
+        }
+    }
+
+    fn send(&self, order: Order<Handle>, link: &Link) {
+        link.send(FromDevice::Order(Command {
+            player: self.known.you,
+            number: self.known.next_command,
+            order,
+        }));
+    }
+
+    pub fn place(&self, actor: Handle) -> Option<Spot> {
+        self.play.pieces.get(&actor).map(|piece| piece.at)
+    }
+
+    fn name(&self, actor: Handle, text: &Text) -> String {
+        let piece = self.play.pieces.get(&actor).map(|piece| piece.kind);
+        let known = || {
+            let next = self.next.as_ref().unwrap_or(&self.known);
+            let mut others = next.others.iter();
+            others.find(|other| other.actor == actor).map(|it| it.kind)
+        };
+        piece
+            .or_else(known)
+            .map_or_else(String::new, |kind| kind_name(text, kind).to_owned())
+    }
+
+    /// A notice for an event, with its place and whether it is bad news.
+    fn describe(
+        &self,
+        event: &ShownEvent,
+        info: &Match,
+        text: &Text,
+    ) -> Option<(String, Option<Handle>, bool)> {
+        let words = &text.words;
+        let me = self.known.you;
+        let plain = |text: &str, actor| Some((text.to_owned(), actor, false));
+        match event {
+            ShownEvent::Shot(shot) => {
+                let (seen, damage, left) = shot.target?;
+                let name = kind_name(text, seen.kind);
+                let mine = seen.owner == Some(me);
+                let said = match (mine, left) {
+                    (true, 0) => fill(&words.note_your_loss, &[&name]),
+                    (true, _) => fill(&words.note_your_hit, &[&name, &damage]),
+                    (false, 0) => fill(&words.note_kill, &[&name]),
+                    (false, _) => fill(&words.note_hit, &[&name, &damage]),
+                };
+                Some((said, Some(seen.actor), mine))
+            }
+            ShownEvent::Moved { contact, .. } => {
+                let enemy = (*contact)?;
+                let said = fill(&words.note_contact, &[&self.name(enemy, text)]);
+                Some((said, Some(enemy), true))
+            }
+            ShownEvent::Spotted { seen, .. } if seen.kind != Kind::Hq => {
+                let said = fill(&words.note_sighted, &[&kind_name(text, seen.kind)]);
+                plain(&said, Some(seen.actor))
+            }
+            ShownEvent::CaptureOrdered { building, .. } => {
+                plain(&words.note_capture_ordered, Some(*building))
+            }
+            ShownEvent::CaptureStarted { building, .. } => {
+                plain(&words.note_capture_started, Some(*building))
+            }
+            ShownEvent::CaptureWarning { building } => {
+                Some((words.note_capture_warning.clone(), Some(*building), true))
+            }
+            ShownEvent::Captured { building } => plain(&words.note_captured, Some(*building)),
+            ShownEvent::BuildingLost { building } => {
+                Some((words.note_lost_hq.clone(), Some(*building), true))
+            }
+            ShownEvent::Suspended { building } => {
+                let mine = self.known.own.iter().any(|own| own.actor == *building);
+                match mine {
+                    true => Some((words.note_occupied.clone(), Some(*building), true)),
+                    false => plain(&words.note_occupying, Some(*building)),
+                }
+            }
+            ShownEvent::Released { building } => plain(&words.note_released, Some(*building)),
+            ShownEvent::Woke { actor, cause } => {
+                let name = self.name(*actor, text);
+                let said = match cause {
+                    Woken::Damaged => fill(&words.note_woke_hit, &[&name]),
+                    Woken::Detected(enemy) => {
+                        fill(&words.note_woke_seen, &[&name, &self.name(*enemy, text)])
+                    }
+                };
+                plain(&said, Some(*actor))
+            }
+            // HQs have no orders yet, so their owner need not hear about every skip.
+            ShownEvent::TurnSkipped { members } => {
+                let units = members.iter().map(|(actor, _)| self.name(*actor, text));
+                let names: Vec<String> = units.filter(|name| *name != words.hq).collect();
+                let said = fill(&words.note_skipped, &[&names.join(", ")]);
+                (!names.is_empty()).then_some((said, None, false))
+            }
+            ShownEvent::TurnEnded { timer: true } => Some((words.note_timer.clone(), None, true)),
+            ShownEvent::Eliminated { player } => {
+                let name = &info.players[player.index()].name;
+                plain(&fill(&words.note_eliminated, &[name]), None)
+            }
+            _ => None,
+        }
+    }
+}
+
+pub fn kind_name(text: &Text, kind: Kind) -> &str {
+    match kind {
+        Kind::Unit(unit) => &text.names.units[unit.0],
+        Kind::Hq => &text.words.hq,
+    }
+}
+
+/// Why something was refused, in words the player can use.
+pub fn why(text: &Text, reason: Reason) -> Option<&str> {
+    use rules::{combat::AttackLimit, command::Lock, route::RouteError};
+    let words = &text.words;
+    Some(match reason {
+        Reason::Locked(lock) => match lock {
+            Lock::Sighting => &words.lock_sighting,
+            Lock::Contact => &words.lock_contact,
+            Lock::Attack => &words.lock_attack,
+            Lock::Needed => &words.lock_needed,
+            Lock::Ended => &words.lock_ended,
+        },
+        Reason::Attack(AttackLimit::OutOfRange) => &words.limit_range,
+        Reason::Attack(AttackLimit::WrongTarget) => &words.limit_target,
+        Reason::Attack(AttackLimit::Immune) => &words.limit_immune,
+        Reason::NotInSight => &words.limit_sight,
+        Reason::Indestructible => &words.limit_hq,
+        Reason::Finished => &words.limit_ap,
+        Reason::Route(RouteError::TooFar) => &words.route_far,
+        Reason::Route(RouteError::StopTaken) => &words.route_taken,
+        Reason::Route(_) => &words.route_blocked,
+        _ => return None,
+    })
+}

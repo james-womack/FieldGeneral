@@ -1,0 +1,610 @@
+//! Plays shown events in order (12.32–12.34). The pieces here are only a picture: orders use the
+//! player's view, and when nothing is left to play the picture is taken from that view again.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use rules::{
+    actor::Kind,
+    board::Tile,
+    command::{Handle, PlayerId},
+};
+use view::{Forecast, Seen, Shown, ShownEvent, View};
+
+/// Tiles, with x east and y south.
+pub type Spot = (f32, f32);
+
+const STEP: f32 = 0.25;
+const LONGEST_MOVE: f32 = 4.;
+const AIM: f32 = 0.5;
+const SHOT: f32 = 1.5;
+/// Extra time when the target is destroyed.
+const DESTROYED: f32 = 1.;
+const SHORT: f32 = 0.5;
+/// A sighting or contact holds the move this long unless the player goes on.
+pub const PAUSE: f32 = 5.;
+pub const PAUSE_BUTTON: f32 = 1.;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Piece {
+    pub owner: Option<PlayerId>,
+    pub kind: Kind,
+    pub at: Spot,
+    /// Direction of travel in radians, 0 east and growing toward south.
+    pub facing: f32,
+    /// Where the turret points, if not ahead.
+    pub aim: Option<f32>,
+    pub health: Option<u32>,
+    /// Remembered, not in sight.
+    pub marker: bool,
+    pub rest: bool,
+    pub suspended: bool,
+    /// Tiles driven, for the tracks.
+    pub driven: f32,
+    /// Shots fired so far, so that the board notices a new one.
+    pub shots: u32,
+    /// From 1 down to 0 while it is being destroyed.
+    pub left: f32,
+}
+
+/// A flash and burst for the board to draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Burst {
+    pub at: Spot,
+    pub big: bool,
+}
+
+/// What the screen has to do because of the playback.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Signal {
+    /// Something worth following happens here.
+    Look(Spot),
+    Burst(Burst),
+    /// A line in the notices.
+    Note(ShownEvent),
+    Paused(bool),
+    Forecast(Forecast),
+}
+
+#[derive(Clone, Debug)]
+enum Beat {
+    Move {
+        actor: Handle,
+        path: Vec<Tile>,
+        /// Enemies found at a point of the path, which hold the move there.
+        stops: Vec<(usize, Vec<(Handle, Piece)>)>,
+        own: bool,
+    },
+    Place(Handle, Box<Piece>),
+    Remove(Handle),
+    Shot(view::SeenShot),
+    Note(ShownEvent),
+    Forecast(Forecast),
+    Rest(Handle, bool),
+}
+
+#[derive(Debug, Default)]
+pub struct Playback {
+    pub pieces: BTreeMap<Handle, Piece>,
+    beats: VecDeque<Beat>,
+    /// Time spent in the first beat.
+    time: f32,
+    /// Seconds left of a pause, and how many stops of this move are done.
+    pause: Option<f32>,
+    stops: usize,
+    /// Whether the first beat has begun.
+    begun: bool,
+}
+
+fn spot(tile: Tile) -> Spot {
+    (tile.x.into(), tile.y.into())
+}
+
+fn angle(from: Spot, to: Spot) -> f32 {
+    (to.1 - from.1).atan2(to.0 - from.0)
+}
+
+impl Piece {
+    fn new(owner: Option<PlayerId>, kind: Kind, tile: Tile) -> Self {
+        Self {
+            owner,
+            kind,
+            at: spot(tile),
+            facing: if owner.is_some_and(|owner| owner.0 % 2 == 1) {
+                std::f32::consts::PI
+            } else {
+                0.
+            },
+            aim: None,
+            health: None,
+            marker: false,
+            rest: false,
+            suspended: false,
+            driven: 0.,
+            shots: 0,
+            left: 1.,
+        }
+    }
+
+    fn seen(seen: &Seen, health: Option<u32>, marker: bool) -> Self {
+        Self {
+            health,
+            marker,
+            ..Self::new(seen.owner, seen.kind, seen.tile)
+        }
+    }
+}
+
+impl Playback {
+    /// Shows exactly what the view says. Pieces keep the way they face.
+    pub fn settle(&mut self, view: &View) {
+        let mut old = std::mem::take(&mut self.pieces);
+        let own = view.own.iter().map(|own| {
+            let piece = Piece {
+                health: own.health,
+                rest: own.rest,
+                suspended: own.suspended,
+                ..Piece::new(Some(view.you), own.kind, own.tile)
+            };
+            (own.actor, piece)
+        });
+        let others = view.others.iter().map(|other| {
+            let piece = Piece {
+                health: other.health,
+                marker: !other.in_sight,
+                ..Piece::new(other.owner, other.kind, other.tile)
+            };
+            (other.actor, piece)
+        });
+        self.pieces = own.chain(others).collect();
+        for (actor, piece) in &mut self.pieces {
+            if let Some(old) = old.remove(actor) {
+                (piece.facing, piece.aim) = (old.facing, old.aim);
+                (piece.driven, piece.shots) = (old.driven, old.shots);
+            }
+        }
+    }
+
+    pub fn add(&mut self, events: Vec<Shown>, now: &View) {
+        let me = now.you;
+        for shown in events {
+            let note = shown.event.clone();
+            match shown.event {
+                ShownEvent::Forecast(forecast) => self.beats.push_back(Beat::Forecast(forecast)),
+                ShownEvent::Moved {
+                    actor,
+                    steps,
+                    contact,
+                    stop,
+                    ..
+                } => {
+                    // The enemies that stopped the move must be on the board during the pause.
+                    // Their own events come later, but the view already knows them.
+                    let find = |enemy: Handle| {
+                        let other = now.others.iter().find(|other| other.actor == enemy)?;
+                        let piece = Piece {
+                            health: other.health,
+                            ..Piece::new(other.owner, other.kind, other.tile)
+                        };
+                        Some((enemy, piece))
+                    };
+                    let mut path: Vec<Tile> = steps.iter().map(|step| step.tile).collect();
+                    let mut stops: Vec<_> = steps
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, step)| !step.sighted.is_empty())
+                        .map(|(index, step)| {
+                            let found = step.sighted.iter().filter_map(|&enemy| find(enemy));
+                            (index + 1, found.collect())
+                        })
+                        .collect();
+                    if let Some(enemy) = contact {
+                        stops.push((path.len(), find(enemy).into_iter().collect()));
+                    }
+                    if path.last().is_some_and(|&last| last != stop) {
+                        path.push(stop);
+                    }
+                    let own = true;
+                    self.beats.push_back(Beat::Move {
+                        actor,
+                        path,
+                        stops,
+                        own,
+                    });
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::SeenMove {
+                    actor,
+                    owner,
+                    kind,
+                    parts,
+                } => {
+                    let last = parts.len();
+                    for (index, part) in parts.into_iter().enumerate() {
+                        let mut piece = Piece::new(Some(owner), kind, part[0]);
+                        let known = now.others.iter().find(|other| other.actor == actor);
+                        piece.health = known.and_then(|known| known.health);
+                        self.beats.push_back(Beat::Place(actor, Box::new(piece)));
+                        self.beats.push_back(Beat::Move {
+                            actor,
+                            path: part[1..].to_vec(),
+                            stops: Vec::new(),
+                            own: false,
+                        });
+                        if index + 1 < last {
+                            self.beats.push_back(Beat::Remove(actor));
+                        }
+                    }
+                }
+                ShownEvent::Shot(shot) => {
+                    self.beats.push_back(Beat::Shot(shot));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::Spotted { seen, health, .. } => {
+                    let piece = Piece::seen(&seen, health, false);
+                    self.beats
+                        .push_back(Beat::Place(seen.actor, Box::new(piece)));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::LostSight { actor, marker } => {
+                    self.beats.push_back(match marker {
+                        Some(seen) => Beat::Place(actor, Box::new(Piece::seen(&seen, None, true))),
+                        None => Beat::Remove(actor),
+                    });
+                }
+                ShownEvent::MarkerCleared { actor } => self.beats.push_back(Beat::Remove(actor)),
+                ShownEvent::RestSet { actor, on } => self.beats.push_back(Beat::Rest(actor, on)),
+                ShownEvent::Undone { actor, .. } => {
+                    // Straight back, since it never happened.
+                    if let Some(own) = now.own.iter().find(|own| own.actor == actor) {
+                        let mut piece = Piece::new(Some(me), own.kind, own.tile);
+                        piece.health = own.health;
+                        self.beats.push_back(Beat::Place(actor, Box::new(piece)));
+                    }
+                }
+                ShownEvent::Woke { actor, .. } => {
+                    self.beats.push_back(Beat::Rest(actor, false));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                _ => self.beats.push_back(Beat::Note(note)),
+            }
+        }
+    }
+
+    pub fn done(&self) -> bool {
+        self.beats.is_empty()
+    }
+
+    /// Seconds a pause has left, for the **Continue** button.
+    pub fn pause(&self) -> Option<f32> {
+        self.pause
+    }
+
+    /// Whether an own move still has a pause to come, which no order can skip (M10).
+    pub fn must_pause(&self) -> bool {
+        self.pause.is_some()
+            || self
+                .beats
+                .iter()
+                .enumerate()
+                .any(|(index, beat)| match beat {
+                    Beat::Move { stops, .. } => {
+                        stops.len() > if index == 0 { self.stops } else { 0 }
+                    }
+                    _ => false,
+                })
+    }
+
+    /// Ends the pause and goes on.
+    pub fn go_on(&mut self) -> Vec<Signal> {
+        let mut signals = Vec::new();
+        if self.pause.take().is_some() {
+            signals.push(Signal::Paused(false));
+        }
+        signals
+    }
+
+    /// Finishes everything up to the next pause at once, or everything if `pauses` is false.
+    pub fn skip(&mut self, pauses: bool) -> Vec<Signal> {
+        let mut signals = Vec::new();
+        if !pauses {
+            signals.extend(self.go_on());
+        }
+        while !self.done() && self.pause.is_none() {
+            self.advance(f32::INFINITY, pauses, &mut signals);
+        }
+        // Only the last place matters after a skip.
+        let look = signals.iter().rposition(|it| matches!(it, Signal::Look(_)));
+        let mut index = 0;
+        signals.retain(|signal| {
+            index += 1;
+            let old = matches!(signal, Signal::Look(_)) && Some(index - 1) != look;
+            !old && !matches!(signal, Signal::Burst(_))
+        });
+        signals
+    }
+
+    /// Lets time pass. `speed` 1 is Normal, and pauses always keep their length.
+    pub fn play(&mut self, seconds: f32, speed: f32) -> Vec<Signal> {
+        let mut signals = Vec::new();
+        let mut left = seconds;
+        if let Some(pause) = &mut self.pause {
+            *pause -= left;
+            if *pause > 0. {
+                return signals;
+            }
+            left = -*pause;
+            signals.extend(self.go_on());
+        }
+        let mut time = left * speed;
+        while !self.done() && self.pause.is_none() && time >= 0. {
+            let rest = self.advance(time, true, &mut signals);
+            if rest <= 0. {
+                break;
+            }
+            time = rest;
+        }
+        signals
+    }
+
+    /// Plays the first beat for some time. Returns what is left once it is over, or 0.
+    fn advance(&mut self, time: f32, pauses: bool, signals: &mut Vec<Signal>) -> f32 {
+        let Some(beat) = self.beats.front().cloned() else {
+            return 0.;
+        };
+        let begins = !std::mem::replace(&mut self.begun, true);
+        let before = self.time;
+        self.time += time;
+        let length = match beat {
+            Beat::Move {
+                actor,
+                path,
+                stops,
+                own,
+            } => {
+                let Some(piece) = self.pieces.get_mut(&actor) else {
+                    return self.next(before + time);
+                };
+                // `path` holds tiles to enter, so the start is where the piece stood.
+                if begins {
+                    piece.aim = None;
+                    signals.push(Signal::Look(piece.at));
+                }
+                let step = STEP.min(LONGEST_MOVE / path.len().max(1) as f32);
+                let stop = stops.get(self.stops).filter(|_| pauses);
+                let limit = stop.map_or(path.len(), |(index, _)| *index);
+                let end = limit as f32 * step;
+                let at = self.time.min(end);
+                let mut done = (before / step).floor() as usize;
+                let mut within = before - done as f32 * step;
+                let mut moved = at - before;
+                while moved > 0. && done < path.len() {
+                    let goal = spot(path[done]);
+                    let rest = step - within;
+                    let part = moved.min(rest);
+                    let share = if rest > 0. { part / rest } else { 1. };
+                    if piece.at != goal {
+                        piece.facing = angle(piece.at, goal);
+                    }
+                    let way = (goal.0 - piece.at.0, goal.1 - piece.at.1);
+                    piece.at.0 += way.0 * share;
+                    piece.at.1 += way.1 * share;
+                    piece.driven += way.0.hypot(way.1) * share;
+                    moved -= part;
+                    within = 0.;
+                    if part >= rest {
+                        piece.at = goal;
+                        done += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let place = piece.at;
+                if let Some((_, found)) = stop {
+                    if self.time < end {
+                        return 0.;
+                    }
+                    self.time = end;
+                    self.stops += 1;
+                    for (enemy, piece) in found {
+                        self.pieces.insert(*enemy, piece.clone());
+                    }
+                    if own {
+                        self.pause = Some(PAUSE);
+                        signals.push(Signal::Paused(true));
+                        signals.push(Signal::Look(place));
+                    }
+                    return 0.;
+                }
+                if self.time >= end {
+                    signals.push(Signal::Look(place));
+                }
+                end
+            }
+            Beat::Shot(shot) => {
+                let from = shot.shooter.map(|seen| spot(seen.tile));
+                let at = shot.target.map(|(seen, ..)| spot(seen.tile));
+                if begins && let Some(place) = at.or(from) {
+                    signals.push(Signal::Look(place));
+                }
+                if let (Some(seen), Some(from), Some(at)) = (shot.shooter, from, at)
+                    && let Some(piece) = self.pieces.get_mut(&seen.actor)
+                {
+                    piece.aim = Some(angle(from, at));
+                }
+                let fires = before < AIM && self.time >= AIM;
+                if fires {
+                    if let Some(seen) = shot.shooter {
+                        let kept = self.pieces.entry(seen.actor);
+                        kept.or_insert_with(|| Piece::seen(&seen, None, false))
+                            .shots += 1;
+                    }
+                    if let Some((seen, _, left)) = shot.target {
+                        if let Some(piece) = self.pieces.get_mut(&seen.actor) {
+                            piece.health = Some(left);
+                        }
+                        signals.push(Signal::Burst(Burst {
+                            at: spot(seen.tile),
+                            big: left == 0,
+                        }));
+                    }
+                }
+                let killed = shot.target.filter(|(_, _, left)| *left == 0);
+                if let Some((seen, ..)) = killed {
+                    let gone = (self.time - AIM) / DESTROYED;
+                    if let Some(piece) = self.pieces.get_mut(&seen.actor) {
+                        piece.left = (1. - gone).clamp(0., 1.);
+                    }
+                    if self.time >= SHOT + DESTROYED {
+                        self.pieces.remove(&seen.actor);
+                    }
+                    SHOT + DESTROYED
+                } else {
+                    SHOT
+                }
+            }
+            Beat::Place(actor, mut piece) => {
+                if let Some(old) = self.pieces.get(&actor) {
+                    (piece.facing, piece.aim) = (old.facing, old.aim);
+                    (piece.driven, piece.shots) = (old.driven, old.shots);
+                }
+                self.pieces.insert(actor, *piece);
+                0.
+            }
+            Beat::Remove(actor) => {
+                self.pieces.remove(&actor);
+                0.
+            }
+            Beat::Rest(actor, on) => {
+                if let Some(piece) = self.pieces.get_mut(&actor) {
+                    piece.rest = on;
+                }
+                0.
+            }
+            Beat::Forecast(forecast) => {
+                signals.push(Signal::Forecast(forecast));
+                0.
+            }
+            Beat::Note(event) => {
+                let waits = matches!(
+                    event,
+                    ShownEvent::CaptureWarning { .. }
+                        | ShownEvent::Captured { .. }
+                        | ShownEvent::BuildingLost { .. }
+                        | ShownEvent::Eliminated { .. }
+                );
+                if begins {
+                    signals.push(Signal::Note(event));
+                }
+                if waits { SHORT } else { 0. }
+            }
+        };
+        match self.time >= length {
+            true => self.next(self.time - length),
+            false => 0.,
+        }
+    }
+
+    fn next(&mut self, rest: f32) -> f32 {
+        self.beats.pop_front();
+        (self.time, self.stops, self.begun) = (0., 0, false);
+        // Exactly nothing left would look like an unfinished beat.
+        rest.max(f32::MIN_POSITIVE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rules::command::ActionNumber;
+    use view::ShownStep;
+
+    use super::*;
+
+    fn view(tile: Tile) -> View {
+        View {
+            you: PlayerId(0),
+            board: rules::board::Board::filled(9, 1, rules::data::Terrain::Plains),
+            own: vec![view::Own {
+                actor: Handle(0),
+                kind: Kind::Unit(rules::data::UnitId(0)),
+                tile,
+                health: Some(100),
+                rest: false,
+                suspended: false,
+                capturing: None,
+                activation: None,
+            }],
+            others: vec![view::Other {
+                actor: Handle(1),
+                owner: Some(PlayerId(1)),
+                kind: Kind::Unit(rules::data::UnitId(0)),
+                tile: Tile::new(6, 0),
+                health: Some(100),
+                in_sight: true,
+            }],
+            forecast: Forecast::default(),
+            turn: None,
+            next_command: 0,
+            eliminated: vec![],
+            outcome: None,
+        }
+    }
+
+    /// Three tiles east, with an enemy sighted at the second.
+    fn walk() -> Playback {
+        let mut before = view(Tile::new(0, 0));
+        before.others.clear();
+        let mut play = Playback::default();
+        play.settle(&before);
+        let step = |x, sighted| ShownStep {
+            tile: Tile::new(x, 0),
+            sighted,
+        };
+        let event = ShownEvent::Moved {
+            action: ActionNumber(1),
+            actor: Handle(0),
+            steps: vec![step(1, vec![]), step(2, vec![Handle(1)]), step(3, vec![])],
+            contact: None,
+            stop: Tile::new(3, 0),
+        };
+        play.add(vec![Shown { number: 0, event }], &view(Tile::new(3, 0)));
+        play
+    }
+
+    #[test]
+    fn a_move_takes_its_time_and_holds_at_a_sighting() {
+        let mut play = walk();
+        play.play(0.125, 1.);
+        assert!((play.pieces[&Handle(0)].at.0 - 0.5).abs() < 1e-3);
+        assert!(!play.pieces.contains_key(&Handle(1)));
+        let signals = play.play(1., 1.);
+        assert!(signals.contains(&Signal::Paused(true)));
+        assert_eq!(play.pieces[&Handle(0)].at, (2., 0.));
+        assert!(
+            play.pieces.contains_key(&Handle(1)),
+            "seen during the pause"
+        );
+        play.play(PAUSE - 0.1, 3.);
+        assert!(
+            play.pause().is_some(),
+            "a faster speed never shortens a pause"
+        );
+        let signals = play.play(1., 1.);
+        assert!(signals.contains(&Signal::Paused(false)));
+        assert_eq!(play.pieces[&Handle(0)].at, (3., 0.));
+        assert!(play.done());
+    }
+
+    #[test]
+    fn an_order_skips_the_move_but_never_the_pause() {
+        let mut play = walk();
+        assert!(play.must_pause());
+        play.skip(true);
+        assert_eq!(play.pieces[&Handle(0)].at, (2., 0.));
+        assert!(play.must_pause());
+        play.go_on();
+        assert!(!play.must_pause());
+        play.skip(true);
+        assert!(play.done());
+        assert_eq!(play.pieces[&Handle(0)].at, (3., 0.));
+    }
+}

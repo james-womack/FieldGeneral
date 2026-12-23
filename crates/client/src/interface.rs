@@ -1,0 +1,1354 @@
+//! Panels, timeline, labels over units and the covered screen (12.10, 12.15, 12.20–12.29).
+//!
+//! Each panel is made from a plain value and built again only when that value changes, so nothing
+//! old can stay on it.
+
+use std::collections::BTreeMap;
+
+use bevy::{
+    asset::RenderAssetUsages,
+    picking::hover::Hovered,
+    prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    ui::Pressed,
+    ui_widgets::{Activate, ActivateOnPress, Button},
+    window::PrimaryWindow,
+};
+use rules::{
+    actor::{Defeat, Kind, Opening, Outcome},
+    combat::AttackLimit,
+    command::{Handle as Name, PlayerId},
+    data::Data,
+    numbers::Quarters,
+    route::RouteError,
+};
+use view::{
+    message::{Color as Side, Match},
+    orders::{capture, moves},
+    preview::{NoAttack, percent, unused},
+};
+
+use crate::{
+    board::shade,
+    camera::Rig,
+    desk::{Desk, Screen, kind_name, why},
+    hand::Preview,
+    input::{Action, key},
+    playback::{PAUSE, PAUSE_BUTTON},
+    text::{Text as Words, fill},
+};
+
+const PANEL: Color = Color::srgba(0.055, 0.07, 0.095, 0.92);
+const EDGE: Color = Color::srgb(0.22, 0.27, 0.34);
+const BUTTON: Color = Color::srgb(0.15, 0.2, 0.27);
+const OVER: Color = Color::srgb(0.23, 0.31, 0.42);
+const DOWN: Color = Color::srgb(0.32, 0.43, 0.58);
+const OFF: Color = Color::srgb(0.1, 0.12, 0.15);
+const WHITE: Color = Color::srgb(0.94, 0.95, 0.97);
+const SOFT: Color = Color::srgb(0.68, 0.73, 0.8);
+const FAINT: Color = Color::srgb(0.42, 0.46, 0.52);
+const WARM: Color = Color::srgb(1., 0.84, 0.4);
+const ALARM: Color = Color::srgb(1., 0.5, 0.42);
+
+/// Points north on the screen.
+#[derive(Component)]
+pub struct Compass;
+
+/// What a button does.
+#[derive(Component, Clone, Copy)]
+pub struct Does(Action);
+
+#[derive(Component, Clone, Copy, PartialEq)]
+pub enum Panel {
+    Top,
+    Timer,
+    Notes,
+    Card,
+    Corner,
+    Cover,
+}
+
+/// A mark over one unit.
+#[derive(Component)]
+pub struct Label(Name);
+
+/// A timeline entry, which shows its two numbers when pointed at.
+#[derive(Component)]
+pub struct Entry(Name);
+
+#[derive(Resource)]
+pub struct Art {
+    font: Handle<Font>,
+    bold: Handle<Font>,
+    emblems: [Handle<Image>; 4],
+}
+
+pub fn setup(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    words: Res<Words>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    commands.insert_resource(Art {
+        font: server.load("fonts/NotoSans-Regular.ttf"),
+        bold: server.load("fonts/NotoSans-Bold.ttf"),
+        emblems: Side::ALL.map(|side| images.add(emblem(side))),
+    });
+    let at = |panel, node| (panel, node, Pickable::IGNORE);
+    let row = |justify| Node {
+        position_type: PositionType::Absolute,
+        width: percent_of(100.),
+        justify_content: justify,
+        ..default()
+    };
+    commands.spawn(at(
+        Panel::Top,
+        Node {
+            top: px(8),
+            width: Val::Auto,
+            ..row(JustifyContent::Center)
+        },
+    ));
+    commands.spawn(at(
+        Panel::Timer,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(8),
+            left: px(8),
+            ..default()
+        },
+    ));
+    commands.spawn(at(
+        Panel::Notes,
+        Node {
+            position_type: PositionType::Absolute,
+            top: px(96),
+            right: px(8),
+            max_width: px(300),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexEnd,
+            row_gap: px(4),
+            ..default()
+        },
+    ));
+    commands.spawn(at(
+        Panel::Card,
+        Node {
+            width: Val::Auto,
+            ..row(JustifyContent::Center)
+        },
+    ));
+    commands.spawn(at(
+        Panel::Corner,
+        Node {
+            position_type: PositionType::Absolute,
+            bottom: px(8),
+            right: px(8),
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::FlexEnd,
+            row_gap: px(6),
+            ..default()
+        },
+    ));
+    let round = Node {
+        position_type: PositionType::Absolute,
+        bottom: px(12),
+        left: px(12),
+        width: px(52),
+        height: px(52),
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(26)),
+        align_items: AlignItems::FlexStart,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    // The arrow points up until it is turned.
+    let needle = Node {
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    let arrow = (
+        ImageNode::new(images.add(emblem(Side::Purple))),
+        Node {
+            width: px(14),
+            height: px(14),
+            ..default()
+        },
+        Pickable::IGNORE,
+    );
+    let letter = (
+        Text::new(words.words.north.clone()),
+        TextFont {
+            font: server.load("fonts/NotoSans-Bold.ttf").into(),
+            font_size: FontSize::Px(16.),
+            ..default()
+        },
+        TextColor(WHITE),
+        Pickable::IGNORE,
+    );
+    commands.spawn((
+        Compass,
+        round,
+        UiTransform::default(),
+        BackgroundColor(PANEL),
+        BorderColor::all(EDGE),
+        Pickable::IGNORE,
+        children![(needle, Pickable::IGNORE, children![arrow, letter])],
+    ));
+    commands.spawn((
+        Panel::Cover,
+        GlobalZIndex(10),
+        Node {
+            position_type: PositionType::Absolute,
+            width: percent_of(100.),
+            height: percent_of(100.),
+            ..default()
+        },
+        Pickable::IGNORE,
+    ));
+}
+
+fn percent_of(value: f32) -> Val {
+    Val::Percent(value)
+}
+
+/// Four shapes that differ without their color.
+fn emblem(side: Side) -> Image {
+    const SIZE: usize = 48;
+    let mut bytes = Vec::with_capacity(SIZE * SIZE * 4);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let place = |v: usize| (v as f32 + 0.5) / SIZE as f32 * 2. - 1.;
+            let (x, y) = (place(x), place(y));
+            // Below 0 is inside.
+            let away = match side {
+                Side::Blue => {
+                    let angle = x.atan2(-y).rem_euclid(std::f32::consts::TAU / 5.);
+                    let point =
+                        (angle - std::f32::consts::TAU / 10.).abs() / (std::f32::consts::TAU / 10.);
+                    x.hypot(y) - (0.42 + 0.53 * point.powf(1.4))
+                }
+                Side::Red => x.abs() + y.abs() - 0.92,
+                Side::Green => x.hypot(y) - 0.8,
+                Side::Purple => (x.abs() * 1.7 - (y + 0.85)).max(y - 0.72) * 0.7,
+            };
+            let alpha = (0.5 - away * SIZE as f32 / 4.).clamp(0., 1.);
+            bytes.extend([255, 255, 255, (alpha * 255.) as u8]);
+        }
+    }
+    let size = Extent3d {
+        width: SIZE as u32,
+        height: SIZE as u32,
+        depth_or_array_layers: 1,
+    };
+    let format = TextureFormat::Rgba8UnormSrgb;
+    let usage = RenderAssetUsages::RENDER_WORLD;
+    Image::new(size, TextureDimension::D2, bytes, format, usage)
+}
+
+/// The space left and right of the card, and how high the buttons sit.
+fn beside(width: f32) -> (f32, f32, f32) {
+    match width {
+        1300.0.. => (320., 320., 8.),
+        1000.0.. => (76., 320., 8.),
+        _ => (76., 8., 200.),
+    }
+}
+
+fn beside_timeline(width: f32) -> f32 {
+    if width < 1300. { 130. } else { 0. }
+}
+
+/// Keeps the card and the buttons beside it apart, whatever the window and the text size.
+pub fn arrange(
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut panels: Query<(&Panel, &mut Node)>,
+) {
+    let width = window.width() / scale.0;
+    let (left, right, corner) = beside(width);
+    let timer = beside_timeline(width);
+    for (panel, mut node) in &mut panels {
+        let wanted = match panel {
+            Panel::Top => (px(timer), px(8), Val::Auto),
+            Panel::Card => (px(left), px(right), px(8)),
+            Panel::Corner => (Val::Auto, px(8), px(corner)),
+            _ => continue,
+        };
+        if (node.left, node.right, node.bottom) != wanted {
+            (node.left, node.right, node.bottom) = wanted;
+        }
+    }
+}
+
+pub fn compass(rig: Res<Rig>, mut compass: Single<&mut UiTransform, With<Compass>>) {
+    if rig.is_changed() {
+        compass.rotation = Rot2::radians(rig.north());
+    }
+}
+
+pub fn pressed(on: On<Activate>, buttons: Query<&Does>, mut actions: MessageWriter<Action>) {
+    if let Ok(does) = buttons.get(on.entity) {
+        actions.write(does.0);
+    }
+}
+
+pub fn colors(
+    mut buttons: Query<
+        (&Hovered, Has<Pressed>, &mut BackgroundColor),
+        (With<Does>, With<Button>, Without<Entry>),
+    >,
+) {
+    for (hovered, pressed, mut color) in &mut buttons {
+        let wanted = match (pressed, hovered.0) {
+            (true, _) => DOWN,
+            (_, true) => OVER,
+            _ => BUTTON,
+        };
+        if color.0 != wanted {
+            color.0 = wanted;
+        }
+    }
+}
+
+struct Pen<'a> {
+    art: &'a Art,
+    words: &'a Words,
+}
+
+type Parts<'a> = ChildSpawnerCommands<'a>;
+
+impl Pen<'_> {
+    fn write(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+        self.line(parts, text, size, color, &self.art.font);
+    }
+
+    fn bold(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+        self.line(parts, text, size, color, &self.art.bold);
+    }
+
+    fn line(&self, parts: &mut Parts, text: &str, size: f32, color: Color, font: &Handle<Font>) {
+        parts.spawn((
+            Text::new(text),
+            TextFont {
+                font: font.clone().into(),
+                font_size: FontSize::Px(size),
+                ..default()
+            },
+            TextColor(color),
+            Pickable::IGNORE,
+        ));
+    }
+
+    fn emblem(&self, parts: &mut Parts, side: Option<Side>, size: f32) {
+        let (index, color) = match side {
+            Some(side) => (side as usize, shade(side)),
+            None => (2, Color::srgb(0.6, 0.62, 0.65)),
+        };
+        // The light edge keeps every color apart from the ground (M4).
+        parts.spawn((
+            Node {
+                width: px(size + 4.),
+                height: px(size + 4.),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(px(4)),
+                ..default()
+            },
+            BackgroundColor(color),
+            Pickable::IGNORE,
+            children![(
+                ImageNode::new(self.art.emblems[index].clone()),
+                Node {
+                    width: px(size - 2.),
+                    height: px(size - 2.),
+                    ..default()
+                },
+                Pickable::IGNORE,
+            )],
+        ));
+    }
+
+    fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
+        let size = if strong { 18. } else { 15. };
+        let node = (
+            Node {
+                padding: UiRect::axes(px(size * 0.8), px(size * 0.4)),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::all(px(6)),
+                column_gap: px(8),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BorderColor::all(if strong { WARM } else { EDGE }),
+        );
+        let color = if action.is_some() { WHITE } else { FAINT };
+        let hint = action.and_then(key);
+        let label = |parts: &mut Parts| {
+            self.bold(parts, text, size, color);
+            if let Some(hint) = hint {
+                self.write(
+                    parts,
+                    &fill(&self.words.words.key_note, &[&hint]),
+                    size - 3.,
+                    SOFT,
+                );
+            }
+        };
+        match action {
+            Some(action) => parts.spawn((
+                node,
+                Button,
+                ActivateOnPress,
+                Hovered::default(),
+                Does(action),
+                BackgroundColor(BUTTON),
+            )),
+            None => parts.spawn((node, BackgroundColor(OFF))),
+        }
+        .with_children(label);
+    }
+}
+
+fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
+    (
+        Node {
+            padding: UiRect::axes(px(12), px(8)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
+            flex_direction: if column {
+                FlexDirection::Column
+            } else {
+                FlexDirection::Row
+            },
+            column_gap: px(8),
+            row_gap: px(4),
+            align_items: if column {
+                AlignItems::FlexStart
+            } else {
+                AlignItems::Center
+            },
+            ..default()
+        },
+        BackgroundColor(PANEL),
+        BorderColor::all(EDGE),
+    )
+}
+
+/// Builds a panel again if what it shows has changed.
+fn rebuild<T: PartialEq>(
+    panels: &Query<(Entity, &Panel)>,
+    commands: &mut Commands,
+    which: Panel,
+    last: &mut Option<T>,
+    now: T,
+    build: impl FnOnce(&mut Parts, &T),
+) {
+    if last.as_ref() == Some(&now) {
+        return;
+    }
+    let Some((entity, _)) = panels.iter().find(|(_, panel)| **panel == which) else {
+        return;
+    };
+    let mut panel = commands.entity(entity);
+    panel.despawn_related::<Children>();
+    panel.with_children(|parts| build(parts, &now));
+    *last = Some(now);
+}
+
+fn side(info: &Match, player: Option<PlayerId>) -> Option<Side> {
+    player.map(|player| info.players[player.index()].color)
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Stack {
+    side: Option<Side>,
+    first: Name,
+    open: bool,
+    members: Vec<(Name, Kind, bool)>,
+}
+
+/// The timeline, from next to later (12.10).
+pub fn top(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut last: Local<Option<(Vec<Stack>, f32)>>,
+) {
+    let mut stacks = Vec::new();
+    if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
+        let kind = |actor| {
+            let own = screen.known.own.iter().map(|it| (it.actor, it.kind));
+            let others = screen.known.others.iter().map(|it| (it.actor, it.kind));
+            let next = screen
+                .play
+                .pieces
+                .iter()
+                .map(|(actor, it)| (*actor, it.kind));
+            let mut all = own.chain(others).chain(next);
+            all.find(|(it, _)| *it == actor).map(|(_, kind)| kind)
+        };
+        for (index, entries) in screen.forecast.stacks().enumerate() {
+            let first = entries[0].actor;
+            let playing = index == 0 && screen.known.turn.is_some() && !screen.watching();
+            stacks.push(Stack {
+                side: side(info, Some(entries[0].owner)),
+                first,
+                open: playing || screen.stack == Some(first),
+                members: entries
+                    .iter()
+                    .filter_map(|entry| {
+                        let chosen = screen.hand.selected == Some(entry.actor);
+                        Some((entry.actor, kind(entry.actor)?, chosen))
+                    })
+                    .collect(),
+            });
+        }
+    }
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    let width = window.width() / scale.0;
+    let room = (width - beside_timeline(width) - 16.).min(width * 0.75);
+    let now = (stacks, room);
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Top,
+        &mut last,
+        now,
+        |parts, (stacks, room)| {
+            if stacks.is_empty() {
+                return;
+            }
+            let (mut node, back, edge) = panel(false);
+            node.max_width = px(*room);
+            node.flex_wrap = FlexWrap::Wrap;
+            node.row_gap = px(6);
+            parts.spawn((node, back, edge)).with_children(|parts| {
+                for stack in stacks {
+                    let color = stack.side.map_or(EDGE, shade);
+                    parts
+                        .spawn((
+                            Node {
+                                padding: UiRect::all(px(3)),
+                                border: UiRect::all(px(2)),
+                                border_radius: BorderRadius::all(px(6)),
+                                column_gap: px(4),
+                                align_items: AlignItems::Center,
+                                row_gap: px(3),
+                                flex_wrap: FlexWrap::Wrap,
+                                max_width: px(*room - 26.),
+                                ..default()
+                            },
+                            BorderColor::all(color),
+                            BackgroundColor(OFF),
+                        ))
+                        .with_children(|parts| {
+                            parts
+                                .spawn((
+                                    Button,
+                                    ActivateOnPress,
+                                    Hovered::default(),
+                                    Does(Action::OpenStack(stack.first)),
+                                    Node {
+                                        column_gap: px(5),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(BUTTON),
+                                ))
+                                .with_children(|parts| {
+                                    pen.emblem(parts, stack.side, 18.);
+                                    let count = stack.members.len().to_string();
+                                    pen.bold(parts, &count, 15., WHITE);
+                                });
+                            for (actor, kind, chosen) in stack.members.iter().filter(|_| stack.open)
+                            {
+                                parts
+                                    .spawn((
+                                        Button,
+                                        ActivateOnPress,
+                                        Hovered::default(),
+                                        Entry(*actor),
+                                        Does(Action::Select(*actor)),
+                                        Node {
+                                            padding: UiRect::axes(px(6), px(2)),
+                                            border: UiRect::all(px(1)),
+                                            border_radius: BorderRadius::all(px(4)),
+                                            ..default()
+                                        },
+                                        BorderColor::all(if *chosen { WARM } else { EDGE }),
+                                        BackgroundColor(BUTTON),
+                                    ))
+                                    .with_children(|parts| {
+                                        let name = kind_name(&words, *kind);
+                                        pen.write(parts, name, 14., WHITE);
+                                    });
+                            }
+                        });
+                }
+            });
+        },
+    );
+}
+
+#[derive(Clone, PartialEq)]
+pub struct TimerPanel {
+    state: String,
+    time: String,
+    running: bool,
+    low: bool,
+    ticks: Option<String>,
+    alarm: Option<String>,
+}
+
+pub fn timer(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    mut last: Local<Option<Option<TimerPanel>>>,
+) {
+    let text = &words.words;
+    let now = desk.screen.as_ref().map(|screen| {
+        let mine = screen.known.turn.is_some() && !screen.watching();
+        let seconds = desk.seconds();
+        TimerPanel {
+            state: if mine { &text.your_turn } else { &text.waiting }.clone(),
+            time: match (mine, seconds) {
+                (true, Some(left)) => format!("{}:{:02}", left / 60, left % 60),
+                (true, None) => text.no_timer.clone(),
+                (false, _) => String::new(),
+            },
+            running: desk.clock.is_some_and(|clock| clock.running),
+            low: seconds.is_some_and(|left| left < 10),
+            ticks: screen
+                .forecast
+                .ticks_left
+                .map(|left| fill(&text.ticks_left, &[&left])),
+            alarm: desk.away.then(|| text.connection_lost.clone()),
+        }
+    });
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Timer,
+        &mut last,
+        now,
+        |parts, now| {
+            let Some(now) = now else {
+                return;
+            };
+            parts.spawn(panel(true)).with_children(|parts| {
+                pen.bold(parts, &now.state, 18., WHITE);
+                if !now.time.is_empty() {
+                    let color = match (now.low, now.running) {
+                        (true, _) => ALARM,
+                        (_, true) => WHITE,
+                        _ => SOFT,
+                    };
+                    pen.bold(parts, &now.time, 24., color);
+                }
+                if let Some(ticks) = &now.ticks {
+                    pen.write(parts, ticks, 14., SOFT);
+                }
+                if let Some(alarm) = &now.alarm {
+                    pen.bold(parts, alarm, 15., ALARM);
+                }
+            });
+        },
+    );
+}
+
+pub fn notes(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    mut last: Local<Option<Vec<(String, Option<(f32, f32)>, bool)>>>,
+) {
+    let notes = desk.screen.iter().flat_map(|screen| &screen.notes);
+    let now = notes
+        .map(|note| (note.text.clone(), note.at, note.alarm))
+        .collect();
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Notes,
+        &mut last,
+        now,
+        |parts, now| {
+            for (said, at, alarm) in now {
+                let (mut node, back, _) = panel(false);
+                node.padding = UiRect::axes(px(10), px(5));
+                let edge = BorderColor::all(if *alarm { ALARM } else { EDGE });
+                let mut note = parts.spawn((node, back, edge));
+                if let Some((x, y)) = at {
+                    note.insert((
+                        Button,
+                        ActivateOnPress,
+                        Hovered::default(),
+                        Does(Action::Look(*x, *y)),
+                    ));
+                }
+                let color = if *alarm { ALARM } else { WHITE };
+                note.with_children(|parts| pen.write(parts, said, 14., color));
+            }
+        },
+    );
+}
+
+#[derive(Clone, Default, PartialEq)]
+pub struct Card {
+    side: Option<Side>,
+    title: String,
+    owner: String,
+    lines: Vec<(String, bool)>,
+    /// The preview, with whether each line needs attention.
+    preview: Vec<(String, bool)>,
+    /// Width there is for it.
+    room: f32,
+    capture: bool,
+    rest: Option<bool>,
+    /// Continue or Skip, and whether it can be pressed yet.
+    go_on: Option<(bool, bool)>,
+}
+
+fn points(value: Quarters) -> String {
+    let (whole, part) = (value.quarters() / 4, value.quarters() % 4);
+    match part {
+        0 => whole.to_string(),
+        2 => format!("{whole}.5"),
+        part => format!("{whole}.{}", part * 25),
+    }
+}
+
+fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) -> Card {
+    let text = &words.words;
+    let data = &info.data;
+    let view = &screen.known;
+    let mut card = Card {
+        go_on: match screen.play.pause() {
+            Some(left) => Some((true, left <= PAUSE - PAUSE_BUTTON)),
+            None if screen.watching() && !screen.play.done() => Some((false, true)),
+            None => None,
+        },
+        ..Card::default()
+    };
+    let Some(actor) = pointed.or(screen.hand.selected) else {
+        return card;
+    };
+    let entry = screen
+        .forecast
+        .entries
+        .iter()
+        .find(|entry| entry.actor == actor);
+    let mut lines = Vec::new();
+    let (kind, owner);
+    if let Some(own) = view.own.iter().find(|own| own.actor == actor) {
+        (kind, owner) = (own.kind, Some(view.you));
+        if let (Some(health), Some(full)) = (own.health, full_health(data, own.kind)) {
+            lines.push((fill(&text.health, &[&percent(health, full)]), health < full));
+        }
+        if let (Some(member), Kind::Unit(unit)) = (own.activation, own.kind) {
+            let unit = data.unit_values(unit);
+            let left = unit
+                .movement
+                .quarters()
+                .saturating_sub(member.used.quarters());
+            lines.push((fill(&text.ap, &[&member.ap, &unit.ap]), false));
+            let left = points(Quarters::from_quarters(left));
+            lines.push((fill(&text.points, &[&left, &points(unit.movement)]), false));
+            let state = if member.opening == Opening::Skipped {
+                Some(&text.skipped)
+            } else if member.attacked {
+                Some(&text.attacked)
+            } else if member.ap == 0 {
+                Some(&text.out_of_ap)
+            } else {
+                None
+            };
+            lines.extend(state.map(|state| (state.clone(), true)));
+        }
+        if own.rest {
+            lines.push((text.resting.clone(), true));
+        }
+        // Once the second capture is ordered, this no longer applies.
+        if own.capturing.is_some() && own.activation.is_none_or(|member| member.ap > 0) {
+            lines.push((text.capture_half.clone(), true));
+        }
+        let mut frozen = screen.forecast.frozen.iter();
+        if let Some((_, left)) = frozen.find(|(it, _)| *it == actor) {
+            lines.push((fill(&text.frozen, &[left]), true));
+        } else if own.suspended {
+            lines.push((text.occupied.clone(), true));
+        }
+        if screen.ready() && own.activation.is_some() && own.kind != Kind::Hq {
+            card.rest = Some(own.rest);
+        }
+        let able = screen.hand.able(view).filter(|able| able.actor == actor);
+        card.capture = screen.ready() && able.is_some_and(|own| capture(data, view, own).is_some());
+    } else if let Some(other) = view.others.iter().find(|other| other.actor == actor) {
+        (kind, owner) = (other.kind, other.owner);
+        if !other.in_sight {
+            lines.push((text.last_seen.clone(), true));
+        }
+        if let (Some(health), Some(full)) = (other.health, full_health(data, other.kind)) {
+            lines.push((fill(&text.health, &[&percent(health, full)]), false));
+        }
+    } else {
+        return card;
+    }
+    if let Some(entry) = entry {
+        lines.push((fill(&text.remaining, &[&entry.remaining]), false));
+        lines.push((fill(&text.speed, &[&entry.speed]), false));
+    }
+    if let Kind::Unit(unit) = kind {
+        let unit = data.unit_values(unit);
+        lines.push((fill(&text.sight, &[&unit.sight]), false));
+        for &weapon in &unit.weapons {
+            let weapon = data.weapon(weapon);
+            let name = &words.names.damage_types[weapon.damage_type.0];
+            let line = fill(&text.weapon, &[name, &weapon.range.min, &weapon.range.max]);
+            lines.push((line, false));
+        }
+    }
+    card.side = side(info, owner);
+    card.title = kind_name(words, kind).to_owned();
+    card.owner = owner.map_or(text.neutral.clone(), |owner| {
+        info.players[owner.index()].name.clone()
+    });
+    card.lines = lines;
+    if screen.ready() && pointed.is_none() {
+        card.preview = preview_lines(screen, data, words);
+    }
+    card
+}
+
+fn full_health(data: &Data, kind: Kind) -> Option<u32> {
+    match kind {
+        Kind::Unit(unit) => Some(data.unit_values(unit).health),
+        Kind::Hq => None,
+    }
+}
+
+fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bool)> {
+    let text = &words.words;
+    let view = &screen.known;
+    let Some(preview) = screen.hand.preview(data, view) else {
+        return Vec::new();
+    };
+    let refused = |reason: &str| vec![(fill(&text.cannot_attack, &[&reason]), true)];
+    match preview {
+        Preview::Move(found) => {
+            let left = points(found.points_left);
+            let values: [&dyn std::fmt::Display; 4] =
+                [&found.ap_cost, &found.ap_left, &left, &found.delay];
+            let mut lines = vec![(fill(&text.move_preview, &values), false)];
+            if !found.in_range.is_empty() {
+                let mut others = view.others.iter();
+                let names: Vec<&str> = found
+                    .in_range
+                    .iter()
+                    .filter_map(|actor| others.find(|it| it.actor == *actor))
+                    .map(|other| kind_name(words, other.kind))
+                    .collect();
+                lines.push((fill(&text.move_targets, &[&names.join(", ")]), false));
+            }
+            if found.old_information {
+                lines.push((text.old_information.clone(), true));
+            }
+            lines
+        }
+        Preview::NoMove(why) => {
+            let why = match why {
+                RouteError::TooFar => &text.route_far,
+                RouteError::StopTaken => &text.route_taken,
+                _ => &text.route_blocked,
+            };
+            vec![(why.clone(), true)]
+        }
+        Preview::Attack(target, found) => {
+            let best = found[0];
+            let mut lines = Vec::new();
+            if let Some(own) = screen.hand.own(view)
+                && let Kind::Unit(unit) = own.kind
+            {
+                let weapon = data.weapon(data.unit_values(unit).weapons[best.weapon]);
+                let name = &words.names.damage_types[weapon.damage_type.0];
+                let (before, after) = (
+                    percent(best.before, best.full),
+                    percent(best.after, best.full),
+                );
+                let values: [&dyn std::fmt::Display; 4] = [name, &before, &after, &best.damage];
+                lines.push((fill(&text.attack_preview, &values), false));
+            }
+            if best.after == 0 {
+                lines.push((text.destroys.clone(), true));
+            }
+            if screen.hand.held == Some(target) {
+                lines.push((text.press_again.clone(), true));
+            }
+            lines
+        }
+        Preview::NoAttack(_, why) => refused(match why {
+            NoAttack::Unarmed => &text.limit_unarmed,
+            NoAttack::Indestructible => &text.limit_hq,
+            NoAttack::NotInSight => &text.limit_sight,
+            NoAttack::Limit(AttackLimit::OutOfRange) => &text.limit_range,
+            NoAttack::Limit(AttackLimit::WrongTarget) => &text.limit_target,
+            NoAttack::Limit(AttackLimit::Immune) => &text.limit_immune,
+        }),
+        // The card says so already.
+        Preview::Finished => Vec::new(),
+    }
+}
+
+pub fn card(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    entries: Query<(&Entry, &Hovered)>,
+    mut commands: Commands,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
+    mut last: Local<Option<Card>>,
+) {
+    let pointed = entries.iter().find(|(_, hovered)| hovered.0);
+    let mut now = match (&desk.screen, &desk.info) {
+        (Some(screen), Some(info)) => {
+            card_of(screen, info, &words, pointed.map(|(entry, _)| entry.0))
+        }
+        _ => Card::default(),
+    };
+    let width = window.width() / scale.0;
+    let (left, right, _) = beside(width);
+    now.room = width - left - right;
+    let text = &words.words;
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Card,
+        &mut last,
+        now,
+        |parts, now| {
+            let column = Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6),
+                max_width: px(now.room),
+                ..default()
+            };
+            parts
+                .spawn((column, Pickable::IGNORE))
+                .with_children(|parts| {
+                    if let Some((paused, can)) = now.go_on {
+                        let label = if paused { &text.go_on } else { &text.skip };
+                        pen.button(parts, label, can.then_some(Action::GoOn), true);
+                    }
+                    if now.title.is_empty() {
+                        return;
+                    }
+                    if !now.preview.is_empty() {
+                        parts.spawn(panel(true)).with_children(|parts| {
+                            for (line, strong) in &now.preview {
+                                pen.bold(parts, line, 15., if *strong { WARM } else { WHITE });
+                            }
+                        });
+                    }
+                    let (mut node, back, edge) = panel(false);
+                    node.column_gap = px(16);
+                    parts.spawn((node, back, edge)).with_children(|parts| {
+                        parts
+                            .spawn((
+                                Node {
+                                    column_gap: px(8),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                Pickable::IGNORE,
+                            ))
+                            .with_children(|parts| {
+                                pen.emblem(parts, now.side, 26.);
+                                parts
+                                    .spawn((
+                                        Node {
+                                            flex_direction: FlexDirection::Column,
+                                            ..default()
+                                        },
+                                        Pickable::IGNORE,
+                                    ))
+                                    .with_children(|parts| {
+                                        pen.bold(parts, &now.title, 19., WHITE);
+                                        pen.write(parts, &now.owner, 13., SOFT);
+                                    });
+                            });
+                        let grid = Node {
+                            flex_wrap: FlexWrap::Wrap,
+                            column_gap: px(16),
+                            row_gap: px(2),
+                            // The name, the buttons and the gaps need the rest.
+                            max_width: px((now.room - 270.).clamp(140., 430.)),
+                            ..default()
+                        };
+                        parts
+                            .spawn((grid, Pickable::IGNORE))
+                            .with_children(|parts| {
+                                for (line, strong) in &now.lines {
+                                    pen.write(parts, line, 14., if *strong { WARM } else { WHITE });
+                                }
+                            });
+                        if now.capture {
+                            pen.button(parts, &text.capture, Some(Action::Capture), true);
+                        }
+                        if let Some(rests) = now.rest {
+                            let label = if rests { &text.wake } else { &text.rest };
+                            pen.button(parts, label, Some(Action::Rest), false);
+                        }
+                    });
+                });
+        },
+    );
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Corner {
+    /// Whether anything can be undone, whether there are actions, and the opened list.
+    undo: bool,
+    any: bool,
+    list: Vec<(rules::command::ActionNumber, String, bool)>,
+    next: bool,
+    end: String,
+}
+
+pub fn corner(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    mut last: Local<Option<Option<Corner>>>,
+) {
+    let text = &words.words;
+    let now = match (&desk.screen, &desk.info) {
+        (Some(screen), Some(info)) if screen.known.turn.is_some() && !screen.watching() => {
+            Some(corner_of(screen, &info.data, &words))
+        }
+        _ => None,
+    };
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Corner,
+        &mut last,
+        now,
+        |parts, now| {
+            let Some(now) = now else {
+                return;
+            };
+            if !now.list.is_empty() {
+                parts.spawn(panel(true)).with_children(|parts| {
+                    pen.bold(parts, &text.undo_list, 15., SOFT);
+                    for (number, line, free) in &now.list {
+                        let action = free.then_some(Action::UndoOne(*number));
+                        pen.button(parts, line, action, false);
+                    }
+                });
+            }
+            let row = Node {
+                column_gap: px(6),
+                ..default()
+            };
+            parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+                pen.button(
+                    parts,
+                    &text.undo_list,
+                    now.any.then_some(Action::UndoList),
+                    false,
+                );
+                pen.button(parts, &text.undo, now.undo.then_some(Action::Undo), false);
+                pen.button(parts, &text.next, now.next.then_some(Action::Next), false);
+            });
+            pen.button(parts, &now.end, Some(Action::End), true);
+        },
+    );
+}
+
+fn corner_of(screen: &Screen, data: &Data, words: &Words) -> Corner {
+    let text = &words.words;
+    let view = &screen.known;
+    let actions = view.turn.as_ref().map_or(&[][..], |turn| &turn.actions);
+    let mut list = Vec::new();
+    for standing in actions.iter().rev().filter(|_| screen.undo_open) {
+        let mut own = view.own.iter();
+        let kind = own
+            .find(|own| own.actor == standing.actor)
+            .map(|own| own.kind);
+        let name = kind.map_or("", |kind| kind_name(words, kind));
+        let reason = standing.blocked.map(|reason| match reason {
+            rules::command::Reason::NeededBy(other) => fill(&text.needed_by, &[&other.0]),
+            other => why(words, other).unwrap_or(&text.refused).to_owned(),
+        });
+        let line = match &reason {
+            Some(reason) => fill(
+                &text.undo_line_blocked,
+                &[&standing.action.0, &name, reason],
+            ),
+            None => fill(&text.undo_line, &[&standing.action.0, &name]),
+        };
+        list.push((standing.action, line, reason.is_none()));
+    }
+    let count = unused(data, view);
+    let others = view::orders::ready(view)
+        .any(|own| Some(own.actor) != screen.hand.selected && !moves(data, view, own).is_empty());
+    Corner {
+        undo: actions.iter().any(|standing| standing.blocked.is_none()),
+        any: !actions.is_empty(),
+        list,
+        next: others,
+        end: match count {
+            0 => text.end.clone(),
+            count => fill(&text.end_unused, &[&count]),
+        },
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub enum Cover {
+    Nothing,
+    Wait,
+    Ready(String, Side),
+    Over(Option<(String, Side)>, String),
+}
+
+/// Hides the whole board between players, and shows the result at the end.
+pub fn cover(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    panels: Query<(Entity, &Panel)>,
+    mut commands: Commands,
+    mut last: Local<Option<Cover>>,
+) {
+    let text = &words.words;
+    let who = |player: PlayerId| {
+        let info = desk.info.as_ref()?;
+        let person = &info.players[player.index()];
+        Some((person.name.clone(), person.color))
+    };
+    let result = desk.over.or_else(|| {
+        let screen = desk.screen.as_ref().filter(|screen| !screen.watching())?;
+        screen.known.outcome
+    });
+    let now = if let Some(outcome) = result {
+        let (winner, reason) = match outcome {
+            Outcome::Won { winner, by } => (
+                who(winner),
+                match by {
+                    Defeat::HqCaptured => &text.over_hq,
+                    Defeat::NoUnits => &text.over_units,
+                },
+            ),
+            Outcome::NobodyLeft => (None, &text.over_nobody),
+            Outcome::TickLimit => (None, &text.over_limit),
+        };
+        Cover::Over(winner, reason.clone())
+    } else if desk.screen.is_some() {
+        Cover::Nothing
+    } else if let Some((name, side)) = desk.cover.flatten().and_then(who) {
+        Cover::Ready(name, side)
+    } else {
+        Cover::Wait
+    };
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    rebuild(
+        &panels,
+        &mut commands,
+        Panel::Cover,
+        &mut last,
+        now,
+        |parts, now| {
+            if *now == Cover::Nothing {
+                return;
+            }
+            let full = Node {
+                width: percent_of(100.),
+                height: percent_of(100.),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                row_gap: px(18),
+                ..default()
+            };
+            let back = BackgroundColor(Color::srgb(0.045, 0.06, 0.085));
+            parts.spawn((full, back)).with_children(|parts| match now {
+                Cover::Nothing => {}
+                Cover::Wait => pen.bold(parts, &text.wait_title, 30., SOFT),
+                Cover::Ready(name, side) => {
+                    pen.emblem(parts, Some(*side), 60.);
+                    pen.bold(parts, &fill(&text.ready_title, &[name]), 34., WHITE);
+                    pen.write(parts, &text.ready_note, 17., SOFT);
+                    pen.button(parts, &text.ready, Some(Action::Confirm), true);
+                }
+                Cover::Over(winner, reason) => {
+                    if let Some((name, side)) = winner {
+                        pen.emblem(parts, Some(*side), 60.);
+                        pen.bold(parts, &fill(&text.over_won, &[name]), 38., WHITE);
+                    }
+                    pen.write(parts, reason, 20., SOFT);
+                    pen.button(parts, &text.quit, Some(Action::Quit), true);
+                }
+            });
+        },
+    );
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Mark {
+    side: Option<Side>,
+    lines: Vec<String>,
+    marker: bool,
+}
+
+/// A small mark above every unit and building: the owner's emblem, and health if it is damaged
+/// (12.8, 12.26).
+pub fn labels(
+    desk: Res<Desk>,
+    art: Res<Art>,
+    words: Res<Words>,
+    scale: Res<UiScale>,
+    camera: Single<(&Camera, &GlobalTransform)>,
+    mut labels: Query<(Entity, &Label, &mut Node)>,
+    mut commands: Commands,
+    mut last: Local<BTreeMap<Name, Mark>>,
+) {
+    let (camera, transform) = *camera;
+    let text = &words.words;
+    let mut wanted = BTreeMap::new();
+    if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
+        for (&actor, piece) in &screen.play.pieces {
+            let mut lines = Vec::new();
+            if let (Some(health), Some(full)) = (piece.health, full_health(&info.data, piece.kind))
+                && health < full
+            {
+                lines.push(format!("{}%", percent(health, full)));
+            }
+            if piece.marker {
+                if piece.kind != Kind::Hq {
+                    lines.push(kind_name(&words, piece.kind).to_owned());
+                    lines.push(text.last_seen.clone());
+                }
+            } else if let Kind::Unit(unit) = piece.kind
+                && info.data.unit_values(unit).id != "tank"
+            {
+                lines.push(kind_name(&words, piece.kind).to_owned());
+            }
+            if piece.rest {
+                lines.push(text.resting.clone());
+            }
+            if piece.suspended {
+                lines.push(text.occupied.clone());
+            }
+            let height = match piece.kind {
+                Kind::Hq => 1.15,
+                _ if piece.marker => 0.1,
+                _ => 0.62,
+            };
+            // Above the bunker, clear of a unit on the same tile.
+            let aside = if piece.kind == Kind::Hq { 0.35 } else { 0. };
+            let top = Vec3::new(piece.at.0 - aside, height, piece.at.1 - aside);
+            if let Ok(place) = camera.world_to_viewport(transform, top) {
+                let mark = Mark {
+                    side: side(info, piece.owner),
+                    lines,
+                    marker: piece.marker,
+                };
+                wanted.insert(actor, (mark, place / scale.0));
+            }
+        }
+    }
+    for (entity, label, mut node) in &mut labels {
+        match wanted.get(&label.0) {
+            Some((mark, place)) if last.get(&label.0) == Some(mark) => {
+                (node.left, node.top) = (px(place.x - 100.), px(place.y - 100.));
+                wanted.remove(&label.0);
+            }
+            _ => {
+                commands.entity(entity).despawn();
+                last.remove(&label.0);
+            }
+        }
+    }
+    let pen = Pen {
+        art: &art,
+        words: &words,
+    };
+    for (actor, (mark, place)) in wanted {
+        let around = Node {
+            position_type: PositionType::Absolute,
+            left: px(place.x - 100.),
+            top: px(place.y - 100.),
+            width: px(200),
+            // The mark ends just above its place, however many lines it has.
+            height: px(92),
+            align_items: AlignItems::FlexEnd,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let pill = Node {
+            align_items: AlignItems::Center,
+            column_gap: px(4),
+            padding: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(5)),
+            ..default()
+        };
+        let back = if mark.lines.is_empty() {
+            Color::NONE
+        } else {
+            PANEL.with_alpha(0.7)
+        };
+        commands
+            .spawn((Label(actor), around, Pickable::IGNORE, GlobalZIndex(-1)))
+            .with_children(|parts| {
+                parts
+                    .spawn((pill, BackgroundColor(back), Pickable::IGNORE))
+                    .with_children(|parts| {
+                        pen.emblem(parts, mark.side, 13.);
+                        if !mark.lines.is_empty() {
+                            let color = if mark.marker { SOFT } else { WHITE };
+                            pen.bold(parts, &mark.lines.join("\n"), 12., color);
+                        }
+                    });
+            });
+        last.insert(actor, mark);
+    }
+}
