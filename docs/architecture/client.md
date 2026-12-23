@@ -50,7 +50,7 @@ All items are **Default** and numbers are **provisional**.
 
 The client reads each model's size, clips and firing times from the lists beside the models, so a new model needs no code. Units play their idle clip out of step with each other, and running engines smoke. Only drawn units do either, so they reveal nothing.
 
-Explosions follow the damage type: bullets throw up dirt, shells burst and explosives raise a mushroom cloud. Destroyed vehicles leave a turret, wheels and plates for 6 to 10 seconds, soldiers their helmet, rifle and pack. They start only from [shown events](../rules/presentation.md#accessibility) whose target the player saw, and the cover between two players removes what is left. Nothing in the rules reads them.
+Explosions follow the damage type: bullets throw up dirt, shells burst and explosives raise a mushroom cloud. Destroyed vehicles leave a turret, wheels and plates for 6 to 10 seconds, soldiers their helmet, rifle and pack. They start only from [shown events](../rules/presentation.md#accessibility) whose target the player saw, and the cover between two players removes what is left. Nothing in the rules reads them. Smoke, fire and dust are particles of [`bevy_hanabi`](platform.md#versions), solid pieces are meshes, and a pause stops both.
 
 ## Audio
 

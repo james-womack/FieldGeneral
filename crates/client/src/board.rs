@@ -19,6 +19,7 @@ use crate::{
     menu::Menu,
     playback::{Piece, Spot},
     scenery::{self, Shape},
+    smoke::Smoke,
     water::{self, Water},
 };
 
@@ -227,6 +228,7 @@ pub fn models(
     land: Res<Land>,
     cast: Res<Cast>,
     kit: Res<Kit>,
+    smoke: Res<Smoke>,
     mut shake: ResMut<Shake>,
     mut look: ResMut<Look>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -294,6 +296,12 @@ pub fn models(
             model.falling = true;
             puppet.once = Some("Destroyed");
         }
+        // A vehicle is in pieces as soon as the fire hides it.
+        let vehicle = matches!(piece.kind, Kind::Unit(unit)
+            if info.data.unit_values(unit).class != MovementClass::Foot);
+        if vehicle && piece.left < 0.8 {
+            commands.entity(entity).insert(Visibility::Hidden);
+        }
         if model.shots != piece.shots {
             model.shots = piece.shots;
             puppet.once = Some("Fire");
@@ -304,6 +312,7 @@ pub fn models(
             let mut blaster = Blaster {
                 commands: &mut commands,
                 kit: &kit,
+                smoke: &smoke,
                 materials: &mut materials,
                 shake: &mut shake,
                 ground: &|_, _| 0.,
@@ -394,6 +403,7 @@ pub fn effects(
     mut desk: ResMut<Desk>,
     land: Res<Land>,
     kit: Res<Kit>,
+    smoke: Res<Smoke>,
     mut look: ResMut<Look>,
     mut shake: ResMut<Shake>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -421,6 +431,7 @@ pub fn effects(
         let mut blaster = Blaster {
             commands: &mut commands,
             kit: &kit,
+            smoke: &smoke,
             materials: &mut materials,
             shake: &mut shake,
             ground: &|x, z| spot(&land, board, (x, z)).y,

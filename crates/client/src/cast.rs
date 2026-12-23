@@ -1,22 +1,21 @@
 //! The game's models, for the board and the title. The lists beside the models say how large they
 //! are and which clips they have, so a new model needs no code.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, f32::consts::PI, time::Duration};
 
 use bevy::{
     animation::transition::AnimationTransitions,
     asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
     gltf::{Gltf, GltfMaterialName},
-    light::NotShadowCaster,
     math::Affine2,
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
+use bevy_hanabi::prelude::EffectSpawner;
 use serde::Deserialize;
-use std::time::Duration;
 
-use crate::scenery::chance;
+use crate::{scenery::chance, smoke::Smoke};
 
 const LISTS: [&str; 2] = [
     include_str!("../../../assets/models/units.ron"),
@@ -70,8 +69,6 @@ struct Role {
 #[derive(Resource)]
 pub struct Cast {
     roles: BTreeMap<String, Role>,
-    puff: Handle<Mesh>,
-    smoke: Handle<StandardMaterial>,
 }
 
 /// One model in the world. Whoever owns it says what it does, and it finds its own parts.
@@ -96,7 +93,7 @@ pub struct Puppet {
     pub turret: Option<Entity>,
     tracks: Vec<Handle<StandardMaterial>>,
     exhausts: Vec<Entity>,
-    next_puff: f32,
+    engines: Vec<Entity>,
 }
 
 impl Puppet {
@@ -116,7 +113,7 @@ impl Puppet {
             turret: None,
             tracks: Vec::new(),
             exhausts: Vec::new(),
-            next_puff: 0.,
+            engines: Vec::new(),
         }
     }
 
@@ -183,13 +180,7 @@ fn sheets() -> impl Iterator<Item = Sheet> {
     })
 }
 
-pub fn setup(
-    mut commands: Commands,
-    server: Res<AssetServer>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
+pub fn setup(mut commands: Commands, server: Res<AssetServer>) {
     let roles = sheets().map(|sheet| {
         let role = Role {
             scene: server.load(GltfAssetLabel::Scene(0).from_asset(sheet.file.clone())),
@@ -201,14 +192,6 @@ pub fn setup(
     });
     commands.insert_resource(Cast {
         roles: roles.collect(),
-        puff: meshes.add(Rectangle::new(1., 1.)),
-        smoke: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.7, 0.69, 0.67, 0.5),
-            base_color_texture: Some(images.add(cloud())),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            ..default()
-        }),
     });
 }
 
@@ -362,92 +345,47 @@ pub fn perform(
     }
 }
 
-/// A cloud from an engine.
-#[derive(Component)]
-pub struct Puff {
-    layer: usize,
-    age: f32,
-    way: Vec3,
-    size: f32,
-}
-
-const PUFF: f32 = 1.1;
-
 /// Engines smoke a little while they stand and more on the move. Only what is drawn smokes, so it
 /// gives nothing away.
 pub fn smoke(
-    time: Res<Time>,
     cast: Res<Cast>,
-    mut puppets: Query<(Entity, &mut Puppet, &GlobalTransform, &InheritedVisibility)>,
-    places: Query<&GlobalTransform>,
-    cameras: Query<(&GlobalTransform, Option<&RenderLayers>), With<Camera3d>>,
-    mut puffs: Query<(Entity, &mut Puff, &mut Transform)>,
+    smoke: Res<Smoke>,
+    mut puppets: Query<(Entity, &mut Puppet, &GlobalTransform)>,
+    mut engines: Query<&mut EffectSpawner>,
     mut commands: Commands,
 ) {
-    for (entity, mut puff, mut place) in &mut puffs {
-        puff.age += time.delta_secs();
-        let part = puff.age / PUFF;
-        if part >= 1. {
-            commands.entity(entity).despawn();
-            continue;
-        }
-        let sees = |layers: Option<&RenderLayers>| match layers {
-            Some(layers) => layers.intersects(&RenderLayers::layer(puff.layer)),
-            None => puff.layer == 0,
-        };
-        // Flat, so it always faces whoever looks.
-        if let Some((camera, _)) = cameras.iter().find(|(_, layers)| sees(*layers)) {
-            place.rotation = camera.rotation();
-        }
-        let rise = Vec3::Y * puff.size * 1.4 * part;
-        place.translation += (puff.way * (1. - part) + rise) * time.delta_secs();
-        // Grows quickly, then thins out.
-        let size = (part * 3.).min(1.) * (1. - part).sqrt() * (0.5 + part);
-        place.scale = Vec3::splat(puff.size * size);
-    }
-    for (root, mut puppet, body, seen) in &mut puppets {
+    for (root, mut puppet, body) in &mut puppets {
         let Some(role) = cast.roles.get(&puppet.id) else {
             continue;
         };
         let runs = role.sheet.track_length != 0. || !puppet.exhausts.is_empty();
-        if !puppet.begun || puppet.dull.is_some() || puppet.layer == STUDIO || !runs || !seen.get()
-        {
+        if !puppet.begun || puppet.dull.is_some() || puppet.layer == STUDIO || !runs {
             continue;
         }
-        puppet.next_puff -= time.delta_secs();
-        if puppet.next_puff > 0. {
-            continue;
+        if puppet.engines.is_empty() {
+            let mut outlets: Vec<_> = puppet.exhausts.iter().map(|&it| (it, default())).collect();
+            // Until a model names its outlets, vehicles smoke at the back.
+            if role.sheet.domain == "ground" && outlets.is_empty() {
+                let back = Transform::from_xyz(-2.75, 0.85, 0.5);
+                outlets.push((root, back.with_rotation(Quat::from_rotation_y(PI))));
+            }
+            for (outlet, place) in outlets {
+                let engine = commands.spawn((
+                    ChildOf(outlet),
+                    smoke.engine(1.6 * body.scale().y),
+                    place,
+                    RenderLayers::layer(puppet.layer),
+                ));
+                puppet.engines.push(engine.id());
+            }
         }
-        let moving = puppet.steady == "Move";
-        let odd = (time.elapsed_secs() * 60.) as i32;
-        let wait = if moving { 0.13 } else { 0.3 };
-        puppet.next_puff = wait * (0.7 + 0.6 * chance(root.index_u32() as i32, odd, 92));
-        let unit = body.scale().y;
-        // Until a model names its outlets, vehicles smoke at the back.
-        let back = role.sheet.domain == "ground" && puppet.exhausts.is_empty();
-        let back = back.then(|| {
-            let turn = body.rotation();
-            let at = body.transform_point(Vec3::new(-2.75, 0.85, 0.5));
-            (at, turn * Vec3::NEG_X)
-        });
-        let named = puppet.exhausts.iter().filter_map(|&outlet| {
-            let place = places.get(outlet).ok()?;
-            Some((place.translation(), place.rotation() * Vec3::X))
-        });
-        for (at, way) in named.chain(back) {
-            commands.spawn((
-                Puff {
-                    layer: puppet.layer,
-                    age: 0.,
-                    way: way * unit * if moving { 2.6 } else { 1.7 },
-                    size: unit * if moving { 2.1 } else { 1.5 },
-                },
-                Mesh3d(cast.puff.clone()),
-                MeshMaterial3d(cast.smoke.clone()),
-                NotShadowCaster,
-                Transform::from_translation(at).with_scale(Vec3::ZERO),
-                RenderLayers::layer(puppet.layer),
-            ));
+        let rate = if puppet.steady == "Move" { 9. } else { 4. };
+        for &engine in &puppet.engines {
+            if let Ok(mut spawner) = engines.get_mut(engine)
+                && spawner.settings.count() != rate.into()
+            {
+                spawner.settings.set_count(rate.into());
+            }
         }
     }
 }

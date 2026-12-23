@@ -22,6 +22,7 @@ use crate::{
     menu::{Menu, Page},
     scenery::{LAKE, ROAD, ROUND, cartridge, chance, look, muzzle_flash, river, stretch, width},
     settings::Settings,
+    smoke::Smoke,
     water::{self, Water},
 };
 
@@ -590,6 +591,7 @@ pub fn shell(
     desk: Res<Desk>,
     land: Res<Land>,
     kit: Res<Kit>,
+    smoke: Res<Smoke>,
     mut shake: ResMut<Shake>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
@@ -612,6 +614,7 @@ pub fn shell(
     let mut blaster = Blaster {
         commands: &mut commands,
         kit: &kit,
+        smoke: &smoke,
         materials: &mut materials,
         shake: &mut shake,
         ground: &|x, z| height(x, z - PLACE.z),

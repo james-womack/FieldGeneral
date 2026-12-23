@@ -18,6 +18,7 @@ mod playback;
 mod portrait;
 mod scenery;
 mod settings;
+mod smoke;
 mod text;
 mod title;
 mod water;
@@ -115,6 +116,7 @@ fn main() {
                     ..default()
                 }),
         )
+        .add_plugins(bevy_hanabi::HanabiPlugin)
         .add_plugins(MaterialPlugin::<water::WaterPaint>::default())
         .insert_resource(ClearColor(Color::srgb(0.045, 0.06, 0.085)))
         .insert_resource(words)
@@ -135,7 +137,7 @@ fn main() {
             Startup,
             (
                 camera::setup,
-                (blast::setup, board::setup),
+                (smoke::setup, blast::setup, board::setup),
                 interface::setup,
                 (cast::setup, water::setup, title::setup).chain(),
                 portrait::setup,

@@ -30,6 +30,7 @@
 | Outside crate | Used by | Reason |
 | --- | --- | --- |
 | `bevy` | `client` | The [engine](#versions). Its gamepad support is included |
+| `bevy_hanabi` | `client` | Smoke, fire and dust as particles on the graphics card, which Bevy 0.20 lacks. The one community plugin, approved at stage 2. An engine update waits for its matching version |
 | `ron` | `rules`, `client` | Reads the [data files](content.md#data-files), the lists of models, the game's text and the player's settings |
 | `serde` | All except `tools` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
 | `postcard` | `store`, `session`, `net` | Turns saves and LAN messages into compact bytes through serde. Approved at stage 2 |
