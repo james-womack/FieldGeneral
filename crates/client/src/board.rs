@@ -185,7 +185,9 @@ pub fn spot(land: &Land, board: &Board, at: Spot) -> Vec3 {
 fn level(layer: Layer) -> f32 {
     match layer {
         Layer::Ground => 0.,
-        Layer::Surface | Layer::Submerged | Layer::Aboard => water::LEVEL,
+        Layer::Surface | Layer::Aboard => water::LEVEL,
+        // Its clip takes it down. This keeps the sail out of the water, or its owner would lose it.
+        Layer::Submerged => water::LEVEL + 0.1,
         Layer::Air => ALTITUDE,
     }
 }
