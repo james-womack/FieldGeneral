@@ -1062,12 +1062,12 @@ impl Menu {
                 if page == Page::Delete(index) {
                     lines.push(Line::Alarm(words.menu_delete_sure.clone()));
                     lines.push(button(
-                        &words.menu_delete_yes,
-                        Some(Choice::DeleteMap(index)),
-                    ));
-                    lines.push(button(
                         &words.menu_back,
                         Some(Choice::Go(Page::MapOf(index))),
+                    ));
+                    lines.push(button(
+                        &words.menu_delete_yes,
+                        Some(Choice::DeleteMap(index)),
                     ));
                 } else {
                     if own.backup.is_some() {
@@ -1336,8 +1336,9 @@ impl Menu {
             Page::Surrender => {
                 lines.push(title(&words.menu_surrender));
                 lines.push(plain(&words.menu_surrender_note));
-                lines.push(button(&words.menu_surrender_yes, Some(Choice::Surrender)));
+                // The first button is chosen already, so it is the harmless one.
                 lines.push(button(&words.menu_back, Some(Choice::Go(Page::Pause))));
+                lines.push(button(&words.menu_surrender_yes, Some(Choice::Surrender)));
             }
             Page::Settings(open) => {
                 lines.push(title(&words.menu_settings));

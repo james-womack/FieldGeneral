@@ -29,7 +29,7 @@ fn be_ready(session: &mut Session) -> PlayerId {
         ToDevice::Cover { next } => next,
         _ => None,
     });
-    let player = covers.last().expect("somebody is asked for");
+    let player = { covers }.next_back().expect("somebody is asked for");
     session.receive(0, &FromDevice::Ready(player));
     player
 }
