@@ -209,6 +209,10 @@ impl State {
                     || fired.hits.iter().any(news)
             }
             Effect::Repaired(repaired) => only_fresh(repaired.seen, repaired.at),
+            Effect::Boarded(boarded) => only_fresh(boarded.from_seen, boarded.from),
+            Effect::Unloaded(unloaded) => {
+                unloaded.contact.is_none() && only_fresh(unloaded.seen, unloaded.tile)
+            }
             Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => false,
         }
     }
@@ -425,6 +429,18 @@ impl State {
                 }
                 known.retain(|id, _| dead.iter().all(|hit| hit.target != *id));
             }
+            Effect::Boarded(boarded) => {
+                if boarded.from_seen.has(viewer) {
+                    known.remove(&boarded.passenger);
+                }
+            }
+            Effect::Unloaded(unloaded) => {
+                if unloaded.contact.is_none() && unloaded.seen.has(viewer) {
+                    let (owner, kind) = (unloaded.player, unloaded.kind);
+                    let health = unloaded.health;
+                    place(unloaded.passenger, owner, kind, unloaded.tile, health);
+                }
+            }
             // What changed is still there for everyone who sees it.
             Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) | Effect::Scanned(_) => {}
         }
@@ -459,6 +475,9 @@ impl State {
                     (enters && !actor.detected.contains(&moved.actor))
                         .then_some(WakeCause::Detected(moved.actor))
                 }
+                Effect::Unloaded(unloaded) if unloaded.contact.is_none() => self
+                    .detects(actor, unloaded.tile)
+                    .then_some(WakeCause::Detected(unloaded.passenger)),
                 _ => None,
             };
             if actor.rest

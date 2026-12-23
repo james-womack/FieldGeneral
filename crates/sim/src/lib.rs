@@ -18,6 +18,7 @@ mod production;
 mod setup;
 mod sight;
 mod state;
+mod transport;
 mod turn;
 mod undo;
 mod work;

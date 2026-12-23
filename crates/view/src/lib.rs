@@ -66,8 +66,24 @@ pub struct Own {
     pub advanced: bool,
     /// Undelivered orders of a producer, the active one first.
     pub orders: Vec<Undelivered>,
+    /// Units aboard, in the order they came.
+    pub aboard: Vec<Passenger>,
+    /// Got off a craft, and cannot board again before its next turn.
+    pub landed: bool,
+    /// Work or a claim is ordered and takes effect when the turn ends.
+    pub ordered: bool,
     /// Set for members of your open group.
     pub activation: Option<Activation>,
+}
+
+/// One of your units aboard a craft.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Passenger {
+    pub actor: Handle,
+    pub unit: UnitId,
+    pub health: u32,
+    /// Ticks until its next turn once it gets off, at least 1.
+    pub left: u32,
 }
 
 /// One of your orders, as of your last forecast.

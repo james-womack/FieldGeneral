@@ -58,6 +58,33 @@ pub enum ShownEvent {
         parts: Vec<Vec<Tile>>,
     },
     Shot(SeenShot),
+    /// Your unit got on a craft.
+    Boarded {
+        action: ActionNumber,
+        passenger: Handle,
+        craft: Handle,
+    },
+    /// Your unit got off, or stayed aboard because of an enemy hidden there.
+    Unloaded {
+        action: ActionNumber,
+        craft: Handle,
+        passenger: Seen,
+        contact: Option<Handle>,
+    },
+    /// An opponent's unit was seen to board. The craft is left out if it was not in sight.
+    SeenBoarding {
+        passenger: Seen,
+        craft: Option<Seen>,
+    },
+    SeenUnloading {
+        passenger: Seen,
+        craft: Option<Seen>,
+    },
+    /// Your units went down with their craft.
+    CargoLost {
+        craft: Handle,
+        units: Vec<(Handle, Kind)>,
+    },
     /// An area attack, yours or not.
     Blast(SeenBlast),
     /// Your own order to capture, build, clear or demolish. It takes effect when the turn ends.

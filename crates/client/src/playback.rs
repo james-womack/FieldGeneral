@@ -94,6 +94,8 @@ pub enum Puff {
     Money(bool),
     /// An order was paid for.
     Paid,
+    /// Someone gets on or off.
+    Door,
     /// A new unit comes out.
     Out,
     Upgraded,
@@ -461,11 +463,96 @@ impl Playback {
                     self.beats.push_back(Beat::Rest(actor, false));
                     self.beats.push_back(Beat::Note(note));
                 }
+                ShownEvent::Boarded {
+                    passenger, craft, ..
+                } => {
+                    let place = now.own.iter().find(|own| own.actor == craft);
+                    let place = place.map(|own| own.tile);
+                    self.boards(passenger, place, Some(craft));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::SeenBoarding { passenger, craft } => {
+                    let place = craft.map(|craft| craft.tile);
+                    self.boards(passenger.actor, place, craft.map(|craft| craft.actor));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::Unloaded {
+                    craft,
+                    contact: Some(enemy),
+                    ..
+                } => {
+                    self.beats.push_back(Beat::Act(craft, "Unload", SHORT));
+                    let found = now.others.iter().find(|other| other.actor == enemy);
+                    let found = found.map(|other| {
+                        let piece = Piece {
+                            health: other.health,
+                            ..Piece::new(other.owner, other.kind, other.tile)
+                        };
+                        (enemy, piece)
+                    });
+                    self.beats.push_back(Beat::Move {
+                        actor: craft,
+                        path: Vec::new(),
+                        stops: vec![(0, found.into_iter().collect())],
+                        own: true,
+                    });
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::Unloaded {
+                    craft, passenger, ..
+                } => {
+                    let place = now.own.iter().find(|own| own.actor == craft);
+                    let place = place.map(|own| own.tile);
+                    self.unloads(&passenger, place.map(|tile| (craft, tile)));
+                    self.beats.push_back(Beat::Note(note));
+                }
+                ShownEvent::SeenUnloading { passenger, craft } => {
+                    self.unloads(&passenger, craft.map(|craft| (craft.actor, craft.tile)));
+                    self.beats.push_back(Beat::Note(note));
+                }
                 other => {
                     self.beats.extend(economy(&other, me));
                     self.beats.push_back(Beat::Note(note));
                 }
             }
+        }
+    }
+
+    /// A unit walks up to its craft, if that is in sight, and is gone.
+    fn boards(&mut self, passenger: Handle, place: Option<Tile>, craft: Option<Handle>) {
+        if let Some(craft) = craft {
+            self.beats.push_back(Beat::Act(craft, "Load", 0.));
+        }
+        if let Some(tile) = place {
+            self.beats.push_back(Beat::Move {
+                actor: passenger,
+                path: vec![tile],
+                stops: Vec::new(),
+                own: false,
+            });
+        }
+        let place = Where::Actor(craft.unwrap_or(passenger));
+        self.beats.push_back(Beat::Puff(place, Puff::Door));
+        self.beats.push_back(Beat::Remove(passenger));
+    }
+
+    fn unloads(&mut self, passenger: &Seen, craft: Option<(Handle, Tile)>) {
+        let mut piece = Piece::seen(passenger, None, false);
+        if let Some((craft, tile)) = craft {
+            piece.at = spot(tile);
+            self.beats.push_back(Beat::Act(craft, "Unload", SHORT));
+            let place = Where::Actor(craft);
+            self.beats.push_back(Beat::Puff(place, Puff::Door));
+        }
+        self.beats
+            .push_back(Beat::Place(passenger.actor, Box::new(piece)));
+        if craft.is_some() {
+            self.beats.push_back(Beat::Move {
+                actor: passenger.actor,
+                path: vec![passenger.tile],
+                stops: Vec::new(),
+                own: false,
+            });
         }
     }
 
@@ -848,6 +935,9 @@ mod tests {
                 job: None,
                 claims: false,
                 advanced: false,
+                aboard: vec![],
+                landed: false,
+                ordered: false,
                 orders: vec![],
                 activation: None,
             }],

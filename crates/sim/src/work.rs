@@ -302,7 +302,7 @@ impl State {
     }
 
     /// Half the price of a construction comes back (7.12).
-    fn lose_work(
+    pub(crate) fn lose_work(
         &mut self,
         player: PlayerId,
         id: ActorId,
@@ -452,6 +452,7 @@ impl State {
         let Some(owner) = actor.owner else {
             return;
         };
+        self.lose_cargo(id, events);
         self.refund_slots(owner, id, &actor.slots, events);
         if let Some(job) = actor.job {
             self.lose_work(owner, id, job, events);

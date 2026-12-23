@@ -14,7 +14,7 @@ use rules::{
 
 use crate::{
     event::{ClosedBy, Due, Event, EventKind, WakeCause},
-    state::{Group, Member, State},
+    state::{Actor, Group, Member, State},
 };
 
 /// Order of actors with equal tick and speed, lowest first (13.9). It depends on nothing else, so
@@ -124,6 +124,7 @@ impl State {
                 (true, false) => Opening::CanAct,
             };
             openings.push((id, opening));
+            self.actor_mut(id).landed = false;
             let member = Member {
                 opening,
                 ap: self.full_ap(id),
@@ -253,6 +254,16 @@ impl State {
         self.finish_group(events);
     }
 
+    /// Enemy units an actor detects by itself.
+    pub(crate) fn detected_by(&self, actor: &Actor) -> BTreeSet<ActorId> {
+        let others = self.now.actors.iter();
+        others
+            .filter(|(_, other)| other.owner != actor.owner && other.kind.is_unit())
+            .filter(|(_, other)| self.detects(actor, other.tile))
+            .map(|(&other, _)| other)
+            .collect()
+    }
+
     fn finish_group(&mut self, events: &mut Vec<Event>) {
         // Set delays first, so anyone who sees a unit now also gets its real countdown.
         let values = self.setup.data.match_values;
@@ -285,14 +296,7 @@ impl State {
             let Some(actor) = self.now.actors.get(&id) else {
                 continue;
             };
-            let detected: BTreeSet<ActorId> = self
-                .now
-                .actors
-                .iter()
-                .filter(|(_, other)| other.owner != actor.owner && other.kind.is_unit())
-                .filter(|(_, other)| self.detects(actor, other.tile))
-                .map(|(&other, _)| other)
-                .collect();
+            let detected = self.detected_by(actor);
             self.actor_mut(id).detected = detected;
         }
         self.now.open = None;

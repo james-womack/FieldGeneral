@@ -26,6 +26,12 @@ pub enum Deed {
     Cancel(OrderNumber),
     Upgrade,
     Scan,
+    Board {
+        passenger: Handle,
+        craft: Handle,
+    },
+    /// Lets a passenger off on this tile.
+    Unload(Handle, Tile),
 }
 
 impl Deed {
@@ -37,7 +43,12 @@ impl Deed {
                 let mut own = view.own.iter();
                 own.any(|it| it.actor == target && it.kind.is_unit())
             }
-            Self::Make(_) | Self::Cancel(_) | Self::Upgrade | Self::Scan => true,
+            Self::Make(_)
+            | Self::Cancel(_)
+            | Self::Upgrade
+            | Self::Scan
+            | Self::Board { .. }
+            | Self::Unload(..) => true,
         }
     }
 
@@ -53,7 +64,30 @@ impl Deed {
             },
             Self::Upgrade => GroupOrder::Upgrade { actor },
             Self::Scan => GroupOrder::Scan { actor },
+            Self::Board { passenger, craft } => GroupOrder::Board {
+                actor,
+                passenger,
+                craft,
+            },
+            Self::Unload(passenger, at) => GroupOrder::Unload {
+                actor,
+                passenger,
+                at,
+            },
         }
+    }
+
+    /// The tile it is about, if that is not the actor's own.
+    pub fn place(self, view: &View, actor: Handle) -> Option<Tile> {
+        let other = match self {
+            Self::Board { passenger, craft } if passenger == actor => craft,
+            Self::Board { passenger, .. } => passenger,
+            Self::Repair(target) => target,
+            Self::Unload(_, at) => return Some(at),
+            _ => return None,
+        };
+        let mut own = view.own.iter();
+        own.find(|it| it.actor == other).map(|it| it.tile)
     }
 }
 
@@ -97,6 +131,29 @@ pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)>
         if orders::claims(view, own) {
             found.push(free(Deed::Claim));
         }
+        for order in orders::boards(data, view, own) {
+            if let GroupOrder::Board {
+                passenger, craft, ..
+            } = order
+            {
+                found.push(free(Deed::Board { passenger, craft }));
+            }
+        }
+        // The first free side for each. Pointing at another one offers that instead.
+        let landings = orders::unloads(data, view, own);
+        for rider in &own.aboard {
+            let first = landings.iter().find_map(|order| match *order {
+                GroupOrder::Unload { passenger, at, .. } if passenger == rider.actor => Some(at),
+                _ => None,
+            });
+            found.push(match first {
+                Some(at) => free(Deed::Unload(rider.actor, at)),
+                None => (
+                    Deed::Unload(rider.actor, own.tile),
+                    Some(Reason::CannotUnload),
+                ),
+            });
+        }
     } else if let Some(building) = own.kind.building() {
         let works = member.is_some() && !own.suspended;
         if !orders::is_former_hq(view, own) && works {
@@ -135,6 +192,8 @@ pub fn deeds(data: &Data, view: &View, own: &Own) -> Vec<(Deed, Option<Reason>)>
 pub enum Aim {
     At(Handle, usize),
     Ground(Tile, usize),
+    /// Lets this passenger off there.
+    Land(Tile, Handle),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -164,6 +223,8 @@ pub enum Preview {
         at: Tile,
         hits: Vec<BlastHit>,
     },
+    /// A passenger gets off at the pointed tile.
+    Unload(Handle, Tile),
     NoAttack(Handle, NoAttack),
     /// The selected unit has nothing left to do with this target.
     Finished,
@@ -234,7 +295,7 @@ impl Hand {
         self.selected = self.selected.filter(exists);
         self.held = self.held.filter(|aim| match aim {
             Aim::At(target, _) => exists(target),
-            Aim::Ground(..) => true,
+            Aim::Ground(..) | Aim::Land(..) => true,
         });
         self.asked = None;
     }
@@ -350,6 +411,13 @@ impl Hand {
             let at = if takes { 0 } else { options.len() };
             options.insert(at, Preview::Move(found));
         }
+        let landings = orders::unloads(data, view, own);
+        options.extend(landings.into_iter().filter_map(|order| match order {
+            GroupOrder::Unload { passenger, at, .. } if at == tile => {
+                Some(Preview::Unload(passenger, at))
+            }
+            _ => None,
+        }));
         // Firing at nobody is allowed, but hardly ever meant.
         options.extend(wide);
         if options.is_empty() {
@@ -389,6 +457,18 @@ impl Hand {
                 Some(GroupOrder::Bombard {
                     actor: self.selected?,
                     weapon,
+                    at,
+                })
+            }
+            Some(Preview::Unload(passenger, at)) => {
+                let aim = Aim::Land(at, passenger);
+                if self.held.replace(aim) != Some(aim) {
+                    return None;
+                }
+                self.held = None;
+                Some(GroupOrder::Unload {
+                    actor: self.selected?,
+                    passenger,
                     at,
                 })
             }
@@ -499,6 +579,9 @@ mod tests {
             job: None,
             claims: false,
             advanced: false,
+            aboard: vec![],
+            landed: false,
+            ordered: false,
             orders: vec![],
             activation: Some(Activation {
                 opening: Opening::CanAct,

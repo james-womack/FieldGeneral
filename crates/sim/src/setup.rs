@@ -19,7 +19,7 @@ use crate::{
     event::{Event, EventKind},
     fingerprint::Fingerprint,
     production::is_ready,
-    state::{Actor, Known, Ledger, Now, Player, State},
+    state::{Actor, Known, Ledger, Now, Passenger, Player, State},
 };
 
 /// Everything a match starts with. The same setup and commands always give the same match.
@@ -107,6 +107,7 @@ impl State {
         let mut state = Self {
             mark: Fingerprint::of(&setup),
             now: Now {
+                cargo: BTreeMap::new(),
                 tick: 0,
                 board: setup.board.clone(),
                 cleared: BTreeSet::new(),
@@ -239,6 +240,7 @@ impl Actor {
             slots: Vec::new(),
             news: false,
             rest: false,
+            landed: false,
             detected: BTreeSet::new(),
         }
     }
@@ -252,4 +254,26 @@ pub(crate) fn first_delay(data: &Data, kind: Kind) -> u32 {
         Kind::Building(_) => values.building_speed,
     };
     rules::numbers::delay(values.base_cooldown, speed, values.unit_discount, 0, 1)
+}
+
+impl Passenger {
+    /// The unit back on the board.
+    pub(crate) fn land(self, tile: Tile, due: u32) -> Actor {
+        Actor {
+            owner: Some(self.owner),
+            kind: Kind::Unit(self.unit),
+            tile,
+            health: self.health,
+            due: Some(due),
+            suspended: None,
+            job: None,
+            claims: false,
+            advanced: false,
+            slots: Vec::new(),
+            news: false,
+            rest: false,
+            landed: true,
+            detected: BTreeSet::new(),
+        }
+    }
 }

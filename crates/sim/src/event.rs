@@ -132,6 +132,14 @@ pub enum EventKind {
         seen: Players,
     },
     Repaired(Repaired),
+    Boarded(Boarded),
+    Unloaded(Unloaded),
+    /// Units went down with their craft. Opponents never learn of them.
+    CargoLost {
+        player: PlayerId,
+        craft: ActorId,
+        units: Vec<(ActorId, Kind)>,
+    },
     Ordered {
         player: PlayerId,
         producer: ActorId,
@@ -276,6 +284,45 @@ pub struct Repaired {
     pub cut: bool,
     /// Opponents who saw the target.
     pub seen: Players,
+}
+
+/// A unit got on a craft.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Boarded {
+    pub player: PlayerId,
+    pub action: ActionNumber,
+    pub passenger: ActorId,
+    pub kind: Kind,
+    pub from: Tile,
+    /// Opponents who saw the unit.
+    pub from_seen: Players,
+    pub craft: ActorId,
+    pub craft_kind: Kind,
+    pub at: Tile,
+    /// Opponents who saw the craft.
+    pub craft_seen: Players,
+}
+
+/// A unit got off a craft, or tried to.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Unloaded {
+    pub player: PlayerId,
+    pub action: ActionNumber,
+    pub craft: ActorId,
+    pub craft_kind: Kind,
+    pub at: Tile,
+    pub craft_seen: Players,
+    pub passenger: ActorId,
+    pub kind: Kind,
+    pub health: u32,
+    pub tile: Tile,
+    /// Opponents who see that tile.
+    pub seen: Players,
+    /// Ticks until its next turn, and its speed.
+    pub left: u32,
+    pub speed: u32,
+    /// The hidden enemy that stood in the way. The unit is still aboard then.
+    pub contact: Option<ActorId>,
 }
 
 /// One timeline entry.

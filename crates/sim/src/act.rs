@@ -92,6 +92,16 @@ impl State {
             GroupOrder::Repair { actor, target } => {
                 self.order_repair(player, *actor, *target, events)
             }
+            GroupOrder::Board {
+                actor,
+                passenger,
+                craft,
+            } => self.order_board(player, *actor, *passenger, *craft, events),
+            GroupOrder::Unload {
+                actor,
+                passenger,
+                at,
+            } => self.order_unload(player, *actor, *passenger, *at, events),
             GroupOrder::Produce { actor, unit, exit } => {
                 self.order_unit(player, *actor, *unit, *exit, events)
             }
@@ -145,7 +155,7 @@ impl State {
     }
 
     /// What the player knows to stand on a tile, besides the moving unit itself.
-    fn apparent(&self, player: PlayerId, mover: ActorId, tile: Tile) -> Occupant {
+    pub(crate) fn apparent(&self, player: PlayerId, mover: ActorId, tile: Tile) -> Occupant {
         if self.own_unit_at(player, mover, tile) {
             return Occupant::Friend;
         }
@@ -180,7 +190,7 @@ impl State {
     /// The opening check: whether anything seems possible to the owner.
     pub(crate) fn can_act(&self, player: PlayerId, id: ActorId) -> bool {
         let actor = &self.now.actors[&id];
-        if self.can_repair(player, id) {
+        if self.can_repair(player, id) || self.can_transfer(player, id) {
             return true;
         }
         let board = self.known_board(player);
@@ -349,7 +359,7 @@ impl State {
         Ok(())
     }
 
-    fn enemy_unit_at(&self, player: PlayerId, tile: Tile) -> Option<ActorId> {
+    pub(crate) fn enemy_unit_at(&self, player: PlayerId, tile: Tile) -> Option<ActorId> {
         let mut actors = self.now.actors.iter();
         actors
             .find(|(_, actor)| {

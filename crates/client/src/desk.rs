@@ -650,6 +650,29 @@ impl Screen {
                 };
                 plain(&said, Some(*actor))
             }
+            ShownEvent::Unloaded {
+                contact: Some(enemy),
+                ..
+            } => {
+                let said = fill(&words.note_unload_blocked, &[&self.name(*enemy, text)]);
+                Some((said, Some(*enemy), true))
+            }
+            ShownEvent::SeenBoarding { passenger, .. } => {
+                let said = fill(&words.note_boarded, &[&kind_name(text, passenger.kind)]);
+                plain(&said, None)
+            }
+            ShownEvent::SeenUnloading { passenger, .. } => {
+                let said = fill(&words.note_unloaded, &[&kind_name(text, passenger.kind)]);
+                plain(&said, Some(passenger.actor))
+            }
+            ShownEvent::CargoLost { units, .. } => {
+                let names: Vec<&str> = units
+                    .iter()
+                    .map(|(_, kind)| kind_name(text, *kind))
+                    .collect();
+                let said = fill(&words.note_cargo_lost, &[&names.join(", ")]);
+                Some((said, None, true))
+            }
             ShownEvent::DrawOffered { by } => {
                 let name = &info.players[by.index()].name;
                 plain(&fill(&words.note_draw_offered, &[name]), None)
@@ -737,6 +760,7 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
             Lock::Attack => &words.lock_attack,
             Lock::Repair => &words.lock_repair,
             Lock::Scan => &words.lock_scan,
+            Lock::Transfer => &words.lock_transfer,
             Lock::Needed => &words.lock_needed,
             Lock::Ended => &words.lock_ended,
         },
@@ -755,6 +779,10 @@ pub fn why(text: &Text, reason: Reason) -> Option<&str> {
         Reason::SlotsFull => &words.block_slots,
         Reason::NotEnoughAp => &words.block_ap,
         Reason::NoExit => &words.block_exit,
+        Reason::CannotUnload => &words.block_unload,
+        Reason::CannotBoard => &words.block_board,
+        Reason::NoRoom => &words.block_room,
+        Reason::JustLanded => &words.block_landed,
         Reason::OfferTooSoon | Reason::OfferOpen => &words.block_offer,
         Reason::Route(RouteError::TooFar) => &words.route_far,
         Reason::Route(RouteError::StopTaken) => &words.route_taken,

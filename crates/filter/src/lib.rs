@@ -17,11 +17,12 @@ use rules::{
     data::Building,
 };
 use sim::{
-    Attacked, Bombarded, ClosedBy, Event, EventKind, Moved, Repaired, SightChange, State, WakeCause,
+    Attacked, Boarded, Bombarded, ClosedBy, Event, EventKind, Moved, Repaired, SightChange, State,
+    Unloaded, WakeCause,
 };
 use view::{
-    Activation, DrawOffer, Entry, Forecast, Other, Own, Seen, SeenBlast, SeenShot, Shown,
-    ShownEvent, ShownStep, Standing, Turn, Undelivered, View, Woken,
+    Activation, DrawOffer, Entry, Forecast, Other, Own, Passenger, Seen, SeenBlast, SeenShot,
+    Shown, ShownEvent, ShownStep, Standing, Turn, Undelivered, View, Woken,
 };
 
 /// One player's side of the filter. The session keeps one for every seat.
@@ -323,6 +324,53 @@ impl Viewer {
                     actor: self.name(*actor),
                 }
             }
+            EventKind::Boarded(boarded) if boarded.player == me => {
+                let passenger = self.name(boarded.passenger);
+                self.forecast.remove(passenger);
+                ShownEvent::Boarded {
+                    action: boarded.action,
+                    passenger,
+                    craft: self.name(boarded.craft),
+                }
+            }
+            EventKind::Unloaded(unloaded) if unloaded.player == me => {
+                let (kind, tile) = (unloaded.kind, unloaded.tile);
+                let passenger = self.seen(unloaded.passenger, Some(me), kind, tile);
+                if unloaded.contact.is_none() {
+                    self.forecast.insert(Entry {
+                        actor: passenger.actor,
+                        owner: me,
+                        remaining: unloaded.left,
+                        speed: unloaded.speed,
+                    });
+                }
+                ShownEvent::Unloaded {
+                    action: unloaded.action,
+                    craft: self.name(unloaded.craft),
+                    passenger,
+                    contact: unloaded.contact.map(|enemy| self.name(enemy)),
+                }
+            }
+            EventKind::Boarded(Boarded { action, .. })
+            | EventKind::Unloaded(Unloaded { action, .. }) => {
+                self.held.insert(*action, event.clone());
+                return None;
+            }
+            EventKind::CargoLost {
+                player,
+                craft,
+                units,
+            } => {
+                if *player != me {
+                    return None;
+                }
+                let units = units.iter().map(|&(id, kind)| (self.name(id), kind));
+                let units = units.collect();
+                ShownEvent::CargoLost {
+                    craft: self.name(*craft),
+                    units,
+                }
+            }
             EventKind::Repaired(repaired) if repaired.player == me => self.repaired(repaired),
             EventKind::Repaired(repaired) => {
                 self.held.insert(repaired.action, event.clone());
@@ -546,6 +594,20 @@ impl Viewer {
                 }
                 EventKind::Bombarded(fired) => self.blast(&fired)?,
                 EventKind::Repaired(repaired) if repaired.seen.has(me) => self.repaired(&repaired),
+                EventKind::Boarded(it) if it.from_seen.has(me) => {
+                    let owner = Some(it.player);
+                    let passenger = self.seen(it.passenger, owner, it.kind, it.from);
+                    let craft = it.craft_seen.has(me);
+                    let craft = craft.then(|| self.seen(it.craft, owner, it.craft_kind, it.at));
+                    ShownEvent::SeenBoarding { passenger, craft }
+                }
+                EventKind::Unloaded(it) if it.contact.is_none() && it.seen.has(me) => {
+                    let owner = Some(it.player);
+                    let passenger = self.seen(it.passenger, owner, it.kind, it.tile);
+                    let craft = it.craft_seen.has(me);
+                    let craft = craft.then(|| self.seen(it.craft, owner, it.craft_kind, it.at));
+                    ShownEvent::SeenUnloading { passenger, craft }
+                }
                 _ => return None,
             },
             EventKind::Sight {
@@ -773,6 +835,18 @@ impl Viewer {
                 claims: actor.claims,
                 advanced: actor.advanced,
                 orders: self.orders.get(&name(id)).cloned().unwrap_or_default(),
+                aboard: state
+                    .aboard(id)
+                    .iter()
+                    .map(|it| Passenger {
+                        actor: name(it.id),
+                        unit: it.unit,
+                        health: it.health,
+                        left: it.left.max(1),
+                    })
+                    .collect(),
+                landed: actor.landed,
+                ordered: state.has_ordered(id),
                 activation: members.get(&id).map(|member| Activation {
                     opening: member.opening,
                     ap: member.ap,

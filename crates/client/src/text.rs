@@ -128,7 +128,9 @@ words! {
     menu_choose_map menu_change_map menu_test menu_test_note menu_test_start menu_test_leave
     menu_test_open start_standard start_hq start_coastal start_developed edit_room
     money supply supply_value supply_ordered deed_build deed_clear deed_demolish deed_claim
-    deed_repair deed_upgrade deed_scan deed_cancel deed_finish about_make about_build about_paid
+    deed_board deed_pick_up deed_unload about_board about_unload aboard just_landed unload_preview
+    press_again_here block_unload block_board block_room block_landed lock_transfer note_boarded
+    note_unloaded note_unload_blocked note_cargo_lost deed_repair deed_upgrade deed_scan deed_cancel deed_finish about_make about_build about_paid
     about_clear about_demolish about_capture about_claim about_repair about_upgrade about_scan
     about_cancel press_sure block_money block_supply block_upgrade block_slots block_ap
     block_exit block_offer deeds_make deeds_work queue order_left order_waits order_done

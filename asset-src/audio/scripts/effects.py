@@ -254,6 +254,13 @@ def gate():
     return room(mix(1.7, (0, 0.8, roll), (0.7, 0.6, clang(260, 0.07)), (0.95, 0.55, horn[:int(0.12 * RATE)]), (1.12, 0.6, horn)), loud=0.15)
 
 
+def door():
+    """A hatch swings open and slams shut, with two boots on metal between."""
+    boots = [(at, 0.45, clang(190, 0.03)) for at in (0.28, 0.42)]
+    slam = mix(0.35, (0, 1, slide(0.25, 150, 60, 0.05) * fall(0.25, 0.05)), (0, 0.7, clang(240, 0.05)))
+    return room(mix(1.2, (0, 0.5, clang(520, 0.03)), *boots, (0.62, 1, slam)), loud=0.12)
+
+
 def upgrade():
     drill = motor(140, 0.9)[:int(0.55 * RATE)] * fall(0.55, 0.5, 0.05)
     return mix(1.9, (0, 0.45, drill), (0.58, 0.7, clang(700, 0.06)), (0.8, 0.9, tone([523, 659, 784, 1047], 0.09, 0.12)))
@@ -322,6 +329,7 @@ ALL = {
     'effect/income': lambda n: coins(),
     'effect/order': lambda n: register(),
     'effect/deploy': lambda n: gate(),
+    'effect/door': lambda n: door(),
     'effect/upgrade': lambda n: upgrade(),
     'effect/claim': lambda n: pump(),
     'effect/capture': lambda n: flag(),

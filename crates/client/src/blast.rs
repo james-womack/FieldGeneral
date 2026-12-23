@@ -484,6 +484,7 @@ impl Blaster<'_, '_, '_> {
                 }
             }
             Puff::Paid => self.circle(at, warm, 1.7, 0.6, 0.),
+            Puff::Door => self.dusty(at, 2),
             Puff::Out => {
                 self.dusty(at, 4);
                 self.circle(at, warm, 1.8, 0.7, 0.);

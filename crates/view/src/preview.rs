@@ -17,8 +17,8 @@ use rules::{
 use crate::{
     Other, Own, View,
     orders::{
-        attacks, body, bombards, can_scan, can_upgrade, claims, jobs, moves, orderable, repairable,
-        unit,
+        attacks, boards, body, bombards, can_scan, can_upgrade, claims, jobs, moves, orderable,
+        repairable, unit, unloads,
     },
 };
 
@@ -77,8 +77,10 @@ pub fn supply(data: &Data, view: &View) -> Supply {
         Kind::Building(_) => None,
     });
     let orders = view.own.iter().flat_map(|own| &own.orders);
+    let aboard = view.own.iter().flat_map(|own| &own.aboard);
+    let aboard: u32 = aboard.map(|it| weight(it.unit)).sum();
     Supply {
-        living: units.sum(),
+        living: units.sum::<u32>() + aboard,
         reserved: orders.map(|order| weight(order.unit)).sum(),
         limit: capacity(data, view.own.iter().filter_map(|own| own.kind.building())),
     }
@@ -317,6 +319,8 @@ pub fn has_use(data: &Data, view: &View, own: &Own) -> bool {
         || can_upgrade(data, view, own)
         || can_scan(own)
         || repairable(data, view, own).next().is_some()
+        || !boards(data, view, own).is_empty()
+        || !unloads(data, view, own).is_empty()
 }
 
 /// Members that seem able to do something and have done nothing yet, for the **End** button.

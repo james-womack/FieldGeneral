@@ -21,6 +21,9 @@ use crate::{
     state::{Action, Effect, State},
 };
 
+/// Own units by where they stood at one moment of the group. Some may be gone by now.
+type Places = BTreeMap<ActorId, (Tile, Kind)>;
+
 impl State {
     /// Why a standing action cannot be undone now.
     pub(crate) fn undo_block(&self, index: usize) -> Option<Reason> {
@@ -61,7 +64,11 @@ impl State {
             Effect::Repaired(repaired) => {
                 self.actor_mut(repaired.target).health -= repaired.amount;
             }
-            Effect::Attacked(_) | Effect::Bombarded(_) | Effect::Scanned(_) => {
+            Effect::Attacked(_)
+            | Effect::Bombarded(_)
+            | Effect::Boarded(_)
+            | Effect::Unloaded(_)
+            | Effect::Scanned(_) => {
                 unreachable!("always locked")
             }
         }
@@ -110,23 +117,29 @@ impl State {
         let actions = &group.actions;
         let mut enemies = group.enemies.clone();
         // Own units where they stood when the group opened.
-        let mut own: BTreeMap<ActorId, Tile> = self
+        let mut own: Places = self
             .now
             .actors
             .iter()
             .filter(|(_, actor)| actor.owner == Some(group.player) && actor.kind.is_unit())
-            .map(|(&id, actor)| (id, actor.tile))
+            .map(|(&id, actor)| (id, (actor.tile, actor.kind)))
             .collect();
         for action in actions.iter().rev() {
             match &action.effect {
                 Effect::Moved(moved) => {
-                    own.insert(action.actor, moved.from);
+                    own.insert(action.actor, (moved.from, moved.kind));
                 }
                 // Those it destroyed stood there until then.
                 Effect::Bombarded(fired) => {
                     let mine = fired.hits.iter();
                     let mine = mine.filter(|hit| hit.owner == group.player && hit.kind.is_unit());
-                    own.extend(mine.map(|hit| (hit.target, hit.at)));
+                    own.extend(mine.map(|hit| (hit.target, (hit.at, hit.kind))));
+                }
+                Effect::Boarded(boarded) => {
+                    own.insert(boarded.passenger, (boarded.from, boarded.kind));
+                }
+                Effect::Unloaded(unloaded) => {
+                    own.remove(&unloaded.passenger);
                 }
                 _ => {}
             }
@@ -160,13 +173,20 @@ impl State {
                         }
                         // The limit of the target counts, and so does the way to it.
                         Effect::Repaired(repaired) => {
-                            let place = |id| match own.get(&id) {
-                                Some(&tile) => tile,
-                                None => self.now.actors[&id].tile,
-                            };
-                            let (from, target) = (place(action.actor), place(repaired.target));
+                            let place = |id| own.get(&id).map(|&(tile, _)| tile);
+                            let from = place(action.actor).unwrap_or(repaired.at);
+                            let target = place(repaired.target).unwrap_or(repaired.at);
                             (fixed != Some(repaired.target) || !repaired.cut)
                                 && target.distance(from) <= 1
+                        }
+                        // Whatever either of them did led to this.
+                        Effect::Boarded(boarded) => {
+                            let two = [boarded.passenger, boarded.craft];
+                            !two.contains(&actions[skipped].actor)
+                        }
+                        Effect::Unloaded(unloaded) => {
+                            let mut own = own.values();
+                            own.all(|&(tile, _)| tile != unloaded.tile)
                         }
                         // Needs only the tile the unit stands on, or nothing at all.
                         Effect::Work { .. } | Effect::Claim | Effect::Scanned(_) => true,
@@ -176,7 +196,7 @@ impl State {
             }
             match &action.effect {
                 Effect::Moved(moved) => {
-                    own.insert(action.actor, moved.stop);
+                    own.insert(action.actor, (moved.stop, moved.kind));
                 }
                 Effect::Attacked(shot) => {
                     if shot.health_left == 0 {
@@ -191,6 +211,15 @@ impl State {
                         own.remove(&hit.target);
                     }
                 }
+                Effect::Boarded(boarded) => {
+                    own.remove(&boarded.passenger);
+                }
+                Effect::Unloaded(unloaded) => {
+                    if unloaded.contact.is_none() {
+                        let place = (unloaded.tile, unloaded.kind);
+                        own.insert(unloaded.passenger, place);
+                    }
+                }
                 Effect::Scanned(tiles) => scanned.extend(tiles),
                 Effect::Work { .. } | Effect::Claim | Effect::Repaired(_) => {}
             }
@@ -199,34 +228,27 @@ impl State {
     }
 
     /// Whether the player sees a tile with their units on these tiles and this much scanned.
-    fn spotted(&self, own: &BTreeMap<ActorId, Tile>, scanned: &BTreeSet<Tile>, tile: Tile) -> bool {
+    fn spotted(&self, own: &Places, scanned: &BTreeSet<Tile>, tile: Tile) -> bool {
         if scanned.contains(&tile) {
             return true;
         }
-        self.now.actors.iter().any(|(id, actor)| {
-            let at = match actor.kind {
-                Kind::Building(_) => (actor.owner == Some(self.group().player) && actor.works())
-                    .then_some(actor.tile),
-                Kind::Unit(_) => own.get(id).copied(),
-            };
-            at.is_some_and(|at| self.detects_from(actor.kind, at, tile))
-        })
+        let mine = self.now.actors.values().filter(|actor| {
+            actor.kind.is_building() && actor.owner == Some(self.group().player) && actor.works()
+        });
+        let mut mine = mine.map(|actor| (actor.tile, actor.kind));
+        let sees = |(at, kind)| self.detects_from(kind, at, tile);
+        mine.any(sees) || own.values().copied().any(sees)
     }
 
     /// The same for the ground of a tile.
-    fn ground_spotted(
-        &self,
-        own: &BTreeMap<ActorId, Tile>,
-        scanned: &BTreeSet<Tile>,
-        tile: Tile,
-    ) -> bool {
+    fn ground_spotted(&self, own: &Places, scanned: &BTreeSet<Tile>, tile: Tile) -> bool {
         let player = self.group().player;
         let (data, board) = (&self.setup.data, self.known_board(player));
         let sees = |kind, from| sees_tile(data, board, self.sight(kind), from, tile);
-        let mut units = own.iter();
+        let mut units = own.values();
         let mut actors = self.now.actors.values();
         scanned.contains(&tile)
-            || units.any(|(id, &at)| self.actor(*id).is_some_and(|it| sees(it.kind, at)))
+            || units.any(|&(at, kind)| sees(kind, at))
             || actors.any(|it| {
                 it.kind.is_building()
                     && it.owner == Some(player)
@@ -236,18 +258,18 @@ impl State {
     }
 
     /// Whether the player's own units in a blast are the ones it hit.
-    fn same_hits(&self, fired: &Bombarded, own: &BTreeMap<ActorId, Tile>) -> bool {
+    fn same_hits(&self, fired: &Bombarded, own: &Places) -> bool {
         let data = &self.setup.data;
         let radius = data.weapon(fired.weapon).blast.expect("an area weapon");
         let mut hit = fired.hits.iter();
         let mut own = own
             .iter()
-            .filter(|(_, tile)| tile.distance(fired.at) <= radius);
-        own.all(|(&id, &tile)| hit.clone().any(|hit| (hit.target, hit.at) == (id, tile)))
+            .filter(|(_, (tile, _))| tile.distance(fired.at) <= radius);
+        own.all(|(&id, &(tile, _))| hit.clone().any(|hit| (hit.target, hit.at) == (id, tile)))
             && hit.all(|hit| {
                 hit.owner != self.group().player || hit.kind.is_building() || {
                     let mut own = own.clone();
-                    own.any(|(&id, &tile)| (hit.target, hit.at) == (id, tile))
+                    own.any(|(&id, &(tile, _))| (hit.target, hit.at) == (id, tile))
                 }
             })
     }
@@ -256,18 +278,18 @@ impl State {
     fn same_move(
         &self,
         moved: &Moved,
-        own: &mut BTreeMap<ActorId, Tile>,
+        own: &mut Places,
         enemies: &BTreeMap<ActorId, Tile>,
         scanned: &BTreeSet<Tile>,
     ) -> bool {
-        let visible = |own: &BTreeMap<ActorId, Tile>| -> Vec<ActorId> {
+        let visible = |own: &Places| -> Vec<ActorId> {
             let enemies = enemies.iter();
             let seen = enemies.filter(|(_, tile)| self.spotted(own, scanned, **tile));
             seen.map(|(&id, _)| id).collect()
         };
         let mut seen_so_far = visible(own);
         for step in &moved.steps {
-            own.insert(moved.actor, step.tile);
+            own.insert(moved.actor, (step.tile, moved.kind));
             let mut sighted = visible(own);
             sighted.retain(|enemy| !seen_so_far.contains(enemy));
             if sighted != step.sighted {
@@ -276,7 +298,10 @@ impl State {
             seen_so_far.extend(sighted);
         }
         let entered: Vec<Tile> = moved.steps.iter().map(|step| step.tile).collect();
-        let taken = |tile| own.iter().any(|(&id, &at)| id != moved.actor && at == tile);
+        let taken = |tile| {
+            own.iter()
+                .any(|(&id, &(at, _))| id != moved.actor && at == tile)
+        };
         last_stop(moved.from, &entered, taken) == moved.stop
     }
 }

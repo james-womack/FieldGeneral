@@ -137,6 +137,18 @@ pub enum GroupOrder<Name> {
         actor: Name,
         target: Name,
     },
+    /// One of the two takes the other aboard or gets on, whoever has the turn.
+    Board {
+        actor: Name,
+        passenger: Name,
+        craft: Name,
+    },
+    /// Lets a passenger off next to the craft.
+    Unload {
+        actor: Name,
+        passenger: Name,
+        at: Tile,
+    },
     /// Orders a unit from a producer.
     Produce {
         actor: Name,
@@ -206,6 +218,24 @@ impl<Name: Copy> Command<Name> {
                         actor: name(*actor)?,
                         target: name(*target)?,
                     },
+                    GroupOrder::Board {
+                        actor,
+                        passenger,
+                        craft,
+                    } => GroupOrder::Board {
+                        actor: name(*actor)?,
+                        passenger: name(*passenger)?,
+                        craft: name(*craft)?,
+                    },
+                    GroupOrder::Unload {
+                        actor,
+                        passenger,
+                        at,
+                    } => GroupOrder::Unload {
+                        actor: name(*actor)?,
+                        passenger: name(*passenger)?,
+                        at: *at,
+                    },
                     GroupOrder::Produce { actor, unit, exit } => GroupOrder::Produce {
                         actor: name(*actor)?,
                         unit: *unit,
@@ -264,6 +294,14 @@ pub enum Reason {
     NothingToDemolish,
     /// Not a kind it repairs, too far away or undamaged.
     CannotRepair,
+    /// Not next to each other in the right way, or the unit has something else to do.
+    CannotBoard,
+    /// The craft is full or never carries such a unit.
+    NoRoom,
+    /// It got off since its last turn began.
+    JustLanded,
+    /// Nobody can get off there.
+    CannotUnload,
     /// This building never makes that unit.
     WrongProducer,
     /// Only after an upgrade.
@@ -305,6 +343,8 @@ pub enum Lock {
     Attack,
     /// It repaired another unit.
     Repair,
+    /// Someone got on or off.
+    Transfer,
     /// A scan was run.
     Scan,
     /// A permanent action needed it.

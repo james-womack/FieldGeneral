@@ -9,8 +9,8 @@ use rules::{
 use view::{
     Own, View,
     orders::{
-        attacks, bombards, can_scan, can_upgrade, capture, claims, jobs, moves, orderable, ready,
-        repairable,
+        attacks, boards, bombards, can_scan, can_upgrade, capture, claims, jobs, moves, orderable,
+        ready, repairable, unloads,
     },
     preview::blast,
 };
@@ -116,6 +116,11 @@ pub(crate) fn economy(
     if let Some(target) = random.pick(&hurt) {
         let target = target.actor;
         found.push(GroupOrder::Repair { actor, target });
+    }
+    // Whoever is aboard gets off sooner or later, and few chances to board come up.
+    let transfers = [boards(data, view, own), unloads(data, view, own)].concat();
+    if let Some(order) = random.pick(&transfers) {
+        found.push(order.clone());
     }
     if let Some(&unit) = random.pick(&orderable(data, view, own)) {
         let class = data.unit_values(unit).class;

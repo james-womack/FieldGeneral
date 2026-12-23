@@ -2104,6 +2104,16 @@ fn card_of(
         {
             lines.push(half.clone());
         }
+        if !own.aboard.is_empty() {
+            let names = own.aboard.iter().map(|it| {
+                let full = data.unit_values(it.unit).health;
+                let name = &words.names.units[it.unit.0];
+                format!("{name} {}%", percent(it.health, full))
+            });
+            let names: Vec<String> = names.collect();
+            lines.push(fill(&text.aboard, &[&names.join(", ")]));
+        }
+        lines.extend(own.landed.then(|| text.just_landed.clone()));
         lines.extend(own.claims.then(|| text.claims_well.clone()));
         lines.extend(own.advanced.then(|| text.advanced.clone()));
         lines.extend(is_former_hq(view, own).then(|| text.former_hq.clone()));
@@ -2293,6 +2303,33 @@ fn offer(
                     fill(&text.about_upgrade, &[&price]),
                 )
             }
+            Deed::Board { passenger, craft } => {
+                let gets_on = passenger == own.actor;
+                let name = name_of(if gets_on { craft } else { passenger });
+                let said = if gets_on {
+                    &text.deed_board
+                } else {
+                    &text.deed_pick_up
+                };
+                let other = if gets_on { craft } else { passenger };
+                let mut all = view.own.iter();
+                shot = all
+                    .find(|it| it.actor == other)
+                    .and_then(|it| picture(it.kind));
+                (fill(said, &[&name]), text.about_board.clone())
+            }
+            Deed::Unload(passenger, _) => {
+                let mut aboard = own.aboard.iter();
+                let rider = aboard.find(|it| it.actor == passenger);
+                let rider = rider.expect("only its own passengers");
+                let name = &words.names.units[rider.unit.0];
+                shot = picture(Kind::Unit(rider.unit));
+                let left = rider.left;
+                (
+                    fill(&text.deed_unload, &[name]),
+                    fill(&text.about_unload, &[&left]),
+                )
+            }
             Deed::Scan => {
                 let radius = data.match_values.radar_radius;
                 (text.deed_scan.clone(), fill(&text.about_scan, &[&radius]))
@@ -2463,6 +2500,16 @@ fn preview_lines(screen: &Screen, data: &Data, words: &Words) -> Vec<(String, bo
             }
             if hits.is_empty() {
                 lines.push((text.blast_nobody.clone(), false));
+            }
+            lines
+        }
+        Preview::Unload(passenger, at) => {
+            let mut aboard = view.own.iter().flat_map(|own| &own.aboard);
+            let unit = aboard.find(|it| it.actor == passenger).map(|it| it.unit);
+            let name = unit.map_or("", |unit| &words.names.units[unit.0]);
+            let mut lines = vec![(fill(&text.unload_preview, &[&name]), false)];
+            if screen.hand.held == Some(Aim::Land(at, passenger)) {
+                lines.push((text.press_again_here.clone(), true));
             }
             lines
         }

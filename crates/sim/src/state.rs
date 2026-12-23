@@ -15,7 +15,7 @@ use rules::{
 };
 
 use crate::{
-    event::{Attacked, Bombarded, Event, EventKind, Moved, Repaired},
+    event::{Attacked, Boarded, Bombarded, Event, EventKind, Moved, Repaired, Unloaded},
     fingerprint::Fingerprint,
     setup::Setup,
 };
@@ -43,6 +43,8 @@ pub struct Now {
     pub(crate) draw: Option<Draw>,
     pub(crate) players: Vec<Player>,
     pub(crate) actors: BTreeMap<ActorId, Actor>,
+    /// Units aboard, by craft. They are no actors until they get off.
+    pub(crate) cargo: BTreeMap<ActorId, Vec<Passenger>>,
     pub(crate) open: Option<Group>,
     pub(crate) outcome: Option<Outcome>,
 }
@@ -186,8 +188,21 @@ pub struct Actor {
     /// One of its orders finished or was removed since its owner's last refresh.
     pub(crate) news: bool,
     pub rest: bool,
+    /// Got off a craft since its last activation began, so it cannot board yet.
+    pub landed: bool,
     /// Enemies in its own detection when its last activation ended.
     pub(crate) detected: BTreeSet<ActorId>,
+}
+
+/// A unit aboard a craft. Its countdown stands still.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Passenger {
+    pub id: ActorId,
+    pub unit: UnitId,
+    pub owner: PlayerId,
+    pub health: u32,
+    /// Ticks left when it came aboard.
+    pub left: u32,
 }
 
 /// An enemy as one player last saw it.
@@ -267,6 +282,8 @@ pub(crate) enum Effect {
     },
     Claim,
     Repaired(Repaired),
+    Boarded(Boarded),
+    Unloaded(Unloaded),
     /// Every tile that is in sight until the group ends.
     Scanned(BTreeSet<Tile>),
 }

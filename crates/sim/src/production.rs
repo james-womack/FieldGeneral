@@ -81,6 +81,9 @@ impl State {
                 .map(|slot| weight(slot.unit))
                 .sum::<u32>();
         }
+        let aboard = self.now.cargo.values().flatten();
+        let aboard = aboard.filter(|it| it.owner == player);
+        sum.0 += aboard.map(|it| weight(it.unit)).sum::<u32>();
         sum
     }
 

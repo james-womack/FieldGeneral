@@ -131,7 +131,7 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
         waypoints: hand.waypoints.clone(),
         held: hand.held.and_then(|aim| match aim {
             Aim::At(target, _) => place(target),
-            Aim::Ground(tile, _) => Some(tile),
+            Aim::Ground(tile, _) | Aim::Land(tile, _) => Some(tile),
         }),
         results: screen
             .marks
@@ -140,6 +140,10 @@ fn marks(screen: &Screen, data: &rules::data::Data) -> Marks {
             .collect(),
         ..Marks::default()
     };
+    // The other one that a deed waiting for its second press is about.
+    if let (Some(deed), Some(actor)) = (hand.asked, hand.selected) {
+        marks.aim.extend(deed.place(view, actor));
+    }
     let own = hand.own(view).map(|own| own.tile);
     marks.selected = own.or_else(|| hand.selected.and_then(place));
     if !screen.ready() {

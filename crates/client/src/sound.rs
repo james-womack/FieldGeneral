@@ -189,6 +189,7 @@ impl Cue {
                 job: rules::command::Job::Capture(_),
                 ..
             } => Some(Self::Captures(unit)),
+            GroupOrder::Board { .. } | GroupOrder::Unload { .. } => Some(Self::Moves(unit)),
             _ => None,
         }
     }
@@ -218,7 +219,10 @@ pub fn table(event: &ShownEvent, me: PlayerId, mine: impl Fn(Actor) -> bool) -> 
                 Kind::Building(_) => None,
             }
         }
-        ShownEvent::Moved { contact, .. } => contact.map(|_| Cue::Sighting),
+        ShownEvent::Moved { contact, .. } | ShownEvent::Unloaded { contact, .. } => {
+            contact.map(|_| Cue::Sighting)
+        }
+        ShownEvent::CargoLost { .. } => Some(Cue::Loss),
         ShownEvent::Spotted { seen, .. } if seen.kind.is_unit() && seen.owner != Some(me) => {
             Some(Cue::Sighting)
         }
@@ -271,6 +275,7 @@ pub fn small(puff: Puff) -> Option<(&'static str, f32)> {
         Puff::Money(true) => ("effect/income", 0.7),
         Puff::Money(false) => return None,
         Puff::Paid => ("effect/order", 0.7),
+        Puff::Door => ("effect/door", 0.8),
         Puff::Out => ("effect/deploy", 0.8),
         Puff::Upgraded => ("effect/upgrade", 0.8),
         Puff::Claimed => ("effect/claim", 0.8),
@@ -528,6 +533,7 @@ fn everything(data: &Data) -> Vec<String> {
         "effect/income",
         "effect/order",
         "effect/deploy",
+        "effect/door",
         "effect/upgrade",
         "effect/claim",
         "effect/capture",

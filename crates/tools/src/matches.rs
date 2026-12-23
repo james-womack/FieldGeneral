@@ -252,6 +252,8 @@ pub fn play(seed: u64) -> Result<Record, String> {
                 EventKind::Attacked(shot) => Some(shot.action),
                 EventKind::Bombarded(fired) => Some(fired.action),
                 EventKind::Repaired(repaired) => Some(repaired.action),
+                EventKind::Boarded(boarded) => Some(boarded.action),
+                EventKind::Unloaded(unloaded) => Some(unloaded.action),
                 EventKind::WorkOrdered { action, .. }
                 | EventKind::ClaimOrdered { action, .. }
                 | EventKind::Scanned { action, .. } => Some(*action),
@@ -281,6 +283,12 @@ fn economic(event: &Event) -> Option<&'static str> {
         EventKind::WorkLost { .. } => "jobs lost",
         EventKind::Claimed { .. } => "claims",
         EventKind::Repaired(_) => "repairs",
+        EventKind::Boarded(_) => "boarded",
+        EventKind::Unloaded(unloaded) => match unloaded.contact {
+            None => "unloaded",
+            Some(_) => "blocked landings",
+        },
+        EventKind::CargoLost { .. } => "cargo lost",
         EventKind::Ordered { .. } => "orders",
         EventKind::Canceled { .. } => "cancels",
         EventKind::OrdersLost { .. } => "orders lost",
@@ -544,6 +552,15 @@ fn check(table: &Table) -> Result<(), String> {
             if state.open_group().is_some() && occupied == building.works() {
                 return fail("a building is wrongly suspended");
             }
+        }
+    }
+    for (craft, aboard) in state.cargo() {
+        let owner = state.actor(craft).and_then(|craft| craft.owner);
+        if aboard.is_empty() || aboard.iter().any(|it| Some(it.owner) != owner) {
+            return fail("someone is aboard a craft that is not there");
+        }
+        if aboard.iter().any(|it| state.actor(it.id).is_some()) {
+            return fail("a unit is aboard and on the board");
         }
     }
     let mut sites = BTreeSet::new();

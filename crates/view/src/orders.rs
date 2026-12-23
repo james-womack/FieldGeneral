@@ -5,13 +5,14 @@ use alloc::vec::Vec;
 
 use rules::{
     actor::{Kind, Opening},
-    board::Tile,
+    board::{Direction, Tile},
     combat::{Body, aim, shot},
     command::{GroupOrder, Handle, Job, Reason},
     data::{Ability, Building, Data, Tier, Unit, UnitId, WeaponId},
-    economy::{SLOTS, can_clear, full_health, ground_fits, makes, repairs},
+    economy::{SLOTS, can_clear, full_health, ground_fits, makes, repairs, stands_on},
     numbers::Quarters,
     route::{Occupant, Walker},
+    transport::{has_room, reaches},
 };
 
 use crate::{
@@ -196,6 +197,67 @@ pub fn finishes(view: &View, own: &Own, job: Job<Handle>) -> bool {
 /// Whether this unit could take the Oil Well it stands on.
 pub fn claims(view: &View, own: &Own) -> bool {
     own.kind.is_unit() && !own.claims && view.board.has_well(own.tile)
+}
+
+/// Every way this unit could get on a craft or take someone aboard now.
+pub fn boards(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
+    let mut found = Vec::new();
+    let near = view.own.iter();
+    for other in near.filter(|other| other.tile.distance(own.tile) == 1) {
+        for (rider, craft) in [(own, other), (other, own)] {
+            if boards_onto(data, view, rider, craft) {
+                found.push(GroupOrder::Board {
+                    actor: own.actor,
+                    passenger: rider.actor,
+                    craft: craft.actor,
+                });
+            }
+        }
+    }
+    found
+}
+
+fn boards_onto(data: &Data, view: &View, rider: &Own, craft: &Own) -> bool {
+    let (Kind::Unit(unit), Kind::Unit(into)) = (rider.kind, craft.kind) else {
+        return false;
+    };
+    let aboard: Vec<UnitId> = craft.aboard.iter().map(|it| it.unit).collect();
+    has_room(data, into, &aboard, unit)
+        && reaches(data, &view.board, into, craft.tile, rider.tile)
+        && rider.aboard.is_empty()
+        && !rider.landed
+        && !rider.ordered
+}
+
+/// Every passenger this craft could let off now, and where.
+pub fn unloads(data: &Data, view: &View, own: &Own) -> Vec<GroupOrder<Handle>> {
+    let Kind::Unit(craft) = own.kind else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for rider in &own.aboard {
+        let class = data.unit_values(rider.unit).class;
+        for at in Direction::ALL
+            .into_iter()
+            .filter_map(|side| own.tile.step(side))
+        {
+            let mut mine = view.own.iter();
+            let mut others = view.others.iter().filter(|other| other.in_sight);
+            let taken = mine.any(|it| it.kind.is_unit() && it.tile == at)
+                || others.any(|it| it.kind.is_unit() && it.tile == at);
+            if !taken
+                && reaches(data, &view.board, craft, own.tile, at)
+                && stands_on(data, &view.board, class, at)
+            {
+                found.push(GroupOrder::Unload {
+                    actor: own.actor,
+                    passenger: rider.actor,
+                    at,
+                });
+            }
+        }
+    }
+    found
 }
 
 /// Everything of yours that this actor could repair now.

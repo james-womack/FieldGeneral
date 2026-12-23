@@ -76,6 +76,8 @@ impl State {
         self.now
             .actors
             .retain(|_, actor| actor.owner != Some(player) || actor.kind.is_building());
+        let cargo = &mut self.now.cargo;
+        cargo.retain(|_, aboard| aboard.iter().all(|it| it.owner != player));
         for (&id, actor) in &mut self.now.actors {
             if actor.owner == Some(player) {
                 (actor.owner, actor.due, actor.suspended) = (None, None, None);

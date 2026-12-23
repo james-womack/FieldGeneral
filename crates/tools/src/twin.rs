@@ -174,7 +174,8 @@ fn setup(random: &mut Random, plan: Plan) -> Setup {
     let mut enemies = vec![("infantry", 3, 3), ("tank", 5, 3), ("tank", 4, 2)];
     enemies.extend(match plan {
         Plan::Woods => [("tank", 9, 1), ("infantry", 8, 3), ("infantry", 10, 5)],
-        _ => [("tank", 16, 1), ("infantry", 17, 3), ("tank", 18, 5)],
+        // One of them can give the other a ride.
+        _ => [("humvee", 17, 2), ("infantry", 17, 3), ("tank", 18, 5)],
     });
     let map = twin_map(random, plan.zone(), &[((2, 4), own), ((23, 3), enemies)]);
     setup_of(start_of(&map, &data), data, 0, None, random.seed())
@@ -228,6 +229,8 @@ fn act(
             if plan == Plan::Economy
                 && random.percent(75)
                 && let Some(order) = economy(random, &data, &view, own)
+                // Whoever gets off nearer than that would count as one of the near units.
+                && !matches!(order, GroupOrder::Unload { at, .. } if !allowed(at))
             {
                 order_by(table, player, in_group(order))?;
                 continue;
