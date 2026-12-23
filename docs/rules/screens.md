@@ -72,7 +72,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 **12.47** [Saves](multiplayer.md#saves) are automatic, so there is no save button. Quitting says that the match is saved and what happens next, such as counting as a [disconnect](multiplayer.md#disconnects) online. Online saving gives no cue during play.
 
 - The list of saves shows map, players, date and who must return, never whose turn it is or anything else hidden. For a shared device, resuming opens the **Ready** screen.
-- **[M5](../reviews/round-12-audit.md#decisions)** On one device, alone, shared or watching AI only, opening the menu pauses the match, its [turn timer](commitment.md#deadline) and any animation. Cover the board while it is open, except when watching AI only, so a pause gives no time to study it. On a shared device only the player in control can open it, and closing it shows **Ready** for that player first. Online the menu never pauses anything.
+- **[M5](../reviews/round-12-audit.md#decisions)** On one device, alone, shared or watching AI only, opening the menu pauses the match, its [turn timer](commitment.md#deadline) and any animation. Cover the board while it is open, except when watching AI only, so a pause gives no time to study it. On a shared device only the player in control can open it, and closing it shows **Ready** for that player first. Online the menu never pauses anything, and only the player who opened it sees their board blurred.
 - An [agreed pause](multiplayer.md#agreed-pauses) covers the board for everyone and never says whose turn it was. Resuming shows the 10-second countdown.
 
 ## Results and replays
