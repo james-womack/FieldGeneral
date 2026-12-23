@@ -1,0 +1,253 @@
+"""Everything that bangs, clatters, hums and clicks, worked out from noise and tones."""
+import sys
+
+import numpy as np
+
+from common import RATE, save
+
+odd = np.random.default_rng(7)
+
+
+def span(seconds):
+    return np.arange(int(seconds * RATE)) / RATE
+
+
+def noise(seconds):
+    return odd.normal(0, 1, int(seconds * RATE))
+
+
+def band(sound, low, high):
+    """Keeps what lies between two frequencies, with soft edges."""
+    parts, at = np.fft.rfft(sound), np.fft.rfftfreq(len(sound), 1 / RATE)
+    keep = 1 / (1 + (low / np.maximum(at, 1e-3)) ** 4) / (1 + (at / high) ** 4)
+    return np.fft.irfft(parts * keep, len(sound))
+
+
+def fall(seconds, half, attack=0.001):
+    at = span(seconds)
+    return np.minimum(at / attack, 1) * 0.5 ** (at / half)
+
+
+def slide(seconds, start, end, half):
+    """A tone that falls from one pitch to another."""
+    at = span(seconds)
+    return np.sin(2 * np.pi * np.cumsum(end + (start - end) * 0.5 ** (at / half)) / RATE)
+
+
+def warm(sound, drive):
+    return np.tanh(sound / np.abs(sound).max() * drive)
+
+
+def mix(length, *parts):
+    out = np.zeros(int(length * RATE))
+    for at, loud, sound in parts:
+        start = int(at * RATE)
+        sound = sound[:max(0, len(out) - start)]
+        out[start:start + len(sound)] += loud * sound / max(np.abs(sound).max(), 1e-9)
+    out[-600:] *= np.linspace(1, 0, 600)
+    return out
+
+
+def room(sound, length=0.35, loud=0.25):
+    tail = band(noise(length), 200, 4000) * fall(length, length / 6)
+    size = len(sound) + len(tail)
+    wet = np.fft.irfft(np.fft.rfft(sound, size) * np.fft.rfft(tail, size), size)
+    dry = np.pad(sound, (0, len(tail)))
+    return dry + wet / np.abs(wet).max() * np.abs(sound).max() * loud
+
+
+def crack(low=300, high=7000, half=0.018, body=110):
+    return mix(0.35, (0, 1, band(noise(0.3), low, high) * fall(0.3, half)),
+               (0, 0.6, slide(0.2, body * 2.4, body, 0.02) * fall(0.2, 0.03)))
+
+
+def burst(count, gap, **kind):
+    shots = [(index * gap + odd.normal(0, 0.004) * (index > 0), 0.85 + 0.15 * odd.random(), crack(**kind))
+             for index in range(count)]
+    return room(mix(count * gap + 0.4, *shots))
+
+
+def boom(seconds, deep, half):
+    thump = slide(seconds, deep * 3.2, deep, 0.06) * fall(seconds, half * 1.3)
+    blast = band(noise(seconds), 40, 1400) * fall(seconds, half)
+    snap = band(noise(0.2), 600, 9000) * fall(0.2, 0.02)
+    rumble = band(noise(seconds), 25, 190) * fall(seconds, half * 2.4, 0.08)
+    return warm(mix(seconds, (0, 1, thump), (0, 0.8, blast), (0, 0.7, snap), (0.03, 0.8, rumble)), 2.2)
+
+
+def ring(pitches, seconds, half):
+    at = span(seconds)
+    parts = [np.sin(2 * np.pi * pitch * at + odd.random() * 6) * fall(seconds, half * (0.5 + odd.random())) / (1 + index * 0.4)
+             for index, pitch in enumerate(pitches)]
+    return np.sum(parts, axis=0)
+
+
+def clang(base, half=0.09):
+    return ring([base * step for step in (1, 1.47, 2.09, 2.56, 3.83, 5.1)], 0.7, half)
+
+
+def clatter(count, base):
+    at, parts = 0.35, []
+    for index in range(count):
+        parts.append((at, 0.9 * 0.86 ** index, clang(base * odd.uniform(0.7, 1.5), 0.05)))
+        parts.append((at, 0.4 * 0.86 ** index, band(noise(0.1), 100, 900) * fall(0.1, 0.02)))
+        at += odd.uniform(0.06, 0.24)
+    return room(mix(at + 0.7, *parts), loud=0.15)
+
+
+def dirt():
+    hits = [(index * 0.07, 1 - 0.08 * index, band(noise(0.16), 180, 1900) * fall(0.16, 0.022)) for index in range(6)]
+    whine = slide(0.5, 2900, 1200, 0.2) * fall(0.5, 0.09, 0.01)
+    return mix(0.95, *hits, (0.36, 0.22, whine))
+
+
+def loop(seconds, low, high):
+    """Noise that repeats without a seam."""
+    size = int(seconds * RATE)
+    at = np.fft.rfftfreq(size, 1 / RATE)
+    out = np.fft.irfft(np.fft.rfft(noise(seconds)) * (at > low) * (at < high), size)
+    return out / np.abs(out).max()
+
+
+def turn(rate, sharp=1):
+    """Two seconds of beating; `rate` in whole halves repeats without a seam."""
+    return (0.5 + 0.5 * np.sin(2 * np.pi * rate * span(2))) ** sharp
+
+
+def motor(base, rough):
+    at = span(2)
+    return warm(sum(np.sin(2 * np.pi * base * step * at + step * step) / step ** rough for step in range(1, 15)), 1.6)
+
+
+def tracks(n):
+    base = 31 - 4 * n
+    out = motor(base, 0.8) * (0.65 + 0.35 * np.sin(np.pi * base * span(2))) + 0.35 * loop(2, 40, 900)
+    for index in range(18 - 4 * n):
+        tick = band(noise(0.05), 900, 5000) * fall(0.05, 0.008)
+        out += np.roll(np.pad(tick, (0, len(out) - len(tick))), int(index / (9 - 2 * n) * RATE)) * 0.35
+    return out
+
+
+def wheels(n):
+    return motor(52 + 9 * n, 1.1) * (0.8 + 0.2 * turn(13)) + 0.3 * loop(2, 300, 2600)
+
+
+def jet(n):
+    return loop(2, 180, 3800 - 900 * n) + 0.5 * loop(2, 60, 300) + 0.1 * np.sin(2 * np.pi * (1900 - 500 * n) * span(2))
+
+
+def rotor(n):
+    return (loop(2, 60, 700) + 0.4 * loop(2, 700, 3000)) * turn(11 - 2 * n, 3) + 0.25 * motor(88 - 15 * n, 1.2)
+
+
+def ship(n):
+    return motor(19 + 3 * n, 1) * (0.7 + 0.3 * turn(3)) * 0.7 + loop(2, 250, 2400) * (0.4 + 0.3 * turn(1))
+
+
+def steps(n):
+    out = np.zeros(2 * RATE)
+    for index in range(5):
+        for foot in range(3):
+            step = band(noise(0.12), 120 + 60 * n, 1500 + 700 * n) * fall(0.12, 0.018, 0.004)
+            start = int((index * 0.4 + 0.02 * foot + odd.uniform(0, 0.012)) * RATE)
+            out[start:start + len(step)] += step * odd.uniform(0.6, 1)
+    return out
+
+
+def whoosh(low=300, high=5200):
+    at = span(1.1)
+    loud = np.minimum(at / 0.04, 1) * np.exp(-at * 3)
+    return room(mix(1.1, (0, 1, band(noise(1.1), low, high) * loud), (0, 0.8, band(noise(0.25), 60, 700) * fall(0.25, 0.05))))
+
+
+def torpedo(n):
+    bubbles = [(odd.uniform(0.15, 1.2), odd.uniform(0.1, 0.4), slide(0.12, 300 + 60 * n, 900, 0.05) * fall(0.12, 0.03, 0.01))
+               for _ in range(16)]
+    return mix(1.5, (0, 1, band(noise(0.7), 80, 900) * fall(0.7, 0.13, 0.02)), *bubbles)
+
+
+def wind():
+    """Twelve seconds of a breezy field with a few birds, which repeat."""
+    at = span(12)
+    air = np.fft.rfft(noise(12))
+    where = np.fft.rfftfreq(len(at), 1 / RATE)
+    air = np.fft.irfft(air / np.maximum(where, 60) ** 0.9 * (where < 2400) * (where > 90), len(at))
+    air = air / np.abs(air).max() * (0.6 + 0.25 * np.sin(2 * np.pi * at / 6) + 0.15 * np.sin(2 * np.pi * at / 4))
+    for _ in range(7):
+        start, high = odd.uniform(0.3, 10.8), odd.uniform(2600, 4300)
+        for index in range(odd.integers(2, 6)):
+            chirp = np.sin(2 * np.pi * np.cumsum(high + 700 * np.sin(np.linspace(0, 3.1, int(0.07 * RATE)))) / RATE)
+            place = int((start + index * 0.12) * RATE)
+            air[place:place + len(chirp)] += chirp * np.hanning(len(chirp)) * 0.09
+    return air
+
+
+def water():
+    at = span(12)
+    out = np.zeros(len(at))
+    where = np.fft.rfftfreq(len(at), 1 / RATE)
+    for low, high, turns, shift in ((150, 900, 3, 0), (400, 2600, 4, 2), (90, 400, 2, 1)):
+        layer = np.fft.irfft(np.fft.rfft(noise(12)) * (where > low) * (where < high) / np.maximum(where, 100) ** 0.6, len(at))
+        layer = layer / np.abs(layer).max()
+        out += layer * (0.5 + 0.5 * np.sin(2 * np.pi * turns * at / 12 + shift)) ** 2
+    return out
+
+
+def tone(pitches, gap, half=0.06, rough=0.):
+    parts = []
+    for index, pitch in enumerate(pitches):
+        at = span(0.5)
+        sound = np.sin(2 * np.pi * pitch * at) + 0.35 * np.sin(4 * np.pi * pitch * at) + rough * np.sign(np.sin(2 * np.pi * pitch * at))
+        parts.append((index * gap, 1, sound * fall(0.5, half, 0.004)))
+    return mix(len(pitches) * gap + 0.45, *parts)
+
+
+def click(pitch):
+    return mix(0.12, (0, 1, band(noise(0.05), 700, 6000) * fall(0.05, 0.004)), (0, 0.8, slide(0.1, pitch * 1.6, pitch, 0.008) * fall(0.1, 0.014)))
+
+
+ALL = {
+    'effect/rifle': lambda n: burst(3, 0.1, half=0.014 + 0.002 * n),
+    'effect/machine-gun': lambda n: burst(8 + n, 0.066, half=0.016, body=90 + 8 * n),
+    'effect/sniper': lambda n: room(crack(200, 9000, 0.03 + 0.005 * n, 80), 0.9, 0.5),
+    'effect/cannon': lambda n: room(boom(1.1, 48 + 5 * n, 0.1), 0.7, 0.35),
+    'effect/heavy-gun': lambda n: room(boom(1.8, 33 + 4 * n, 0.2), 1.0, 0.45),
+    'effect/mortar': lambda n: room(mix(0.5, (0, 1, slide(0.4, 420 + 40 * n, 130, 0.04) * fall(0.4, 0.05)), (0, 0.5, band(noise(0.2), 100, 1800) * fall(0.2, 0.03)))),
+    'effect/rocket': lambda n: whoosh(300 + 90 * n, 5200 + 700 * n),
+    'effect/missile': lambda n: mix(1.4, (0, 1, whoosh(700, 7500)), (0, 0.5, boom(0.5, 60 + 8 * n, 0.06)), (0.05, 0.25, slide(1.2, 900, 1900 + 200 * n, 0.4) * fall(1.2, 0.25, 0.1))),
+    'effect/torpedo': torpedo,
+    'effect/dirt': lambda n: dirt(),
+    'effect/shell': lambda n: room(boom(1.5, 42 + 5 * n, 0.15), 0.6, 0.3),
+    'effect/mushroom': lambda n: room(boom(3.2, 30 + 3 * n, 0.42), 1.1, 0.4),
+    'effect/wreck': lambda n: clatter(8 + n, 420 + 90 * n),
+    'effect/kit': lambda n: clatter(3, 760 + 120 * n),
+    'move/foot': steps,
+    'move/tracked': tracks,
+    'move/wheeled': wheels,
+    'move/jet': jet,
+    'move/rotor': rotor,
+    'move/sea': ship,
+    'environment/field': lambda n: wind(),
+    'environment/water': lambda n: water(),
+    'alert/sighting': lambda n: tone([740, 988], 0.11),
+    'alert/capture': lambda n: tone([587, 440] * 3, 0.17, 0.08, 0.25),
+    'alert/loss': lambda n: tone([330, 262, 196], 0.17, 0.1, 0.15),
+    'alert/good': lambda n: tone([523, 659, 784], 0.1, 0.09),
+    'alert/error': lambda n: tone([196, 185], 0.12, 0.05, 0.4),
+    'alert/low-time': lambda n: tone([1175], 0.1, 0.03),
+    'menu/move': lambda n: click(900),
+    'menu/choose': lambda n: mix(0.3, (0, 1, click(420)), (0.03, 0.5, clang(1500, 0.02))),
+    'menu/back': lambda n: click(260),
+}
+MANY = {'effect/rifle': 4, 'effect/machine-gun': 3, 'effect/sniper': 2, 'effect/cannon': 3, 'effect/heavy-gun': 3,
+        'effect/mortar': 2, 'effect/rocket': 3, 'effect/missile': 2, 'effect/torpedo': 2, 'effect/dirt': 4, 'effect/shell': 4,
+        'effect/mushroom': 3, 'effect/wreck': 3, 'effect/kit': 3}
+MANY |= {name: 2 for name in ALL if name.startswith('move/')}
+
+if __name__ == '__main__':
+    for name, make in ALL.items():
+        if sys.argv[1:] and not any(word in name for word in sys.argv[1:]):
+            continue
+        for index in range(MANY.get(name, 1)):
+            save(f'{name}-{index + 1}' if name in MANY else name, make(index))
+    print('effects done')
