@@ -20,8 +20,8 @@ problems = [f'{k} {found[k]} is over {LIMITS[k]}' for k in LIMITS if found[k] > 
 for name in ('Abrams', 'Turret', 'Gun', 'Kick', 'Recoil', 'Muzzle', 'Track L', 'Track R'):
     if names.count(name) != 1:
         problems.append(f'node {name} appears {names.count(name)} times')
-if [a['name'] for a in doc['animations']] != ['Fire']:
-    problems.append(f"clips are {[a['name'] for a in doc['animations']]}, not Fire")
+if [a['name'] for a in doc['animations']] != ['Fire', 'Idle', 'Move', 'Hit', 'Destroyed']:
+    problems.append(f"clips are {[a['name'] for a in doc['animations']]}")
 materials = [m['name'] for m in doc['materials']]
 if sorted(materials) != ['Paint', 'Team', 'Track L', 'Track R']:
     problems.append(f'materials are {materials}')

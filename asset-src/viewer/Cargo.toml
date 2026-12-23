@@ -1,0 +1,15 @@
+[package]
+name = "viewer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "wayland", "x11"] }
+ron = "0.12"
+serde = { version = "1", features = ["derive"] }
+
+[profile.dev]
+debug = 0
+
+[workspace]
