@@ -4,10 +4,7 @@ use std::{collections::BTreeMap, f32::consts::PI};
 
 use bevy::{
     asset::RenderAssetUsages,
-    camera::visibility::NoFrustumCulling,
-    gltf::GltfMaterialName,
     light::NotShadowCaster,
-    math::Affine2,
     mesh::{Indices, PrimitiveTopology},
     prelude::*,
 };
@@ -15,21 +12,20 @@ use rules::{
     actor::Kind,
     board::Tile,
     command::{Handle as Name, PlayerId},
-    data::Terrain,
+    data::{Data, Terrain},
 };
 use view::message::Color as Side;
 
 use crate::{
+    cast::{Cast, Puppet, Sheet},
     desk::Desk,
     playback::{Piece, Spot},
+    scenery,
 };
 
 const PART: u8 = 16;
-/// The Abrams is 5.5 long, so this fits it on a tile of 1.
-const TANK_SCALE: f32 = 0.155;
-/// Length of track in one repeat of its texture, from the model's notes.
-const TRACK_LENGTH: f32 = 11.949_33;
-const TANK: &str = "models/abrams-game.glb";
+/// Seconds after the last bit of way until a unit counts as standing.
+const HALT: f32 = 0.12;
 
 pub fn shade(side: Side) -> Color {
     match side {
@@ -44,20 +40,13 @@ pub fn shade(side: Side) -> Color {
 pub struct Look {
     teams: BTreeMap<usize, Handle<StandardMaterial>>,
     nobody: Handle<StandardMaterial>,
-    olive: Handle<StandardMaterial>,
     dark: Handle<StandardMaterial>,
-    skin: Handle<StandardMaterial>,
-    concrete: Handle<StandardMaterial>,
     remembered: Handle<StandardMaterial>,
     ground: Handle<StandardMaterial>,
     fire: Handle<StandardMaterial>,
     cube: Handle<Mesh>,
     ball: Handle<Mesh>,
-    body: Handle<Mesh>,
     disc: Handle<Mesh>,
-    tank: Handle<WorldAsset>,
-    graph: Handle<AnimationGraph>,
-    clip: AnimationNodeIndex,
 }
 
 /// The drawn form of one unit or building.
@@ -69,9 +58,11 @@ pub struct Model {
     shots: u32,
     facing: f32,
     aim: f32,
-    turret: Option<Entity>,
-    tracks: Vec<Handle<StandardMaterial>>,
-    player: Option<Entity>,
+    /// The model itself, if this is more than a marker.
+    puppet: Option<Entity>,
+    driven: f32,
+    halted: f32,
+    falling: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -94,10 +85,8 @@ pub struct Flash {
 
 pub fn setup(
     mut commands: Commands,
-    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
     let mut plain = |r, g, b| {
         materials.add(StandardMaterial {
@@ -106,8 +95,7 @@ pub fn setup(
             ..default()
         })
     };
-    let (nobody, olive, dark) = (plain(165, 168, 170), plain(104, 118, 66), plain(42, 45, 42));
-    let (skin, concrete) = (plain(196, 154, 120), plain(150, 152, 146));
+    let (nobody, dark) = (plain(165, 168, 170), plain(42, 45, 42));
     let remembered = materials.add(StandardMaterial {
         base_color: Color::srgb_u8(128, 134, 144),
         perceptual_roughness: 1.,
@@ -122,25 +110,16 @@ pub fn setup(
         unlit: true,
         ..default()
     });
-    let clip = server.load(GltfAssetLabel::Animation(0).from_asset(TANK));
-    let (graph, clip) = AnimationGraph::from_clip(clip);
     commands.insert_resource(Look {
         teams: BTreeMap::new(),
         nobody,
-        olive,
         dark,
-        skin,
-        concrete,
         remembered,
         ground,
         fire,
         cube: meshes.add(Cuboid::from_length(1.)),
         ball: meshes.add(Sphere::new(0.5).mesh().ico(2).expect("a small sphere")),
-        body: meshes.add(Capsule3d::new(0.5, 1.)),
         disc: meshes.add(Cylinder::new(0.5, 1.)),
-        tank: server.load(GltfAssetLabel::Scene(0).from_asset(TANK)),
-        graph: graphs.add(graph),
-        clip,
     });
 }
 
@@ -176,7 +155,12 @@ pub fn terrain(
             ));
         }
     }
-    // A thick base, so the board reads as a table model.
+    commands.spawn((
+        Ground(size),
+        Mesh3d(meshes.add(scenery::outskirts(board))),
+        MeshMaterial3d(look.ground.clone()),
+    ));
+    // A dark rim marks where the board ends and the land around it begins.
     let (width, height) = (f32::from(board.width()), f32::from(board.height()));
     commands.spawn((
         Ground(size),
@@ -208,15 +192,11 @@ fn part_mesh(board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
             // Slightly uneven shades, the same on every computer.
             let uneven = (u32::from(x) * 7 + u32::from(y) * 13) % 5;
             let light = 0.93 + 0.035 * uneven as f32;
-            let color = match terrain {
-                Terrain::Desert => [0.62, 0.47, 0.26],
-                Terrain::Beach => [0.70, 0.62, 0.40],
-                _ => [0.20, 0.30, 0.10],
-            };
+            let color = scenery::ground(terrain);
             let (x, y) = (f32::from(x), f32::from(y));
             square(x, y, (0.5, 0.5), 0., color.map(|part| part * light));
             if terrain == Terrain::Road {
-                let gray = [0.17, 0.17, 0.18];
+                let gray = scenery::ASPHALT;
                 square(x, y, (0.27, 0.27), 0.004, gray);
                 for direction in rules::board::Direction::ALL {
                     let Some(next) = tile.step(direction) else {
@@ -252,15 +232,24 @@ fn part_mesh(board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
     .with_inserted_indices(Indices::U32(order))
 }
 
+/// The name of a unit's or building's model in the lists.
+fn model_id(kind: Kind, data: &Data) -> &str {
+    match kind {
+        Kind::Hq => "hq",
+        Kind::Unit(unit) => &data.unit_values(unit).id,
+    }
+}
+
 /// Makes the drawn units match the picture. Nothing else is ever drawn.
 pub fn models(
     desk: Res<Desk>,
     time: Res<Time>,
+    cast: Res<Cast>,
     mut look: ResMut<Look>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut models: Query<(Entity, &mut Model, &mut Transform)>,
+    mut puppets: Query<&mut Puppet>,
     mut turrets: Query<&mut Transform, Without<Model>>,
-    mut players: Query<&mut AnimationPlayer>,
     mut commands: Commands,
 ) {
     let (Some(screen), Some(info)) = (&desk.screen, &desk.info) else {
@@ -273,6 +262,7 @@ pub fn models(
     let mut missing: Vec<Name> = pieces.keys().copied().collect();
     let turn = 1. - (-14. * time.delta_secs()).exp();
     let hq_at = |at: Spot| pieces.values().any(|it| it.kind == Kind::Hq && it.at == at);
+    let hq = cast.sheet("hq").expect("the HQ has a model");
     for (entity, mut model, mut place) in &mut models {
         let same = pieces
             .get(&model.actor)
@@ -282,31 +272,42 @@ pub fn models(
             continue;
         };
         missing.retain(|actor| *actor != model.actor);
-        model.facing = toward(model.facing, piece.facing, turn);
-        *place = stand(piece, model.facing, hq_at(piece.at));
-        if let Some(turret) = model.turret
-            && let Ok(mut turret) = turrets.get_mut(turret)
-        {
+        let mut puppet = model.puppet.and_then(|it| puppets.get_mut(it).ok());
+        let turret = puppet.as_ref().and_then(|it| it.turret);
+        // Whoever has no turret turns as a whole.
+        let ahead = match turret {
+            Some(_) => piece.facing,
+            None => piece.aim.unwrap_or(piece.facing),
+        };
+        model.facing = toward(model.facing, ahead, turn);
+        *place = stand(piece, model.facing, hq_at(piece.at).then_some(hq));
+        if let Some(mut turret) = turret.and_then(|it| turrets.get_mut(it).ok()) {
             let aim = piece.aim.unwrap_or(piece.facing) - model.facing;
             model.aim = toward(model.aim, aim, turn);
             turret.rotation = Quat::from_rotation_y(-model.aim);
         }
-        for track in &model.tracks {
-            let along = (piece.driven / TANK_SCALE / TRACK_LENGTH).fract();
-            let wanted = Affine2::from_translation(Vec2::Y * along);
-            if materials
-                .get(track)
-                .is_some_and(|it| it.uv_transform != wanted)
-                && let Some(mut track) = materials.get_mut(track)
-            {
-                track.uv_transform = wanted;
-            }
+        let Some(puppet) = &mut puppet else {
+            continue;
+        };
+        if model.driven != piece.driven {
+            (model.driven, model.halted) = (piece.driven, 0.);
+        } else {
+            model.halted += time.delta_secs();
+        }
+        puppet.driven = piece.driven;
+        puppet.steady = match piece.kind {
+            Kind::Hq if piece.suspended => "Suspended",
+            Kind::Hq if piece.owner.is_none() => "Neutral",
+            Kind::Unit(_) if model.halted < HALT && piece.driven > 0. => "Move",
+            _ => "Idle",
+        };
+        if piece.left < 1. && !model.falling {
+            model.falling = true;
+            puppet.once = Some("Destroyed");
         }
         if model.shots != piece.shots {
             model.shots = piece.shots;
-            if let Some(mut player) = model.player.and_then(|it| players.get_mut(it).ok()) {
-                player.start(look.clip);
-            }
+            puppet.once = Some("Fire");
             let way = piece.aim.unwrap_or(piece.facing);
             let front = world(piece.at) + Vec3::new(way.cos() * 0.55, 0.34, way.sin() * 0.55);
             flash(&mut commands, &look, front, 0.28, 0.14);
@@ -329,32 +330,44 @@ pub fn models(
                 .clone(),
             None => look.nobody.clone(),
         };
-        let model = Model {
+        let place = stand(piece, piece.facing, hq_at(piece.at).then_some(hq));
+        let root = commands.spawn((place, Visibility::default())).id();
+        // Flat and gray, so nobody takes a memory for a unit (12.22). Buildings stay in place, so
+        // theirs is a gray model.
+        let puppet = if piece.marker && piece.kind != Kind::Hq {
+            commands.spawn((
+                ChildOf(root),
+                Mesh3d(look.disc.clone()),
+                MeshMaterial3d(look.remembered.clone()),
+                Transform::from_xyz(0., 0.03, 0.).with_scale(Vec3::new(0.62, 0.02, 0.62)),
+                NotShadowCaster,
+            ));
+            None
+        } else {
+            let id = model_id(piece.kind, &info.data);
+            let scale = cast.sheet(id).map_or(1., |sheet| sheet.scale);
+            let mut puppet = Puppet::new(id, team);
+            if piece.marker {
+                puppet = puppet.faded(look.remembered.clone());
+            }
+            let model = commands.spawn((
+                ChildOf(root),
+                puppet,
+                Transform::from_scale(Vec3::splat(scale)),
+            ));
+            Some(model.id())
+        };
+        commands.entity(root).insert(Model {
             actor,
             form: form(piece),
             shots: piece.shots,
             facing: piece.facing,
             aim: 0.,
-            turret: None,
-            tracks: Vec::new(),
-            player: None,
-        };
-        let place = stand(piece, piece.facing, hq_at(piece.at));
-        let mut root = commands.spawn((model, place, Visibility::default(), Team(team.clone())));
-        build(
-            &mut root,
-            piece,
-            &look,
-            team,
-            info.data.units.get(tank_id(piece)),
-        );
-    }
-}
-
-fn tank_id(piece: &Piece) -> usize {
-    match piece.kind {
-        Kind::Unit(unit) => unit.0,
-        Kind::Hq => usize::MAX,
+            puppet,
+            driven: piece.driven,
+            halted: HALT,
+            falling: false,
+        });
     }
 }
 
@@ -371,192 +384,18 @@ fn toward(from: f32, to: f32, share: f32) -> f32 {
     from + way * share
 }
 
-fn stand(piece: &Piece, facing: f32, shares: bool) -> Transform {
+/// With `on`, the unit shares its tile with that building and stands on its free place.
+fn stand(piece: &Piece, facing: f32, on: Option<&Sheet>) -> Transform {
     if piece.kind == Kind::Hq {
         return Transform::from_translation(world(piece.at));
     }
-    // Beside the HQ's bunker, so both can be seen.
-    let (aside, scale) = if shares {
-        (Vec3::new(0.1, 0.05, 0.12), 0.72)
-    } else {
-        (Vec3::ZERO, 1.)
-    };
-    let sunk = Vec3::new(1., 0.25 + 0.75 * piece.left, 1.);
+    let (aside, scale) = on.map_or((Vec3::ZERO, 1.), |sheet| {
+        (Vec3::from(sheet.stand) * sheet.scale, sheet.stand_scale)
+    });
     Transform::from_translation(world(piece.at) + aside)
         .with_rotation(Quat::from_rotation_y(-facing))
-        .with_scale(sunk * scale)
+        .with_scale(Vec3::splat(scale))
 }
-
-#[derive(Component)]
-pub struct Team(Handle<StandardMaterial>);
-
-fn build(
-    root: &mut EntityCommands,
-    piece: &Piece,
-    look: &Look,
-    team: Handle<StandardMaterial>,
-    unit: Option<&rules::data::Unit>,
-) {
-    let part = |mesh: &Handle<Mesh>, paint: &Handle<StandardMaterial>, at: Vec3, size: Vec3| {
-        (
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(paint.clone()),
-            Transform::from_translation(at).with_scale(size),
-        )
-    };
-    let v = Vec3::new;
-    if piece.kind == Kind::Hq {
-        let wall = if piece.marker {
-            &look.remembered
-        } else {
-            &look.concrete
-        };
-        root.with_children(|parts| {
-            parts.spawn(part(&look.cube, wall, v(0., 0.02, 0.), v(0.96, 0.04, 0.96)));
-            parts.spawn(part(
-                &look.cube,
-                wall,
-                v(-0.27, 0.19, -0.27),
-                v(0.4, 0.32, 0.4),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &look.dark,
-                v(-0.27, 0.25, -0.062),
-                v(0.28, 0.06, 0.02),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &look.dark,
-                v(-0.062, 0.25, -0.27),
-                v(0.02, 0.06, 0.28),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &team,
-                v(-0.27, 0.37, -0.27),
-                v(0.44, 0.05, 0.44),
-            ));
-            parts.spawn(part(
-                &look.disc,
-                &look.dark,
-                v(-0.4, 0.62, -0.4),
-                v(0.025, 0.7, 0.025),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &team,
-                v(-0.25, 0.87, -0.4),
-                v(0.3, 0.18, 0.015),
-            ));
-        });
-        return;
-    }
-    if piece.marker {
-        // Flat and gray, so nobody takes a memory for a unit (12.22).
-        let flat = part(
-            &look.disc,
-            &look.remembered,
-            v(0., 0.03, 0.),
-            v(0.62, 0.02, 0.62),
-        );
-        root.with_children(|parts| {
-            parts.spawn((flat, NotShadowCaster));
-        });
-        return;
-    }
-    if unit.is_some_and(|unit| unit.id == "tank") {
-        root.with_child((
-            WorldAssetRoot(look.tank.clone()),
-            Transform::from_scale(Vec3::splat(TANK_SCALE)),
-        ));
-        return;
-    }
-    // No model yet, so a simple team of three. Its name stands above it.
-    root.with_children(|parts| {
-        for (x, z) in [(0.16, 0.), (-0.12, 0.19), (-0.12, -0.19)] {
-            parts.spawn(part(
-                &look.body,
-                &look.olive,
-                v(x, 0.16, z),
-                v(0.13, 0.12, 0.13),
-            ));
-            parts.spawn(part(
-                &look.ball,
-                &look.skin,
-                v(x, 0.31, z),
-                v(0.1, 0.1, 0.1),
-            ));
-            parts.spawn(part(
-                &look.ball,
-                &team,
-                v(x - 0.01, 0.335, z),
-                v(0.13, 0.09, 0.13),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &team,
-                v(x - 0.08, 0.2, z),
-                v(0.05, 0.13, 0.1),
-            ));
-            parts.spawn(part(
-                &look.cube,
-                &look.dark,
-                v(x + 0.09, 0.2, z + 0.05),
-                v(0.2, 0.025, 0.02),
-            ));
-        }
-    });
-}
-
-/// Once a model has loaded, paints it and finds its moving parts.
-pub fn prepare(
-    look: Res<Look>,
-    mut models: Query<(Entity, &mut Model, &Team)>,
-    children: Query<&Children>,
-    names: Query<&Name3>,
-    paints: Query<(&GltfMaterialName, &MeshMaterial3d<StandardMaterial>)>,
-    players: Query<(), With<AnimationPlayer>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut commands: Commands,
-) {
-    for (root, mut model, team) in &mut models {
-        if model.turret.is_some() {
-            continue;
-        }
-        for part in children.iter_descendants(root) {
-            if names.get(part).is_ok_and(|name| name.as_str() == "Turret") {
-                model.turret = Some(part);
-            }
-            if players.contains(part) {
-                model.player = Some(part);
-                commands
-                    .entity(part)
-                    .insert(AnimationGraphHandle(look.graph.clone()));
-            }
-        }
-        if model.turret.is_none() {
-            continue;
-        }
-        for part in children.iter_descendants(root) {
-            // The clip moves the barrel past the bounds Bevy worked out.
-            commands.entity(part).insert(NoFrustumCulling);
-            let Ok((name, paint)) = paints.get(part) else {
-                continue;
-            };
-            if name.0 == "Team" {
-                commands.entity(part).insert(MeshMaterial3d(team.0.clone()));
-            } else if name.0.starts_with("Track") {
-                let own = materials.get(&paint.0).cloned().unwrap_or_default();
-                let own = materials.add(own);
-                commands.entity(part).insert(MeshMaterial3d(own.clone()));
-                model.tracks.push(own);
-            }
-        }
-    }
-}
-
-type Name3 = bevy::prelude::Name;
 
 fn flash(commands: &mut Commands, look: &Look, at: Vec3, size: f32, length: f32) {
     commands.spawn((

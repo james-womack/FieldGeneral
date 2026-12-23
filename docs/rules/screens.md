@@ -67,7 +67,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 - Any change clears Ready marks and briefly highlights what changed. The host sees why the match cannot start yet.
 - Online adds the invitation and code, and shows who [runs the match](../architecture/online.md#who-runs-a-match), with the warning label when a player hosts (**13.21**). A match with AI in every seat [warns](ai.md#maps-and-test-play) when no tick limit is set.
 
-**12.46 Default** Settings are grouped as Display, Camera, Controls, Playback, Accessibility, Sound and Match help. They are open from every menu and during a match, apply at once and belong to the person, not the match. Match help holds second press and overlay defaults. Online, changing a setting never stops the [turn timer](commitment.md#deadline).
+**12.46 Default** Settings have their own page, grouped as Player, Display, Camera, Controls, Playback, Accessibility, Sound and Match help. They are open from every menu and during a match, apply at once and belong to the person, not the match. Player holds your name and color for the next match. Match help holds second press and overlay defaults. Online, changing a setting never stops the [turn timer](commitment.md#deadline).
 
 **12.47** [Saves](multiplayer.md#saves) are automatic, so there is no save button. Quitting says that the match is saved and what happens next, such as counting as a [disconnect](multiplayer.md#disconnects) online. Online saving gives no cue during play.
 

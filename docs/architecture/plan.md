@@ -76,7 +76,7 @@ Checked in the [Round 13 audit](../reviews/round-13-audit.md). Work begins only 
 | The next player never sees the last player's private information | Passes in the hidden twin tests with HQ capture and saves, and in pictures of the handoff, pause and timeout. Two people should still try it |
 | Two computers on one home network finish a match. Everything sent to a player passes the hidden twin tests | **Waits for two computers.** Joining, a dropped connection, joining again and leaving work between two windows on one computer. The twin tests pass |
 
-**Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish). Infantry and HQs are simple shapes until their models are ready.
+**Left for later stages** Overlay choices, the minimap, the event log, the list of resting units, previews while Waiting, and [remapping and the other settings](#stage-6d--lessons-access-and-finish).
 
 ## Stage 3 — Basic editor
 

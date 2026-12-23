@@ -30,7 +30,7 @@
 | Outside crate | Used by | Reason |
 | --- | --- | --- |
 | `bevy` | `client` | The [engine](#versions). Its gamepad support is included |
-| `ron` | `rules`, `client` | Reads the [data files](content.md#data-files), the game's text and the player's settings |
+| `ron` | `rules`, `client` | Reads the [data files](content.md#data-files), the lists of models, the game's text and the player's settings |
 | `serde` | All except `tools` | RON is built on it. Refuses unknown and missing fields without a hand-written reader. Approved at stage 0 |
 | `postcard` | `store`, `session`, `net` | Turns saves and LAN messages into compact bytes through serde. Approved at stage 2 |
 | `blake3` | `sim`, `store`, `session` | Also save checksums and new match seeds. The [tie priority](simulation.md#seeds) hash, also used for state fingerprints. Its `pure` setting leaves out assembly, so every computer runs the same code |

@@ -31,32 +31,51 @@ use view::{
 
 use crate::{
     board::shade,
-    camera::Rig,
+    camera::{Gliding, Rig},
     desk::{Desk, Note, Screen, kind_name, why},
     focus::Focus,
     hand::Preview,
     input::{Action, OnPad, Pressed, key},
-    menu::{Choice, Line, Menu, speed_name},
+    menu::{Choice, Line, Menu, Page, speed_name},
     playback::{PAUSE, PAUSE_BUTTON},
     settings::{Settings, Speed},
     text::{Text as Words, fill},
+    title::Logo,
 };
 
-const PANEL: Color = Color::srgba(0.055, 0.07, 0.095, 0.92);
-const EDGE: Color = Color::srgb(0.22, 0.27, 0.34);
-const BUTTON: Color = Color::srgb(0.15, 0.2, 0.27);
-const OVER: Color = Color::srgb(0.23, 0.31, 0.42);
-const DOWN: Color = Color::srgb(0.32, 0.43, 0.58);
-const OFF: Color = Color::srgb(0.1, 0.12, 0.15);
-const WHITE: Color = Color::srgb(0.94, 0.95, 0.97);
-const SOFT: Color = Color::srgb(0.68, 0.73, 0.8);
-const FAINT: Color = Color::srgb(0.42, 0.46, 0.52);
-const WARM: Color = Color::srgb(1., 0.84, 0.4);
+// Olive drab, gunmetal and amber.
+const PANEL: Color = Color::srgba(0.07, 0.08, 0.06, 0.93);
+const EDGE: Color = Color::srgb(0.32, 0.35, 0.25);
+const BUTTON: Color = Color::srgb(0.18, 0.205, 0.14);
+const OVER: Color = Color::srgb(0.28, 0.32, 0.2);
+const DOWN: Color = Color::srgb(0.38, 0.43, 0.26);
+const OFF: Color = Color::srgb(0.1, 0.11, 0.085);
+const WHITE: Color = Color::srgb(0.95, 0.94, 0.89);
+const SOFT: Color = Color::srgb(0.75, 0.76, 0.67);
+const FAINT: Color = Color::srgb(0.46, 0.48, 0.41);
+const WARM: Color = Color::srgb(1., 0.72, 0.2);
 const ALARM: Color = Color::srgb(1., 0.5, 0.42);
+/// The main button of a menu page: rest, pointed at and pressed.
+const MAIN: [Color; 3] = [
+    Color::srgb(0.93, 0.62, 0.13),
+    Color::srgb(1., 0.74, 0.28),
+    Color::srgb(0.75, 0.47, 0.07),
+];
+const INK: Color = Color::srgb(0.09, 0.07, 0.03);
+/// Every button and setting of a menu page is this wide.
+const WIDE: f32 = 460.;
+/// The same on the first page.
+const TITLE_WIDE: f32 = 360.;
+/// Corners are nearly square.
+const ROUND: f32 = 3.;
 
 /// Points north on the screen.
 #[derive(Component)]
 pub struct Compass;
+
+/// The main button of a menu page.
+#[derive(Component)]
+pub struct Main;
 
 /// What a button does.
 #[derive(Component, Clone, Copy)]
@@ -85,6 +104,10 @@ pub struct Entry(Name);
 pub struct Art {
     font: Handle<Font>,
     bold: Handle<Font>,
+    /// Stencil letters for titles and menu buttons.
+    stencil: Handle<Font>,
+    /// Slanted warning stripes, one repeat.
+    stripes: Handle<Image>,
     emblems: [Handle<Image>; 4],
     pad: bool,
 }
@@ -98,6 +121,8 @@ pub fn setup(
     commands.insert_resource(Art {
         font: server.load("fonts/NotoSans-Regular.ttf"),
         bold: server.load("fonts/NotoSans-Bold.ttf"),
+        stencil: server.load("fonts/BlackOpsOne-Regular.ttf"),
+        stripes: images.add(stripes()),
         emblems: Side::ALL.map(|side| images.add(emblem(side))),
         pad: false,
     });
@@ -236,15 +261,19 @@ pub fn menu(
     settings: Res<Settings>,
     art: Res<Art>,
     words: Res<Words>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    scale: Res<UiScale>,
     panels: Query<(Entity, &Panel)>,
     mut commands: Commands,
-    mut last: Local<Last<(bool, Vec<Line>)>>,
+    mut last: Local<Last<(bool, bool, u32, Vec<Line>)>>,
 ) {
     let pen = Pen {
         art: &art,
         words: &words,
     };
-    let now = (menu.covers(), menu.lines(&settings, &words));
+    let first = menu.page == Some(Page::Main);
+    let room = (window.width() / scale.0) as u32;
+    let now = (menu.covers(), first, room, menu.lines(&settings, &words));
     rebuild(
         &art,
         &panels,
@@ -252,33 +281,63 @@ pub fn menu(
         Panel::Menu,
         &mut last,
         now,
-        |parts, (covers, lines)| {
-            if lines.is_empty() {
+        |parts, (covers, first, room, lines)| {
+            let Some((Line::Title(title), lines)) = lines.split_first() else {
                 return;
-            }
+            };
             let page = Node {
                 width: percent_of(100.),
                 height: percent_of(100.),
                 overflow: Overflow::scroll_y(),
+                flex_direction: FlexDirection::Column,
                 ..default()
             };
+            // In the middle, but a long page begins at the top.
             let list = Node {
-                margin: UiRect::all(Val::Auto),
+                width: percent_of(100.),
+                min_height: percent_of(100.),
+                justify_content: JustifyContent::Center,
                 padding: UiRect::all(px(16)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 flex_shrink: 0.,
-                row_gap: px(9),
-                border_radius: BorderRadius::all(px(10)),
                 ..default()
             };
-            let back = BackgroundColor(if *covers { BACK } else { BACK.with_alpha(0.35) });
-            let list_back = BackgroundColor(if *covers { Color::NONE } else { PANEL });
+            // The map behind stays in sight around the panel, and the board only where no menu
+            // stops the match.
+            let shade = |alpha| BACK.with_alpha(alpha);
+            let back = match (first, covers) {
+                (true, _) => (shade(0.4), shade(0.5)),
+                (_, true) => (shade(0.45), shade(0.75)),
+                _ => (shade(0.35), shade(0.35)),
+            };
+            let back = BackgroundGradient::from(LinearGradient::to_bottom(vec![
+                ColorStop::auto(back.0),
+                ColorStop::auto(back.1),
+            ]));
+            let body = Node {
+                padding: UiRect::all(px(if *first { 14 } else { 18 })),
+                border: UiRect::all(px(1)),
+                border_radius: BorderRadius::bottom(px(ROUND)),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(9),
+                ..default()
+            };
+            let wide = if *first { TITLE_WIDE } else { WIDE };
             parts.spawn((Scroll, page, back)).with_children(|parts| {
-                parts.spawn((list, list_back)).with_children(|parts| {
-                    for line in lines {
-                        pen.menu_line(parts, line);
+                parts.spawn(list).with_children(|parts| {
+                    if *first {
+                        pen.logo(parts, title, *room as f32);
+                    } else {
+                        pen.heading(parts, title, wide + 38.);
                     }
+                    let panel = (body, BackgroundColor(PANEL), BorderColor::all(EDGE));
+                    parts.spawn(panel).with_children(|parts| {
+                        for line in lines {
+                            pen.menu_line(parts, line, wide);
+                        }
+                    });
                 });
             });
         },
@@ -329,7 +388,7 @@ fn percent_of(value: f32) -> Val {
     Val::Percent(value)
 }
 
-const BACK: Color = Color::srgb(0.045, 0.06, 0.085);
+const BACK: Color = Color::srgb(0.05, 0.058, 0.043);
 
 /// Four shapes that differ without their color.
 fn emblem(side: Side) -> Image {
@@ -400,7 +459,16 @@ pub fn arrange(
     }
 }
 
-pub fn compass(rig: Res<Rig>, mut compass: Single<&mut UiTransform, With<Compass>>) {
+pub fn compass(
+    rig: Res<Rig>,
+    desk: Res<Desk>,
+    compass: Single<(&mut UiTransform, &mut Visibility), With<Compass>>,
+) {
+    let (mut compass, mut visible) = compass.into_inner();
+    visible.set_if_neq(match desk.screen {
+        Some(_) => Visibility::Inherited,
+        None => Visibility::Hidden,
+    });
     if rig.is_changed() {
         compass.rotation = Rot2::radians(rig.north());
     }
@@ -414,15 +482,16 @@ pub fn pressed(on: On<Activate>, buttons: Query<&Does>, mut pressed: ResMut<Pres
 
 pub fn colors(
     mut buttons: Query<
-        (&Hovered, Has<Down>, &mut BackgroundColor),
+        (&Hovered, Has<Down>, Has<Main>, &mut BackgroundColor),
         (With<Does>, With<Button>, Without<Entry>),
     >,
 ) {
-    for (hovered, pressed, mut color) in &mut buttons {
+    for (hovered, pressed, main, mut color) in &mut buttons {
+        let [rest, over, down] = if main { MAIN } else { [BUTTON, OVER, DOWN] };
         let wanted = match (pressed, hovered.0) {
-            (true, _) => DOWN,
-            (_, true) => OVER,
-            _ => BUTTON,
+            (true, _) => down,
+            (_, true) => over,
+            _ => rest,
         };
         if color.0 != wanted {
             color.0 = wanted;
@@ -488,14 +557,166 @@ impl Pen<'_> {
         ));
     }
 
-    fn menu_line(&self, parts: &mut Parts, line: &Line) {
-        match line {
-            Line::Title(text) => self.bold(parts, text, 32., WHITE),
-            Line::Text(text) => self.write(parts, text, 15., SOFT),
-            Line::Alarm(text) => self.bold(parts, text, 15., ALARM),
-            Line::Button(text, choice) => {
-                self.button(parts, text, choice.map(Action::Choose), true);
+    fn stencil(&self, parts: &mut Parts, text: &str, size: f32, color: Color) {
+        self.line(parts, text, size, color, &self.art.stencil);
+    }
+
+    /// The game's name in thick letters. The models around it belong to `title`.
+    fn logo(&self, parts: &mut Parts, text: &str, room: f32) {
+        let size = (room * 0.064).clamp(38., 150.);
+        let text = text.to_uppercase();
+        let thick = (size * 0.09).round();
+        let node = Node {
+            // Room for the soldiers on top and the cartridges below.
+            margin: UiRect {
+                top: px(size * 0.72),
+                bottom: px(size * 0.72),
+                ..default()
+            },
+            ..default()
+        };
+        parts
+            .spawn((Logo, node, Pickable::IGNORE))
+            .with_children(|parts| {
+                let mut layer = |away: f32, color: Color| {
+                    let at = Node {
+                        position_type: PositionType::Absolute,
+                        left: px(away * 0.55),
+                        top: px(away),
+                        ..default()
+                    };
+                    parts
+                        .spawn((at, Pickable::IGNORE))
+                        .with_children(|parts| self.stencil(parts, &text, size, color));
+                };
+                layer(thick * 1.9, Color::srgba(0., 0., 0., 0.6));
+                for step in (1..=thick as u32).rev() {
+                    let part = step as f32 / thick;
+                    let side = Color::srgb(0.5 - 0.32 * part, 0.23 - 0.15 * part, 0.03);
+                    layer(step as f32, side);
+                }
+                self.stencil(parts, &text, size, Color::srgb(1., 0.8, 0.36));
+            });
+    }
+
+    /// The name of a page over warning stripes.
+    fn heading(&self, parts: &mut Parts, text: &str, wide: f32) {
+        let bar = Node {
+            width: px(wide),
+            max_width: percent_of(100.),
+            padding: UiRect::axes(px(18), px(8)),
+            border_radius: BorderRadius::top(px(ROUND)),
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        parts
+            .spawn((bar, BackgroundColor(MAIN[0])))
+            .with_children(|parts| self.stencil(parts, text, 25., INK));
+        let mut band = ImageNode::new(self.art.stripes.clone());
+        band.image_mode = NodeImageMode::Tiled {
+            tile_x: true,
+            tile_y: false,
+            stretch_value: 1.,
+        };
+        let node = Node {
+            width: px(wide),
+            max_width: percent_of(100.),
+            height: px(12),
+            ..default()
+        };
+        parts.spawn((band, node, Pickable::IGNORE));
+    }
+
+    /// All buttons of a page have the same size. The one that goes on is amber.
+    fn menu_button(&self, parts: &mut Parts, text: &str, choice: Option<Choice>, wide: f32) {
+        let node = Node {
+            width: px(wide),
+            max_width: percent_of(100.),
+            min_height: px(42),
+            padding: UiRect::axes(px(14), px(7)),
+            border: UiRect::new(px(5), px(1), px(1), px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let Some(choice) = choice else {
+            parts
+                .spawn((node, BackgroundColor(OFF), BorderColor::all(EDGE)))
+                .with_children(|parts| self.stencil(parts, text, 18., FAINT));
+            return;
+        };
+        let main = matches!(choice, Choice::Continue | Choice::Start | Choice::Resume);
+        let mut button = parts.spawn((
+            node,
+            Button,
+            ActivateOnPress,
+            Hovered::default(),
+            Does(Action::Choose(choice)),
+            BackgroundColor(if main { MAIN[0] } else { BUTTON }),
+            BorderColor::all(if main { WHITE } else { WARM }),
+        ));
+        if main {
+            button.insert(Main);
+        }
+        let color = if main { INK } else { WHITE };
+        button.with_children(|parts| self.stencil(parts, text, 18., color));
+    }
+
+    fn tabs(&self, parts: &mut Parts, tabs: &[(String, Choice, bool)], wide: f32) {
+        let row = Node {
+            width: px(wide),
+            max_width: percent_of(100.),
+            flex_wrap: FlexWrap::Wrap,
+            column_gap: px(5),
+            row_gap: px(5),
+            margin: UiRect::bottom(px(4)),
+            ..default()
+        };
+        parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+            for (name, choice, open) in tabs {
+                let node = Node {
+                    flex_grow: 1.,
+                    padding: UiRect::axes(px(8), px(6)),
+                    border: UiRect::bottom(px(3)),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                };
+                let mut tab = parts.spawn((
+                    node,
+                    Button,
+                    ActivateOnPress,
+                    Hovered::default(),
+                    Does(Action::Choose(*choice)),
+                    BackgroundColor(if *open { MAIN[0] } else { BUTTON }),
+                    BorderColor::all(if *open { WHITE } else { EDGE }),
+                ));
+                if *open {
+                    tab.insert(Main);
+                }
+                let color = if *open { INK } else { WHITE };
+                tab.with_children(|parts| self.bold(parts, name, 14., color));
             }
+        });
+    }
+
+    fn menu_line(&self, parts: &mut Parts, line: &Line, wide: f32) {
+        let mut note = |text: &str, color: Color, font: &Handle<Font>| {
+            // Long notes wrap inside the panel.
+            let node = Node {
+                max_width: px(wide),
+                ..default()
+            };
+            parts
+                .spawn((node, Pickable::IGNORE))
+                .with_children(|parts| self.line(parts, text, 15., color, font));
+        };
+        match line {
+            Line::Title(text) => self.stencil(parts, text, 25., WHITE),
+            Line::Text(text) => note(text, SOFT, &self.art.font),
+            Line::Alarm(text) => note(text, ALARM, &self.art.bold),
+            Line::Button(text, choice) => self.menu_button(parts, text, *choice, wide),
+            Line::Tabs(tabs) => self.tabs(parts, tabs, wide),
             Line::Setting {
                 label,
                 value,
@@ -529,11 +750,12 @@ impl Pen<'_> {
         choice: Choice,
     ) {
         let row = Node {
-            width: px(460),
+            width: px(WIDE),
+            min_height: px(36),
             max_width: percent_of(100.),
             padding: UiRect::axes(px(12), px(6)),
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(6)),
+            border_radius: BorderRadius::all(px(ROUND)),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             column_gap: px(12),
@@ -573,7 +795,7 @@ impl Pen<'_> {
             Node {
                 padding: UiRect::axes(px(size * 0.8), px(size * 0.4)),
                 border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(6)),
+                border_radius: BorderRadius::all(px(ROUND)),
                 column_gap: px(8),
                 align_items: AlignItems::Center,
                 ..default()
@@ -608,12 +830,58 @@ impl Pen<'_> {
     }
 }
 
+/// Warning stripes along the top and the bottom of a covered screen. They are the same for
+/// everyone, so they say nothing about the match.
+fn bands(parts: &mut Parts, art: &Art) {
+    for top in [true, false] {
+        let mut band = ImageNode::new(art.stripes.clone());
+        band.image_mode = NodeImageMode::Tiled {
+            tile_x: true,
+            tile_y: false,
+            stretch_value: 1.,
+        };
+        let node = Node {
+            position_type: PositionType::Absolute,
+            top: if top { px(0) } else { Val::Auto },
+            bottom: if top { Val::Auto } else { px(0) },
+            width: percent_of(100.),
+            height: px(12),
+            ..default()
+        };
+        parts.spawn((band, node, Pickable::IGNORE));
+    }
+}
+
+fn stripes() -> Image {
+    let side = 24;
+    let paint = |index: usize| {
+        let (x, y) = (index % side, index / side);
+        let light = (x + y) % side < side / 2;
+        if light {
+            [236, 158, 33, 255]
+        } else {
+            [22, 20, 14, 255]
+        }
+    };
+    Image::new(
+        Extent3d {
+            width: side as u32,
+            height: side as u32 / 2,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        (0..side * side / 2).flat_map(paint).collect(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
     (
         Node {
             padding: UiRect::axes(px(12), px(8)),
             border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
+            border_radius: BorderRadius::all(px(ROUND)),
             flex_direction: if column {
                 FlexDirection::Column
             } else {
@@ -742,7 +1010,7 @@ pub fn top(
                             Node {
                                 padding: UiRect::all(px(3)),
                                 border: UiRect::all(px(2)),
-                                border_radius: BorderRadius::all(px(6)),
+                                border_radius: BorderRadius::all(px(ROUND)),
                                 column_gap: px(4),
                                 align_items: AlignItems::Center,
                                 row_gap: px(3),
@@ -1412,6 +1680,7 @@ pub enum Cover {
 /// Hides the whole board between players, and shows the result at the end.
 pub fn cover(
     desk: Res<Desk>,
+    menu: Res<Menu>,
     art: Res<Art>,
     words: Res<Words>,
     panels: Query<(Entity, &Panel)>,
@@ -1424,7 +1693,10 @@ pub fn cover(
         let person = &info.players[player.index()];
         Some((person.name.clone(), person.color))
     };
-    let now = if let Some(outcome) = desk.result() {
+    // A menu that covers the board has its own view, far from it.
+    let now = if menu.covers() {
+        Cover::Nothing
+    } else if let Some(outcome) = desk.result() {
         let (winner, reason) = match outcome {
             Outcome::Won { winner, by } => (
                 who(winner),
@@ -1468,27 +1740,31 @@ pub fn cover(
                 row_gap: px(18),
                 ..default()
             };
-            let back = BackgroundColor(BACK);
-            parts.spawn((full, back)).with_children(|parts| match now {
-                Cover::Nothing => {}
-                Cover::Wait => pen.bold(parts, &text.wait_title, 30., SOFT),
-                Cover::Ready(name, side) => {
-                    pen.emblem(parts, Some(*side), 60.);
-                    pen.bold(parts, &fill(&text.ready_title, &[name]), 34., WHITE);
-                    pen.write(parts, &text.ready_note, 17., SOFT);
-                    pen.button(parts, &text.ready, Some(Action::Ready), true);
-                    pen.button(parts, &text.menu, Some(Action::Menu), false);
-                }
-                Cover::Over(winner, reason) => {
-                    if let Some((name, side)) = winner {
-                        pen.emblem(parts, Some(*side), 60.);
-                        pen.bold(parts, &fill(&text.over_won, &[name]), 38., WHITE);
+            parts
+                .spawn((full, BackgroundColor(BACK)))
+                .with_children(|parts| {
+                    self::bands(parts, &art);
+                    match now {
+                        Cover::Nothing => {}
+                        Cover::Wait => pen.stencil(parts, &text.wait_title, 30., SOFT),
+                        Cover::Ready(name, side) => {
+                            pen.emblem(parts, Some(*side), 60.);
+                            pen.bold(parts, &fill(&text.ready_title, &[name]), 34., WHITE);
+                            pen.write(parts, &text.ready_note, 17., SOFT);
+                            pen.button(parts, &text.ready, Some(Action::Ready), true);
+                            pen.button(parts, &text.menu, Some(Action::Menu), false);
+                        }
+                        Cover::Over(winner, reason) => {
+                            if let Some((name, side)) = winner {
+                                pen.emblem(parts, Some(*side), 60.);
+                                pen.bold(parts, &fill(&text.over_won, &[name]), 38., WHITE);
+                            }
+                            pen.write(parts, reason, 20., SOFT);
+                            let leave = Some(Action::Choose(Choice::Leave));
+                            pen.button(parts, &text.menu_leave, leave, true);
+                        }
                     }
-                    pen.write(parts, reason, 20., SOFT);
-                    let leave = Some(Action::Choose(Choice::Leave));
-                    pen.button(parts, &text.menu_leave, leave, true);
-                }
-            });
+                });
         },
     );
 }
@@ -1507,7 +1783,7 @@ pub fn labels(
     art: Res<Art>,
     words: Res<Words>,
     scale: Res<UiScale>,
-    camera: Single<(&Camera, &GlobalTransform)>,
+    camera: Single<(&Camera, &GlobalTransform), With<Gliding>>,
     mut labels: Query<(Entity, &Label, &mut Node)>,
     mut commands: Commands,
     mut last: Local<BTreeMap<Name, Mark>>,
@@ -1523,15 +1799,9 @@ pub fn labels(
             {
                 lines.push(format!("{}%", percent(health, full)));
             }
-            if piece.marker {
-                if piece.kind != Kind::Hq {
-                    lines.push(kind_name(&words, piece.kind).to_owned());
-                    lines.push(text.last_seen.clone());
-                }
-            } else if let Kind::Unit(unit) = piece.kind
-                && info.data.unit_values(unit).id != "tank"
-            {
+            if piece.marker && piece.kind != Kind::Hq {
                 lines.push(kind_name(&words, piece.kind).to_owned());
+                lines.push(text.last_seen.clone());
             }
             if piece.rest {
                 lines.push(text.resting.clone());
@@ -1542,7 +1812,7 @@ pub fn labels(
             let height = match piece.kind {
                 Kind::Hq => 1.15,
                 _ if piece.marker => 0.1,
-                _ => 0.62,
+                _ => 0.78,
             };
             // Above the bunker, clear of a unit on the same tile.
             let aside = if piece.kind == Kind::Hq { 0.35 } else { 0. };

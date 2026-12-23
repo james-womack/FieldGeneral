@@ -30,6 +30,40 @@ pub enum Page {
     Guest,
     /// During a match.
     Pause,
+    /// Opened from the main menu or during a match (12.46).
+    Settings(Group),
+}
+
+/// Settings belong to the person at this computer, not to a match (12.46). Controls, Sound and
+/// Match help follow with their first settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Player,
+    Display,
+    Camera,
+    Playback,
+    Accessibility,
+}
+
+impl Group {
+    const ALL: [Self; 5] = [
+        Self::Player,
+        Self::Display,
+        Self::Camera,
+        Self::Playback,
+        Self::Accessibility,
+    ];
+
+    fn name(self, text: &Text) -> &str {
+        let words = &text.words;
+        match self {
+            Self::Player => &words.group_player,
+            Self::Display => &words.group_display,
+            Self::Camera => &words.group_camera,
+            Self::Playback => &words.menu_speed,
+            Self::Accessibility => &words.group_accessibility,
+        }
+    }
 }
 
 /// What a line in a menu does.
@@ -49,6 +83,9 @@ pub enum Choice {
     Side,
     Speed,
     TextSize,
+    Fullscreen,
+    MovingMenu,
+    EdgeScroll,
     /// Closes the menu during a match.
     Resume,
     /// Ends or leaves the match.
@@ -69,6 +106,8 @@ pub enum Line {
     /// Something went wrong or needs care.
     Alarm(String),
     Button(String, Option<Choice>),
+    /// Groups side by side, one of them open.
+    Tabs(Vec<(String, Choice, bool)>),
     /// A setting that goes to its next value when pressed.
     Setting {
         label: String,
@@ -143,7 +182,8 @@ impl Menu {
     /// Whether the board must not be seen: always, except in a match on a network, which no menu
     /// stops (M5).
     pub fn covers(&self) -> bool {
-        self.page.is_some_and(|page| page != Page::Pause) || self.place == Some(Place::Shared)
+        let network = matches!(self.place, Some(Place::Host | Place::Guest));
+        self.page.is_some() && !network
     }
 
     fn look(&mut self) {
@@ -182,9 +222,17 @@ impl Menu {
                 self.page = Some(Page::Network);
             }
             Some(_) => {
-                self.page = Some(Page::Main);
+                self.page = Some(self.top());
                 self.alarm = None;
             }
+        }
+    }
+
+    /// Where a page leads back to.
+    fn top(&self) -> Page {
+        match self.place {
+            Some(_) => Page::Pause,
+            None => Page::Main,
         }
     }
 
@@ -258,7 +306,9 @@ impl Menu {
                 if self.page == Some(Page::Host) || self.page == Some(Page::Guest) {
                     self.leave(desk, link, text);
                 }
-                self.look();
+                if page == Page::Main || page == Page::Saves {
+                    self.look();
+                }
                 self.page = Some(page);
             }
             Choice::Continue => {
@@ -307,6 +357,9 @@ impl Menu {
             Choice::Side => settings.host_west = !settings.host_west,
             Choice::Speed => settings.speed = settings.speed.next(),
             Choice::TextSize => settings.text_size = after(&SIZES, settings.text_size),
+            Choice::Fullscreen => settings.fullscreen = !settings.fullscreen,
+            Choice::MovingMenu => settings.moving_menu = !settings.moving_menu,
+            Choice::EdgeScroll => settings.edge_scroll = !settings.edge_scroll,
             Choice::Resume => self.close(link),
             Choice::Leave => self.leave(desk, link, text),
             Choice::Quit => {
@@ -426,18 +479,11 @@ impl Menu {
             None => words.menu_off.clone(),
         };
         rules.push(setting(&words.menu_limit, limit, Choice::TickLimit));
-        let looks = [
-            setting(
-                &words.menu_speed,
-                speed_name(settings.speed, text).to_owned(),
-                Choice::Speed,
-            ),
-            setting(
-                &words.menu_text_size,
-                format!("{}%", settings.text_size),
-                Choice::TextSize,
-            ),
-        ];
+        let switch = |on: bool| if on { &words.menu_on } else { &words.menu_off }.clone();
+        let options = button(
+            &words.menu_settings,
+            Some(Choice::Go(Page::Settings(Group::Player))),
+        );
         let mut lines = Vec::new();
         match page {
             Page::Main => {
@@ -454,7 +500,7 @@ impl Menu {
                     &words.menu_saves,
                     any.then_some(Choice::Go(Page::Saves)),
                 ));
-                lines.extend(looks);
+                lines.push(options);
                 lines.push(button(&words.quit, Some(Choice::Quit)));
             }
             Page::Shared => {
@@ -543,9 +589,58 @@ impl Menu {
                     _ => &words.menu_saved,
                 }));
                 lines.push(button(&words.go_on, Some(Choice::Resume)));
-                lines.extend(looks);
+                lines.push(options);
                 lines.push(button(&words.menu_leave, Some(Choice::Leave)));
                 lines.push(button(&words.quit, Some(Choice::Quit)));
+            }
+            Page::Settings(open) => {
+                lines.push(title(&words.menu_settings));
+                let tab = |group: Group| {
+                    let name = group.name(text).to_owned();
+                    (name, Choice::Go(Page::Settings(group)), group == open)
+                };
+                lines.push(Line::Tabs(Group::ALL.map(tab).into()));
+                match open {
+                    Group::Player => {
+                        lines.push(input(&words.menu_name, Field::Name(0)));
+                        lines.push(color(&words.menu_your_color, 0));
+                        if !names_fine(&settings.names[..1]) {
+                            lines.push(Line::Alarm(words.refusal_name.clone()));
+                        }
+                        lines.push(plain(&words.menu_player_note));
+                    }
+                    Group::Display => {
+                        lines.push(setting(
+                            &words.menu_fullscreen,
+                            switch(settings.fullscreen),
+                            Choice::Fullscreen,
+                        ));
+                        lines.push(setting(
+                            &words.menu_moving,
+                            switch(settings.moving_menu),
+                            Choice::MovingMenu,
+                        ));
+                    }
+                    Group::Camera => lines.push(setting(
+                        &words.menu_edge,
+                        switch(settings.edge_scroll),
+                        Choice::EdgeScroll,
+                    )),
+                    Group::Playback => {
+                        lines.push(setting(
+                            &words.menu_speed,
+                            speed_name(settings.speed, text).to_owned(),
+                            Choice::Speed,
+                        ));
+                        lines.push(plain(&words.menu_speed_note));
+                    }
+                    Group::Accessibility => lines.push(setting(
+                        &words.menu_text_size,
+                        format!("{}%", settings.text_size),
+                        Choice::TextSize,
+                    )),
+                }
+                lines.push(button(&words.menu_back, Some(Choice::Go(self.top()))));
             }
         }
         if let Some(alarm) = &self.alarm {
@@ -662,6 +757,7 @@ mod tests {
             let offered = self.menu.lines(&self.settings, &self.text);
             let fits = offered.iter().any(|line| match line {
                 Line::Button(_, it) => *it == Some(choice),
+                Line::Tabs(tabs) => tabs.iter().any(|(_, it, _)| *it == choice),
                 Line::Setting { choice: it, .. } | Line::Input { choice: it, .. } => *it == choice,
                 _ => false,
             });
@@ -727,6 +823,28 @@ mod tests {
         assert_eq!(game.covered(), Some(first));
         game.menu.leave(&mut game.desk, &mut game.link, &game.text);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn settings_open_from_the_menu_and_lead_back() {
+        let mut game = Game::new(PathBuf::from("/nowhere"));
+        for group in Group::ALL {
+            game.choose(Choice::Go(Page::Settings(Group::Player)));
+            game.choose(Choice::Go(Page::Settings(group)));
+            game.menu.back(&mut game.desk, &mut game.link, &game.text);
+            assert_eq!(game.menu.page, Some(Page::Main));
+        }
+        // During a match they lead back to it, and on one device the board stays covered (M5).
+        for (place, covers) in [(Place::Shared, true), (Place::Host, false)] {
+            game.menu.place = Some(place);
+            game.menu.page = Some(Page::Pause);
+            game.choose(Choice::Go(Page::Settings(Group::Player)));
+            game.choose(Choice::Go(Page::Settings(Group::Camera)));
+            game.choose(Choice::EdgeScroll);
+            assert_eq!(game.menu.covers(), covers);
+            game.menu.back(&mut game.desk, &mut game.link, &game.text);
+            assert_eq!(game.menu.page, Some(Page::Pause));
+        }
     }
 
     #[test]

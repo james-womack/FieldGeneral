@@ -3,6 +3,7 @@
 
 mod board;
 mod camera;
+mod cast;
 mod desk;
 mod focus;
 mod hand;
@@ -12,14 +13,16 @@ mod link;
 mod menu;
 mod overlay;
 mod playback;
+mod scenery;
 mod settings;
 mod text;
+mod title;
 
 use std::{env, path::PathBuf};
 
 use bevy::{
     prelude::*,
-    window::{PrimaryWindow, WindowResolution},
+    window::{MonitorSelection, PrimaryWindow, WindowMode, WindowResolution},
 };
 use rules::command::GroupOrder;
 use view::message::FromDevice;
@@ -121,7 +124,15 @@ fn main() {
         .init_resource::<Desk>()
         .init_resource::<Rig>()
         .add_observer(interface::pressed)
-        .add_systems(Startup, (camera::setup, board::setup, interface::setup))
+        .add_systems(
+            Startup,
+            (
+                camera::setup,
+                board::setup,
+                interface::setup,
+                (cast::setup, title::setup).chain(),
+            ),
+        )
         .add_systems(
             Update,
             (
@@ -135,10 +146,11 @@ fn main() {
                     camera::glide,
                     board::terrain,
                     board::models,
-                    board::prepare,
                     board::effects,
                     overlay::draw,
                 ),
+                (title::play, title::fire).chain(),
+                (cast::dress, cast::perform, cast::smoke).chain(),
                 (
                     interface::device,
                     interface::top,
@@ -172,12 +184,20 @@ fn remember(
     menu: Res<Menu>,
     folder: Res<Folder>,
     mut scale: ResMut<UiScale>,
+    mut window: Single<&mut Window, With<PrimaryWindow>>,
     mut last: Local<Option<Settings>>,
 ) {
     if menu.editing.is_some() || last.as_ref() == Some(&*settings) {
         return;
     }
     scale.0 = settings.text_size as f32 / 100.;
+    let mode = match settings.fullscreen {
+        true => WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+        false => WindowMode::Windowed,
+    };
+    if window.mode != mode {
+        window.mode = mode;
+    }
     if last.is_some()
         && let Err(error) = settings.save(&folder.0)
     {

@@ -125,6 +125,16 @@ fn yaw(turn: f32) -> f32 {
     FRAC_PI_4 + turn * FRAC_PI_2
 }
 
+/// A view from the south-east that shows this many tiles across.
+pub fn view(center: Vec2, across: f32, aspect: f32) -> Transform {
+    let gliding = Gliding {
+        center,
+        across,
+        turn: 0.,
+    };
+    place(&gliding, aspect)
+}
+
 fn place(gliding: &Gliding, aspect: f32) -> Transform {
     let distance = gliding.across / aspect / 2. / (FIELD / 2.).tan();
     let yaw = yaw(gliding.turn);
@@ -138,6 +148,8 @@ pub fn setup(mut commands: Commands) {
     let rig = Rig::default();
     commands.spawn((
         Camera3d::default(),
+        // The title has a camera of its own, which draws over the interface.
+        IsDefaultUiCamera,
         Projection::Perspective(PerspectiveProjection {
             fov: FIELD,
             near: 1.,

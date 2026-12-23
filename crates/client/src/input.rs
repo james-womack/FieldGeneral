@@ -11,7 +11,7 @@ use bevy::{
 use rules::command::{ActionNumber, Handle};
 
 use crate::{
-    camera::{Rig, ground, tile_at},
+    camera::{Gliding, Rig, ground, tile_at},
     desk::Desk,
     focus::Focus,
     menu::{Choice, Menu},
@@ -311,7 +311,8 @@ pub fn read_mouse(
     hover: Res<HoverMap>,
     nodes: Query<(), With<Node>>,
     window: Single<&Window, With<PrimaryWindow>>,
-    camera: Single<(&Camera, &GlobalTransform)>,
+    camera: Single<(&Camera, &GlobalTransform), With<Gliding>>,
+    settings: Res<Settings>,
     mut rig: ResMut<Rig>,
     mut desk: ResMut<Desk>,
     mut last: Local<Option<Vec2>>,
@@ -359,7 +360,9 @@ pub fn read_mouse(
     }
     let Some(from) = drag.from else {
         // Pushing against the edge of the screen moves the map.
-        if let Some(place) = place.filter(|_| window.focused && !on_panel && drag.inside) {
+        if let Some(place) =
+            place.filter(|_| settings.edge_scroll && window.focused && !on_panel && drag.inside)
+        {
             let push =
                 |value: f32, size: f32| f32::from(value >= size - EDGE) - f32::from(value <= EDGE);
             let way = Vec2::new(

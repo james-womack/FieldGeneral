@@ -42,6 +42,8 @@ words! {
     color_green color_purple pace_fast pace_standard pace_slow pace_custom
     ago_now ago_minutes ago_hours ago_days since_title close
     waypoint host_lost
+    menu_settings menu_on group_player group_display group_camera group_accessibility
+    menu_fullscreen menu_moving menu_edge menu_player_note menu_speed_note
 }
 
 #[derive(Debug, Resource)]

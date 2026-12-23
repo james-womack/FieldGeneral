@@ -95,7 +95,9 @@ pub fn steer(
         return;
     }
     // A new page starts at its top. Its buttons are only there in the next frame.
-    let turned = *page != menu.page || (!was && menus);
+    let settings = |page: Option<Page>| matches!(page, Some(Page::Settings(_)));
+    let same = *page == menu.page || settings(*page) && settings(menu.page);
+    let turned = !same || (!was && menus);
     if turned && menus {
         *page = menu.page;
         (focus.at, focus.place) = (None, window.physical_size().as_vec2() * Vec2::new(0.5, 0.));
