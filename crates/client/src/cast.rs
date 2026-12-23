@@ -5,11 +5,13 @@ use std::collections::BTreeMap;
 
 use bevy::{
     animation::transition::AnimationTransitions,
+    asset::RenderAssetUsages,
     camera::visibility::{NoFrustumCulling, RenderLayers},
     gltf::{Gltf, GltfMaterialName},
     light::NotShadowCaster,
     math::Affine2,
     prelude::*,
+    render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use serde::Deserialize;
 use std::time::Duration;
@@ -20,6 +22,8 @@ const LISTS: [&str; 2] = [
     include_str!("../../../assets/models/units.ron"),
     include_str!("../../../assets/models/buildings.ron"),
 ];
+/// The layer where portraits are taken. Nothing smokes there.
+pub const STUDIO: usize = 2;
 /// Seconds to go over from one clip into another.
 const BLEND: f32 = 0.15;
 
@@ -126,6 +130,11 @@ impl Puppet {
         self
     }
 
+    /// Whether it is loaded and painted.
+    pub fn dressed(&self) -> bool {
+        self.begun
+    }
+
     pub fn doing(mut self, steady: &'static str) -> Self {
         self.steady = steady;
         self
@@ -145,6 +154,29 @@ impl Cast {
     }
 }
 
+/// A white spot that fades out toward its rim.
+pub fn cloud() -> Image {
+    const WIDE: u32 = 32;
+    let middle = (WIDE as f32 - 1.) / 2.;
+    let pixels = (0..WIDE * WIDE).flat_map(|index| {
+        let (x, y) = ((index % WIDE) as f32, (index / WIDE) as f32);
+        let away = (x - middle).hypot(y - middle) / middle;
+        let thick = (1. - away * away).max(0.).powf(1.5);
+        [255, 255, 255, (thick * 255.) as u8]
+    });
+    Image::new(
+        Extent3d {
+            width: WIDE,
+            height: WIDE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels.collect(),
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 fn sheets() -> impl Iterator<Item = Sheet> {
     LISTS.iter().flat_map(|list| {
         ron::from_str::<Vec<Sheet>>(list).expect("the lists of models are correct")
@@ -155,6 +187,7 @@ pub fn setup(
     mut commands: Commands,
     server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let roles = sheets().map(|sheet| {
@@ -168,11 +201,12 @@ pub fn setup(
     });
     commands.insert_resource(Cast {
         roles: roles.collect(),
-        puff: meshes.add(Sphere::new(0.5).mesh().ico(1).expect("a small sphere")),
+        puff: meshes.add(Rectangle::new(1., 1.)),
         smoke: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.16, 0.16, 0.17, 0.4),
+            base_color: Color::srgba(0.5, 0.49, 0.47, 0.5),
+            base_color_texture: Some(images.add(cloud())),
             alpha_mode: AlphaMode::Blend,
-            perceptual_roughness: 1.,
+            unlit: true,
             ..default()
         }),
     });
@@ -331,6 +365,7 @@ pub fn perform(
 /// A cloud from an engine.
 #[derive(Component)]
 pub struct Puff {
+    layer: usize,
     age: f32,
     way: Vec3,
     size: f32,
@@ -345,6 +380,7 @@ pub fn smoke(
     cast: Res<Cast>,
     mut puppets: Query<(Entity, &mut Puppet, &GlobalTransform, &InheritedVisibility)>,
     places: Query<&GlobalTransform>,
+    cameras: Query<(&GlobalTransform, Option<&RenderLayers>), With<Camera3d>>,
     mut puffs: Query<(Entity, &mut Puff, &mut Transform)>,
     mut commands: Commands,
 ) {
@@ -354,6 +390,14 @@ pub fn smoke(
         if part >= 1. {
             commands.entity(entity).despawn();
             continue;
+        }
+        let sees = |layers: Option<&RenderLayers>| match layers {
+            Some(layers) => layers.intersects(&RenderLayers::layer(puff.layer)),
+            None => puff.layer == 0,
+        };
+        // Flat, so it always faces whoever looks.
+        if let Some((camera, _)) = cameras.iter().find(|(_, layers)| sees(*layers)) {
+            place.rotation = camera.rotation();
         }
         let rise = Vec3::Y * puff.size * 1.4 * part;
         place.translation += (puff.way * (1. - part) + rise) * time.delta_secs();
@@ -366,7 +410,8 @@ pub fn smoke(
             continue;
         };
         let runs = role.sheet.track_length != 0. || !puppet.exhausts.is_empty();
-        if !puppet.begun || puppet.dull.is_some() || !runs || !seen.get() {
+        if !puppet.begun || puppet.dull.is_some() || puppet.layer == STUDIO || !runs || !seen.get()
+        {
             continue;
         }
         puppet.next_puff -= time.delta_secs();
@@ -392,9 +437,10 @@ pub fn smoke(
         for (at, way) in named.chain(back) {
             commands.spawn((
                 Puff {
+                    layer: puppet.layer,
                     age: 0.,
                     way: way * unit * if moving { 2.6 } else { 1.7 },
-                    size: unit * if moving { 1.15 } else { 0.8 },
+                    size: unit * if moving { 2.1 } else { 1.5 },
                 },
                 Mesh3d(cast.puff.clone()),
                 MeshMaterial3d(cast.smoke.clone()),

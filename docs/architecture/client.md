@@ -29,6 +29,7 @@ All items are **Default** and numbers are **provisional**.
 - Find the pointed tile by calculation from the camera and heights, not by testing models. Every tile stays selectable behind tall objects.
 - Fog, reachable tiles, ranges and threats are one grid texture over the terrain, with [patterns](../rules/presentation.md#accessibility) as well as colors.
 - Far out, switch units to flat icons. At most 480 units and buildings may be in sight at once in the eight-player test.
+- Chance picks each tile's variant, turn, loose props and shade from its place alone, so a map looks the same every time.
 - The land goes on around the map beyond the widest view, duller than the map and behind a dark rim, so the map does not float in the dark and nobody takes that land for tiles. No tree stands near enough to hide one.
 - Outlines behind high ground, team paint and markers use only the view.
 
@@ -39,7 +40,8 @@ All items are **Default** and numbers are **provisional**.
 - One list of named game actions sits between devices and the game. Keys, mouse and gamepad buttons are assigned to actions, so [remapping](../rules/interface.md#orders) and prompts work the same everywhere.
 - Every control can take focus and carries a text label. The tile cursor uses the same path as the mouse.
 - Ship a font covering at least Latin letters. Bevy's built-in one has only basic English characters.
-- Titles and menu buttons use the stencil font Black Ops One. Everything else uses Noto Sans.
+- Titles and buttons use the stencil font Black Ops One, in menus and in the match. Everything else uses Noto Sans.
+- Portraits are pictures of the game's own models on the land under them, taken once per model, player color and terrain when first needed. The whole model shows. A unit without a tile, such as one still in a factory, stands on plains.
 - Behind the menus the game's own [models](#asset-pipeline) act on a map that scrolls past, all drawn live. It knows nothing about the match. On one device the board is out of the camera's reach there. **Moving menu background** stops it.
 - All text comes from the [text file](content.md#data-files). Test every screen at 80% and 200% size.
 

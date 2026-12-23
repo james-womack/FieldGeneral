@@ -84,6 +84,7 @@ pub enum Choice {
     Speed,
     TextSize,
     Fullscreen,
+    Portraits,
     MovingMenu,
     EdgeScroll,
     /// Closes the menu during a match.
@@ -358,6 +359,7 @@ impl Menu {
             Choice::Speed => settings.speed = settings.speed.next(),
             Choice::TextSize => settings.text_size = after(&SIZES, settings.text_size),
             Choice::Fullscreen => settings.fullscreen = !settings.fullscreen,
+            Choice::Portraits => settings.portraits = !settings.portraits,
             Choice::MovingMenu => settings.moving_menu = !settings.moving_menu,
             Choice::EdgeScroll => settings.edge_scroll = !settings.edge_scroll,
             Choice::Resume => self.close(link),
@@ -614,6 +616,11 @@ impl Menu {
                             &words.menu_fullscreen,
                             switch(settings.fullscreen),
                             Choice::Fullscreen,
+                        ));
+                        lines.push(setting(
+                            &words.menu_portraits,
+                            switch(settings.portraits),
+                            Choice::Portraits,
                         ));
                         lines.push(setting(
                             &words.menu_moving,

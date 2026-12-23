@@ -9,10 +9,12 @@ mod focus;
 mod hand;
 mod input;
 mod interface;
+mod land;
 mod link;
 mod menu;
 mod overlay;
 mod playback;
+mod portrait;
 mod scenery;
 mod settings;
 mod text;
@@ -121,6 +123,7 @@ fn main() {
         .init_resource::<Focus>()
         .init_resource::<OnPad>()
         .init_resource::<Pressed>()
+        .init_resource::<portrait::Portraits>()
         .init_resource::<Desk>()
         .init_resource::<Rig>()
         .add_observer(interface::pressed)
@@ -131,6 +134,8 @@ fn main() {
                 board::setup,
                 interface::setup,
                 (cast::setup, title::setup).chain(),
+                portrait::setup,
+                land::setup,
             ),
         )
         .add_systems(
@@ -149,7 +154,9 @@ fn main() {
                     board::effects,
                     overlay::draw,
                 ),
+                (land::gather, title::spread).chain(),
                 (title::play, title::fire).chain(),
+                (portrait::take, portrait::frame).chain(),
                 (cast::dress, cast::perform, cast::smoke).chain(),
                 (
                     interface::device,

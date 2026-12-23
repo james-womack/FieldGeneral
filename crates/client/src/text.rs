@@ -17,7 +17,7 @@ words! {
     title north hq neutral ready_title ready_note ready wait_title
     end end_unused undo undo_list undo_nothing next capture rest wake skip go_on
     your_turn waiting connection_lost no_timer ticks_left
-    health ap points remaining frozen speed sight weapon last_seen resting skipped attacked
+    health ap points remaining frozen speed sight weapon_range of span last_seen resting skipped attacked
     out_of_ap capture_half occupied
     move_preview move_targets old_information attack_preview destroys press_again cannot_attack
     limit_unarmed limit_hq limit_sight limit_range limit_target limit_immune limit_ap
@@ -43,7 +43,7 @@ words! {
     ago_now ago_minutes ago_hours ago_days since_title close
     waypoint host_lost
     menu_settings menu_on group_player group_display group_camera group_accessibility
-    menu_fullscreen menu_moving menu_edge menu_player_note menu_speed_note
+    menu_portraits menu_fullscreen menu_moving menu_edge menu_player_note menu_speed_note
 }
 
 #[derive(Debug, Resource)]

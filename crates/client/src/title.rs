@@ -16,6 +16,7 @@ use crate::{
     board::shade,
     camera::{Gliding, view},
     cast::{Cast, Puppet},
+    land::Land,
     menu::{Menu, Page},
     scenery::{ROAD, ROUND, cartridge, chance, muzzle_flash, river, stretch},
     settings::Settings,
@@ -86,6 +87,24 @@ pub struct Gunner {
     flash: Entity,
     tracer: Entity,
     strong: f32,
+}
+
+/// The map behind the menus.
+#[derive(Component)]
+pub struct Field;
+
+/// Builds the map once the land is loaded.
+pub fn spread(
+    land: Res<Land>,
+    fields: Query<&Mesh3d, With<Field>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    let Some(map) = fields.iter().next().filter(|_| land.ready()) else {
+        return;
+    };
+    if !meshes.contains(&map.0) {
+        let _ = meshes.insert(&map.0, stretch(&land));
+    }
 }
 
 pub fn setup(
@@ -162,10 +181,11 @@ pub fn setup(
         Visibility::Hidden,
     ));
     let stage = stage.id();
-    let map = meshes.add(stretch());
+    let map = meshes.reserve_handle();
     for copy in -1..=1 {
         commands.spawn((
             ChildOf(stage),
+            Field,
             Mesh3d(map.clone()),
             MeshMaterial3d(vertex.clone()),
             Transform::from_xyz((copy * ROUND) as f32, 0., 0.),

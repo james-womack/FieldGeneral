@@ -54,7 +54,7 @@ All numbers are provisional. Items marked **Default** were proposed without aski
 
 Follows the [forecast rules](visibility.md#forecast). Each visible unit or building appears once, at its next activation.
 
-**12.10** A strip along the top reads from next to later. Each [group](scheduling.md#groups) is one stack with its player's color and emblem and the number of members the viewer can see. The group now playing is open. Any stack opens to show its members.
+**12.10** A strip along the top reads from next to later. Each [group](scheduling.md#groups) is one stack with its player's color and emblem and the number of members the viewer can see. The group now playing is open. Any stack opens to show its members, each with its name and a portrait that a setting hides.
 
 - Show no tick numbers, gaps, bars or time scale on the strip. Hover or focus on a member shows exactly two numbers, **Remaining ticks** and **Speed**.
 - Never split, space or mark a stack because of a hidden actor. A count covers visible members only and never says that others may exist.
@@ -93,7 +93,7 @@ Follows the [forecast rules](visibility.md#forecast). Each visible unit or build
 
 ## Inspection
 
-**12.15 Default** Hover or focus shows a short tooltip, and select or a hold opens the unit card. Any visible unit or building can be inspected at any time, including while waiting.
+**12.15 Default** Hover or focus shows a short tooltip, and select or a hold opens the unit card. Any visible unit or building can be inspected at any time, including while waiting. The card has a portrait, a health bar with its percentage and a table of the other values.
 
 | Card | Shows |
 | --- | --- |
@@ -154,7 +154,7 @@ Height always shows through edge lines and shading, even with overlays off, sinc
 
 Panels can be hidden, and one button hides everything but the timer.
 
-**12.26** Health shows as a [percentage](health.md#survival) beside every damaged unit and building, and beside all of them while a button is held or with a setting. Undamaged ones show nothing by default. A small level mark can go with the number, but the number is always there. Remembered buildings show their last seen health in the marker style.
+**12.26** A health bar floats over every unit in sight, with the [percentage](health.md#survival) beside it once damaged. A unit out of sight hides its health, also what it was when last seen. Damaged buildings show the same bar and number, undamaged ones nothing by default. A button held or a setting shows every number. Remembered buildings show their last seen health in the marker style.
 
 **12.27** The player list shows each player's color, emblem, team and state, which is playing, eliminated, disconnected or **Replaced by AI**, plus each AI's difficulty and personality. Show changes only [when they may be known](multiplayer.md#disconnects).
 

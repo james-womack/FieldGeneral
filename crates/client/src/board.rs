@@ -2,25 +2,21 @@
 
 use std::{collections::BTreeMap, f32::consts::PI};
 
-use bevy::{
-    asset::RenderAssetUsages,
-    light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology},
-    prelude::*,
-};
+use bevy::{light::NotShadowCaster, prelude::*};
 use rules::{
     actor::Kind,
     board::Tile,
     command::{Handle as Name, PlayerId},
-    data::{Data, Terrain},
+    data::Data,
 };
 use view::message::Color as Side;
 
 use crate::{
     cast::{Cast, Puppet, Sheet},
     desk::Desk,
+    land::{self, Land},
     playback::{Piece, Spot},
-    scenery,
+    scenery::{self, Shape},
 };
 
 const PART: u8 = 16;
@@ -42,7 +38,6 @@ pub struct Look {
     nobody: Handle<StandardMaterial>,
     dark: Handle<StandardMaterial>,
     remembered: Handle<StandardMaterial>,
-    ground: Handle<StandardMaterial>,
     fire: Handle<StandardMaterial>,
     cube: Handle<Mesh>,
     ball: Handle<Mesh>,
@@ -101,10 +96,6 @@ pub fn setup(
         perceptual_roughness: 1.,
         ..default()
     });
-    let ground = materials.add(StandardMaterial {
-        perceptual_roughness: 0.95,
-        ..default()
-    });
     let fire = materials.add(StandardMaterial {
         base_color: Color::srgb(1., 0.72, 0.25),
         unlit: true,
@@ -115,7 +106,6 @@ pub fn setup(
         nobody,
         dark,
         remembered,
-        ground,
         fire,
         cube: meshes.add(Cuboid::from_length(1.)),
         ball: meshes.add(Sphere::new(0.5).mesh().ico(2).expect("a small sphere")),
@@ -131,11 +121,12 @@ fn world(at: Spot) -> Vec3 {
 pub fn terrain(
     desk: Res<Desk>,
     look: Res<Look>,
+    land: Res<Land>,
     parts: Query<(Entity, &Ground)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut commands: Commands,
 ) {
-    let Some(screen) = &desk.screen else {
+    let Some(screen) = desk.screen.as_ref().filter(|_| land.ready()) else {
         return;
     };
     let board = &screen.known.board;
@@ -150,15 +141,15 @@ pub fn terrain(
         for y in (0..board.height()).step_by(PART.into()) {
             commands.spawn((
                 Ground(size),
-                Mesh3d(meshes.add(part_mesh(board, x, y))),
-                MeshMaterial3d(look.ground.clone()),
+                Mesh3d(meshes.add(part_mesh(&land, board, x, y))),
+                MeshMaterial3d(land.paint.clone()),
             ));
         }
     }
     commands.spawn((
         Ground(size),
         Mesh3d(meshes.add(scenery::outskirts(board))),
-        MeshMaterial3d(look.ground.clone()),
+        MeshMaterial3d(land.paint.clone()),
     ));
     // A dark rim marks where the board ends and the land around it begins.
     let (width, height) = (f32::from(board.width()), f32::from(board.height()));
@@ -174,66 +165,22 @@ pub fn terrain(
     ));
 }
 
-fn part_mesh(board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
-    let (mut places, mut normals, mut colors, mut order) = (vec![], vec![], vec![], vec![]);
-    let mut square = |x: f32, y: f32, half: (f32, f32), height: f32, color: [f32; 3]| {
-        let start = places.len() as u32;
-        for (dx, dy) in [(-1., -1.), (-1., 1.), (1., 1.), (1., -1.)] {
-            places.push([x + dx * half.0, height, y + dy * half.1]);
-            normals.push([0., 1., 0.]);
-            colors.push([color[0], color[1], color[2], 1.]);
-        }
-        order.extend([0, 1, 2, 0, 2, 3].map(|corner| start + corner));
+fn part_mesh(land: &Land, board: &rules::board::Board, x0: u8, y0: u8) -> Mesh {
+    let mut shape = Shape::default();
+    let at = |x: i32, y: i32| {
+        let tile = Tile::new(u8::try_from(x).ok()?, u8::try_from(y).ok()?);
+        board.terrain(tile).map(land::name)
     };
     for x in x0..board.width().min(x0 + PART) {
         for y in y0..board.height().min(y0 + PART) {
-            let tile = Tile::new(x, y);
-            let terrain = board.terrain(tile).expect("inside the board");
-            // Slightly uneven shades, the same on every computer.
-            let uneven = (u32::from(x) * 7 + u32::from(y) * 13) % 5;
-            let light = 0.93 + 0.035 * uneven as f32;
-            let color = scenery::ground(terrain);
-            let (x, y) = (f32::from(x), f32::from(y));
-            square(x, y, (0.5, 0.5), 0., color.map(|part| part * light));
-            if terrain == Terrain::Road {
-                let gray = scenery::ASPHALT;
-                square(x, y, (0.27, 0.27), 0.004, gray);
-                for direction in rules::board::Direction::ALL {
-                    let Some(next) = tile.step(direction) else {
-                        continue;
-                    };
-                    if board.terrain(next) == Some(Terrain::Road) {
-                        let way = (f32::from(next.x) - x, f32::from(next.y) - y);
-                        let half = if way.0 == 0. {
-                            (0.27, 0.12)
-                        } else {
-                            (0.12, 0.27)
-                        };
-                        square(x + way.0 * 0.38, y + way.1 * 0.38, half, 0.004, gray);
-                        let line = if way.0 == 0. {
-                            (0.015, 0.1)
-                        } else {
-                            (0.1, 0.015)
-                        };
-                        let paint = [0.6, 0.55, 0.35];
-                        square(x + way.0 * 0.25, y + way.1 * 0.25, line, 0.006, paint);
-                    }
-                }
-            }
+            land.tile(&mut shape, (x.into(), y.into()), &at);
         }
     }
-    Mesh::new(
-        PrimitiveTopology::TriangleList,
-        RenderAssetUsages::RENDER_WORLD,
-    )
-    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, places)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-    .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-    .with_inserted_indices(Indices::U32(order))
+    shape.mesh()
 }
 
 /// The name of a unit's or building's model in the lists.
-fn model_id(kind: Kind, data: &Data) -> &str {
+pub fn model_id(kind: Kind, data: &Data) -> &str {
     match kind {
         Kind::Hq => "hq",
         Kind::Unit(unit) => &data.unit_values(unit).id,

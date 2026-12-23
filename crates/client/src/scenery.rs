@@ -11,6 +11,8 @@ use rules::{
     data::Terrain,
 };
 
+use crate::land::{BRIDGE, Land, Part, WATER};
+
 pub type Paint = [f32; 3];
 
 pub const PLAINS: Paint = [0.20, 0.30, 0.10];
@@ -18,7 +20,6 @@ pub const DESERT: Paint = [0.62, 0.47, 0.26];
 pub const BEACH: Paint = [0.70, 0.62, 0.40];
 pub const ASPHALT: Paint = [0.17, 0.17, 0.18];
 const LINE: Paint = [0.6, 0.55, 0.35];
-const WATER: Paint = [0.05, 0.17, 0.26];
 const LEAVES: Paint = [0.07, 0.16, 0.06];
 const BARK: Paint = [0.13, 0.08, 0.05];
 
@@ -103,18 +104,6 @@ impl Shape {
         }
     }
 
-    fn cuboid(&mut self, middle: Vec3, half: Vec3, paint: Paint) {
-        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-            for way in [axis, -axis] {
-                let across = way.any_orthonormal_vector();
-                let up = way.cross(across);
-                let corners = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
-                let corners = corners.map(|(a, b)| middle + (way + across * a + up * b) * half);
-                self.face(&corners, paint);
-            }
-        }
-    }
-
     fn tree(&mut self, at: Vec3, size: f32, shade: f32) {
         let green = LEAVES.map(|part| part * shade);
         let up = |height: f32| at + Vec3::Y * height * size;
@@ -122,6 +111,19 @@ impl Shape {
         self.round(up(0.15), up(0.62), (0.26 * size, 0.), 6, green);
         let lighter = green.map(|part| part * 1.25);
         self.round(up(0.42), up(0.9), (0.18 * size, 0.), 6, lighter);
+    }
+
+    /// Adds a modelled piece. `light` makes each point lighter or darker by where it ends up.
+    pub fn lay(&mut self, part: &Part, place: Transform, light: impl Fn(Vec3) -> f32) {
+        let start = self.places.len() as u32;
+        let points = part.places.iter().zip(&part.normals).zip(&part.colors);
+        for ((at, normal), color) in points {
+            let at = place.transform_point(Vec3::from(*at));
+            let light = light(at);
+            let paint = [color[0], color[1], color[2]].map(|it| it * light);
+            self.point(at, place.rotation * Vec3::from(*normal), paint);
+        }
+        self.order.extend(part.order.iter().map(|it| start + it));
     }
 
     pub fn mesh(self) -> Mesh {
@@ -147,7 +149,7 @@ pub fn chance(x: i32, z: i32, salt: u32) -> f32 {
 }
 
 /// Soft hills and patches from 0 to 1. With a `round` it repeats after that many steps along x.
-fn soft(x: f32, z: f32, salt: u32, round: Option<i32>) -> f32 {
+pub fn soft(x: f32, z: f32, salt: u32, round: Option<i32>) -> f32 {
     let (left, top) = (x.floor(), z.floor());
     let ease = |part: f32| part * part * (3. - 2. * part);
     let (across, down) = (ease(x - left), ease(z - top));
@@ -352,59 +354,36 @@ pub fn river(x: i32) -> i32 {
 }
 
 /// One stretch of the map behind the menu. Copies fit together along x.
-pub fn stretch() -> Mesh {
+pub fn stretch(land: &Land) -> Mesh {
     let mut shape = Shape::default();
-    let side_road = |x: i32, z: i32| (x == 12 && z > ROAD) || (x == 37 && z < ROAD && z > -5);
+    let near = |x: i32, z: i32, salt, size: f32| {
+        let round = Some(ROUND / size as i32);
+        soft(x as f32 / size, z as f32 / size, salt, round)
+    };
+    let look = |x: i32, z: i32| {
+        let x = x.rem_euclid(ROUND);
+        let bank = (z - river(x)).abs();
+        let road = z == ROAD || (x == 12 && z > ROAD) || (x == 37 && z < ROAD);
+        // Open ground where the column drives and the lines fight.
+        let open = bank <= 5 || (z - ROAD).abs() <= 1;
+        let village = (x - 14).abs() <= 3 && (5..10).contains(&z);
+        Some(match () {
+            () if road && bank <= 1 => BRIDGE,
+            () if bank <= 1 => WATER,
+            () if road => "Road",
+            () if near(x, z, 20, 8.) > 0.62 => "Desert",
+            () if open => "Plains",
+            () if village && chance(x, z, 21) < 0.7 => "Urban",
+            () if near(x, z, 24, 6.) > 0.52 => "Forest",
+            () if near(x, z, 25, 6.) > 0.66 => "Hill",
+            () => "Plains",
+        })
+    };
     for z in -DEEP..DEEP {
         for x in 0..ROUND {
-            let (fx, fz) = (x as f32, z as f32);
-            let near =
-                |salt, size: f32| soft(fx / size, fz / size, salt, Some(ROUND / size as i32));
-            let wet = (z - river(x)).abs() <= 1;
-            let shore = (z - river(x)).abs() == 2;
-            let light = 0.9 + 0.05 * ((x * 7 + z * 13).rem_euclid(5)) as f32;
-            let dry = near(20, 8.) > 0.62;
-            let paint = match () {
-                () if wet => WATER,
-                () if shore => BEACH.map(|part| part * 0.8),
-                () if dry => DESERT.map(|part| part * 0.85),
-                () => PLAINS,
-            };
-            // A narrow gap shows the dark underneath as a grid.
-            shape.flat(fx, fz, (0.487, 0.487), 0., paint.map(|part| part * light));
-            let road = z == ROAD || side_road(x, z);
-            if road {
-                let along = z == ROAD;
-                let half = if along { (0.5, 0.3) } else { (0.3, 0.5) };
-                shape.flat(fx, fz, half, 0.006, ASPHALT);
-                let dash = if along { (0.2, 0.018) } else { (0.018, 0.2) };
-                shape.flat(fx, fz, dash, 0.01, LINE);
-            }
-            if wet || shore || road || (z - ROAD).abs() <= 1 || (z - river(x)).abs() <= 5 {
-                continue;
-            }
-            let village = (x - 14).abs() <= 3 && (5..10).contains(&z);
-            if village {
-                if chance(x, z, 21) < 0.6 {
-                    let tall = 0.16 + 0.22 * chance(x, z, 22);
-                    let half = Vec3::new(0.26, tall, 0.2 + 0.1 * chance(x, z, 23));
-                    let wall = [0.46, 0.42, 0.35];
-                    shape.cuboid(Vec3::new(fx, tall, fz), half, wall);
-                    let roof = Vec3::new(half.x + 0.04, 0.03, half.z + 0.04);
-                    shape.cuboid(Vec3::new(fx, tall * 2., fz), roof, [0.3, 0.12, 0.07]);
-                }
-            } else if near(24, 6.) > 0.48 && !dry {
-                for tree in 0..3 {
-                    let push = |salt| chance(x, z, salt + tree) * 0.8 - 0.4;
-                    let at = Vec3::new(fx + push(30), 0., fz + push(40));
-                    shape.tree(at, 0.7 + 0.4 * chance(x, z, 50 + tree), 1.);
-                }
-            }
+            land.tile(&mut shape, (x, z), &look);
         }
     }
-    let (wide, deep) = (ROUND as f32, DEEP as f32);
-    let dark = [0.05, 0.06, 0.04];
-    shape.flat(wide / 2. - 0.5, -0.5, (wide / 2., deep), -0.01, dark);
     shape.mesh()
 }
 

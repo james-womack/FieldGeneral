@@ -64,6 +64,8 @@ pub struct Settings {
     /// In percent, apart from the board (12.41).
     pub text_size: u32,
     pub fullscreen: bool,
+    /// Whether the timeline shows pictures of units beside their names.
+    pub portraits: bool,
     /// Whether the map behind the menus scrolls. Without it everything there stands still.
     pub moving_menu: bool,
     /// Whether the pointer moves the map at the edge of the window.
@@ -87,6 +89,7 @@ impl Default for Settings {
             speed: Speed::Normal,
             text_size: 100,
             fullscreen: false,
+            portraits: true,
             moving_menu: true,
             edge_scroll: true,
             names: ["Player 1".into(), "Player 2".into()],

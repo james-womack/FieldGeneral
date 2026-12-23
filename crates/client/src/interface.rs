@@ -38,6 +38,7 @@ use crate::{
     input::{Action, OnPad, Pressed, key},
     menu::{Choice, Line, Menu, Page, speed_name},
     playback::{PAUSE, PAUSE_BUTTON},
+    portrait::{Portraits, land_under},
     settings::{Settings, Speed},
     text::{Text as Words, fill},
     title::Logo,
@@ -154,7 +155,7 @@ pub fn setup(
         Panel::Notes,
         Node {
             position_type: PositionType::Absolute,
-            top: px(96),
+            top: px(112),
             right: px(8),
             max_width: px(300),
             flex_direction: FlexDirection::Column,
@@ -224,7 +225,7 @@ pub fn setup(
         round,
         UiTransform::default(),
         BackgroundColor(PANEL),
-        BorderColor::all(EDGE),
+        BorderColor::all(WARM),
         Pickable::IGNORE,
         children![(needle, Pickable::IGNORE, children![arrow, letter])],
     ));
@@ -790,44 +791,169 @@ impl Pen<'_> {
     }
 
     fn button(&self, parts: &mut Parts, text: &str, action: Option<Action>, strong: bool) {
-        let size = if strong { 18. } else { 15. };
-        let node = (
-            Node {
-                padding: UiRect::axes(px(size * 0.8), px(size * 0.4)),
-                border: UiRect::all(px(1)),
-                border_radius: BorderRadius::all(px(ROUND)),
-                column_gap: px(8),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            BorderColor::all(if strong { WARM } else { EDGE }),
-        );
-        let color = if action.is_some() { WHITE } else { FAINT };
+        let size = if strong { 18. } else { 14. };
+        let node = Node {
+            padding: UiRect::axes(px(size * 0.7), px(size * 0.42)),
+            border: UiRect::new(px(4), px(1), px(1), px(1)),
+            border_radius: BorderRadius::all(px(ROUND)),
+            column_gap: px(8),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        };
+        let (color, soft) = match (&action, strong) {
+            (None, _) => (FAINT, FAINT),
+            (_, true) => (INK, Color::srgb(0.3, 0.21, 0.05)),
+            _ => (WHITE, SOFT),
+        };
         let hint = action.and_then(|action| key(action, self.art.pad));
         let label = |parts: &mut Parts| {
-            self.bold(parts, text, size, color);
+            self.stencil(parts, text, size, color);
             if let Some(hint) = hint {
-                self.write(
-                    parts,
-                    &fill(&self.words.words.key_note, &[&hint]),
-                    size - 3.,
-                    SOFT,
-                );
+                let hint = fill(&self.words.words.key_note, &[&hint]);
+                self.write(parts, &hint, size - 2., soft);
             }
         };
         match action {
-            Some(action) => parts.spawn((
-                node,
-                Button,
-                ActivateOnPress,
-                Hovered::default(),
-                Does(action),
-                BackgroundColor(BUTTON),
-            )),
-            None => parts.spawn((node, BackgroundColor(OFF))),
+            Some(action) => {
+                let mut button = parts.spawn((
+                    node,
+                    Button,
+                    ActivateOnPress,
+                    Hovered::default(),
+                    Does(action),
+                    BackgroundColor(if strong { MAIN[0] } else { BUTTON }),
+                    BorderColor::all(if strong { WHITE } else { WARM }),
+                ));
+                if strong {
+                    button.insert(Main);
+                }
+                button.with_children(label);
+            }
+            None => {
+                let still = (node, BackgroundColor(OFF), BorderColor::all(EDGE));
+                parts.spawn(still).with_children(label);
+            }
         }
-        .with_children(label);
     }
+
+    /// A picture on its team's color.
+    fn portrait(
+        &self,
+        parts: &mut Parts,
+        picture: &Option<Handle<Image>>,
+        side: Option<Side>,
+        size: f32,
+    ) {
+        let color = side.map_or(Color::srgb(0.45, 0.46, 0.46), shade);
+        let back = LinearGradient::to_bottom(vec![
+            ColorStop::auto(color.mix(&Color::BLACK, 0.4)),
+            ColorStop::auto(color.mix(&Color::BLACK, 0.05)),
+        ]);
+        let node = Node {
+            width: px(size),
+            height: px(size),
+            flex_shrink: 0.,
+            border_radius: BorderRadius::all(px(ROUND)),
+            overflow: Overflow::clip(),
+            ..default()
+        };
+        parts
+            .spawn((node, BackgroundGradient::from(back), Pickable::IGNORE))
+            .with_children(|parts| {
+                if let Some(picture) = picture {
+                    let whole = Node {
+                        width: percent_of(100.),
+                        height: percent_of(100.),
+                        ..default()
+                    };
+                    let picture = ImageNode::new(picture.clone());
+                    parts.spawn((picture, whole, Pickable::IGNORE));
+                }
+            });
+    }
+
+    /// How much health is left of the whole width.
+    fn health_bar(&self, parts: &mut Parts, percent: u32, wide: Val, high: f32) {
+        let frame = Node {
+            width: wide,
+            height: px(high),
+            padding: UiRect::all(px(1)),
+            ..default()
+        };
+        let back = BackgroundColor(Color::srgb(0.03, 0.035, 0.025));
+        let fill = Node {
+            width: percent_of(percent as f32),
+            height: percent_of(100.),
+            ..default()
+        };
+        parts.spawn((
+            frame,
+            back,
+            Pickable::IGNORE,
+            children![(
+                fill,
+                BackgroundColor(health_color(percent)),
+                Pickable::IGNORE
+            )],
+        ));
+    }
+
+    /// One field of the table on a unit card.
+    fn stat(&self, parts: &mut Parts, stat: &Stat, tight: bool) {
+        let cell = Node {
+            min_width: px(if tight { 60 } else { 96 }),
+            flex_grow: 1.,
+            flex_direction: if tight {
+                FlexDirection::Row
+            } else {
+                FlexDirection::Column
+            },
+            align_items: if tight {
+                AlignItems::Center
+            } else {
+                AlignItems::Start
+            },
+            column_gap: px(6),
+            padding: UiRect::axes(px(if tight { 6 } else { 9 }), px(if tight { 0 } else { 3 })),
+            border: UiRect::left(px(2)),
+            ..default()
+        };
+        let edge = BorderColor::all(EDGE);
+        parts
+            .spawn((cell, BackgroundColor(BUTTON), edge, Pickable::IGNORE))
+            .with_children(|parts| {
+                self.write(parts, &stat.name, 12., SOFT);
+                let row = Node {
+                    column_gap: px(7),
+                    align_items: AlignItems::Center,
+                    ..default()
+                };
+                parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+                    self.bold(parts, &stat.value, if tight { 13. } else { 16. }, WHITE);
+                    for index in 0..stat.pips.1.min(6) {
+                        let left = index < stat.pips.0;
+                        let pip = Node {
+                            width: px(9),
+                            height: px(9),
+                            border: UiRect::all(px(1)),
+                            ..default()
+                        };
+                        let color = if left { WARM } else { Color::NONE };
+                        let edge = BorderColor::all(if left { WARM } else { FAINT });
+                        parts.spawn((pip, BackgroundColor(color), edge, Pickable::IGNORE));
+                    }
+                });
+            });
+    }
+}
+
+/// A field with its name and value. AP also shows as marks, left and in all.
+#[derive(Clone, Default, PartialEq)]
+struct Stat {
+    name: String,
+    value: String,
+    pips: (u32, u32),
 }
 
 /// Warning stripes along the top and the bottom of a covered screen. They are the same for
@@ -876,11 +1002,33 @@ fn stripes() -> Image {
     )
 }
 
+/// Amber along the top, as on the menus.
+fn trim() -> BorderColor {
+    BorderColor {
+        top: WARM,
+        ..BorderColor::all(EDGE)
+    }
+}
+
+/// Shorter and warmer as health falls. The number beside it says the same.
+fn health_color(percent: u32) -> Color {
+    match percent {
+        61.. => Color::srgb(0.45, 0.78, 0.27),
+        31..=60 => WARM,
+        _ => Color::srgb(0.93, 0.27, 0.18),
+    }
+}
+
+/// Whether little fits on the screen, such as with large text in a small window.
+fn tight(window: &Window, scale: &UiScale) -> bool {
+    window.height() / scale.0 < 480.
+}
+
 fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
     (
         Node {
             padding: UiRect::axes(px(12), px(8)),
-            border: UiRect::all(px(1)),
+            border: UiRect::new(px(1), px(1), px(3), px(1)),
             border_radius: BorderRadius::all(px(ROUND)),
             flex_direction: if column {
                 FlexDirection::Column
@@ -897,7 +1045,7 @@ fn panel(column: bool) -> (Node, BackgroundColor, BorderColor) {
             ..default()
         },
         BackgroundColor(PANEL),
-        BorderColor::all(EDGE),
+        trim(),
     )
 }
 
@@ -936,7 +1084,15 @@ pub struct Stack {
     side: Option<Side>,
     first: Name,
     open: bool,
-    members: Vec<(Name, Kind, bool)>,
+    members: Vec<Member>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Member {
+    actor: Name,
+    kind: Kind,
+    chosen: bool,
+    picture: Option<Handle<Image>>,
 }
 
 /// The timeline, from next to later (12.10).
@@ -948,7 +1104,9 @@ pub fn top(
     mut commands: Commands,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
-    mut last: Local<Last<(Vec<Stack>, f32)>>,
+    settings: Res<Settings>,
+    portraits: Res<Portraits>,
+    mut last: Local<Last<(Vec<Stack>, f32, bool)>>,
 ) {
     let mut stacks = Vec::new();
     if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
@@ -974,7 +1132,19 @@ pub fn top(
                     .iter()
                     .filter_map(|entry| {
                         let chosen = screen.hand.selected == Some(entry.actor);
-                        Some((entry.actor, kind(entry.actor)?, chosen))
+                        let kind = kind(entry.actor)?;
+                        let side = side(info, Some(entry.owner));
+                        Some(Member {
+                            actor: entry.actor,
+                            kind,
+                            chosen,
+                            picture: portraits.of(
+                                kind,
+                                side,
+                                land_under(screen, entry.actor),
+                                &info.data,
+                            ),
+                        })
                     })
                     .collect(),
             });
@@ -986,7 +1156,7 @@ pub fn top(
     };
     let width = window.width() / scale.0;
     let room = (width - beside_timeline(width) - 16.).min(width * 0.75);
-    let now = (stacks, room);
+    let now = (stacks, room, settings.portraits && !tight(&window, &scale));
     rebuild(
         &art,
         &panels,
@@ -994,7 +1164,7 @@ pub fn top(
         Panel::Top,
         &mut last,
         now,
-        |parts, (stacks, room)| {
+        |parts, (stacks, room, pictures)| {
             if stacks.is_empty() {
                 return;
             }
@@ -1040,28 +1210,44 @@ pub fn top(
                                     let count = stack.members.len().to_string();
                                     pen.bold(parts, &count, 15., WHITE);
                                 });
-                            for (actor, kind, chosen) in stack.members.iter().filter(|_| stack.open)
-                            {
-                                parts
-                                    .spawn((
-                                        Button,
-                                        ActivateOnPress,
-                                        Hovered::default(),
-                                        Entry(*actor),
-                                        Does(Action::Select(*actor)),
-                                        Node {
-                                            padding: UiRect::axes(px(6), px(2)),
-                                            border: UiRect::all(px(1)),
-                                            border_radius: BorderRadius::all(px(4)),
-                                            ..default()
-                                        },
-                                        BorderColor::all(if *chosen { WARM } else { EDGE }),
-                                        BackgroundColor(BUTTON),
-                                    ))
-                                    .with_children(|parts| {
-                                        let name = kind_name(&words, *kind);
-                                        pen.write(parts, name, 14., WHITE);
-                                    });
+                            if !stack.open && *pictures {
+                                for member in stack.members.iter().take(3) {
+                                    pen.portrait(parts, &member.picture, stack.side, 26.);
+                                }
+                            }
+                            for member in stack.members.iter().filter(|_| stack.open) {
+                                let node = Node {
+                                    flex_direction: FlexDirection::Column,
+                                    align_items: AlignItems::Center,
+                                    row_gap: px(2),
+                                    min_width: px(if *pictures { 58 } else { 0 }),
+                                    padding: UiRect::axes(px(4), px(3)),
+                                    border: UiRect::all(px(2)),
+                                    border_radius: BorderRadius::all(px(ROUND)),
+                                    ..default()
+                                };
+                                let entry = (
+                                    node,
+                                    Button,
+                                    ActivateOnPress,
+                                    Hovered::default(),
+                                    Entry(member.actor),
+                                    Does(Action::Select(member.actor)),
+                                    BorderColor::all(if member.chosen { WARM } else { EDGE }),
+                                    BackgroundColor(if member.chosen { OVER } else { BUTTON }),
+                                );
+                                parts.spawn(entry).with_children(|parts| {
+                                    if *pictures {
+                                        pen.portrait(parts, &member.picture, stack.side, 38.);
+                                    }
+                                    let name = kind_name(&words, member.kind);
+                                    pen.write(
+                                        parts,
+                                        name,
+                                        if *pictures { 12. } else { 14. },
+                                        WHITE,
+                                    );
+                                });
                             }
                         });
                 }
@@ -1132,14 +1318,14 @@ pub fn timer(
                 return;
             };
             parts.spawn(panel(true)).with_children(|parts| {
-                pen.bold(parts, &now.state, 18., WHITE);
+                pen.stencil(parts, &now.state, 17., WARM);
                 if !now.time.is_empty() {
                     let color = match (now.low, now.running) {
                         (true, _) => ALARM,
                         (_, true) => WHITE,
                         _ => SOFT,
                     };
-                    pen.bold(parts, &now.time, 24., color);
+                    pen.stencil(parts, &now.time, 26., color);
                 }
                 if let Some(ticks) = &now.ticks {
                     pen.write(parts, ticks, 14., SOFT);
@@ -1191,7 +1377,7 @@ pub fn notes(
                 let (mut head, back, edge) = panel(false);
                 head.column_gap = px(12);
                 parts.spawn((head, back, edge)).with_children(|parts| {
-                    pen.bold(parts, &words.words.since_title, 15., WHITE);
+                    pen.stencil(parts, &words.words.since_title, 15., WARM);
                     let close = Some(Action::CloseSince);
                     pen.button(parts, &words.words.close, close, false);
                 });
@@ -1199,6 +1385,7 @@ pub fn notes(
             for (said, at, alarm) in notes {
                 let (mut node, back, _) = panel(false);
                 node.padding = UiRect::axes(px(10), px(5));
+                node.border = UiRect::new(px(4), px(1), px(1), px(1));
                 let edge = BorderColor::all(if *alarm { ALARM } else { EDGE });
                 let mut note = parts.spawn((node, back, edge));
                 if let Some((x, y)) = at {
@@ -1221,11 +1408,17 @@ pub struct Card {
     side: Option<Side>,
     title: String,
     owner: String,
-    lines: Vec<(String, bool)>,
+    picture: Option<Handle<Image>>,
+    /// In percent.
+    health: Option<u32>,
+    stats: Vec<Stat>,
+    /// What is special about it now.
+    lines: Vec<String>,
     /// The preview, with whether each line needs attention.
     preview: Vec<(String, bool)>,
-    /// Width there is for it.
+    /// Width there is for it, and whether it has to stay low.
     room: f32,
+    tight: bool,
     capture: bool,
     rest: Option<bool>,
     /// Continue or Skip, and whether it can be pressed yet.
@@ -1245,7 +1438,27 @@ fn points(value: Quarters) -> String {
     }
 }
 
-fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) -> Card {
+/// Health in percent of a unit in sight now. Fog hides it, also what it was when last seen (12.26).
+fn seen_health(screen: &Screen, data: &Data, actor: Name) -> Option<u32> {
+    let mut own = screen.known.own.iter();
+    let mut others = screen.known.others.iter();
+    let (kind, health) = match own.find(|it| it.actor == actor) {
+        Some(own) => (own.kind, own.health),
+        None => {
+            let other = others.find(|it| it.actor == actor && it.in_sight)?;
+            (other.kind, other.health)
+        }
+    };
+    Some(percent(health?, full_health(data, kind)?))
+}
+
+fn card_of(
+    screen: &Screen,
+    info: &Match,
+    words: &Words,
+    portraits: &Portraits,
+    pointed: Option<Name>,
+) -> Card {
     let text = &words.words;
     let data = &info.data;
     let view = &screen.known;
@@ -1265,22 +1478,28 @@ fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) 
         .entries
         .iter()
         .find(|entry| entry.actor == actor);
-    let mut lines = Vec::new();
+    let stat = |name: &str, value: String| Stat {
+        name: name.to_owned(),
+        value,
+        ..Stat::default()
+    };
+    let (mut lines, mut stats) = (Vec::new(), Vec::new());
     let (kind, owner);
     if let Some(own) = view.own.iter().find(|own| own.actor == actor) {
         (kind, owner) = (own.kind, Some(view.you));
-        if let (Some(health), Some(full)) = (own.health, full_health(data, own.kind)) {
-            lines.push((fill(&text.health, &[&percent(health, full)]), health < full));
-        }
         if let (Some(member), Kind::Unit(unit)) = (own.activation, own.kind) {
             let unit = data.unit_values(unit);
+            stats.push(Stat {
+                pips: (member.ap, unit.ap),
+                ..stat(&text.ap, fill(&text.of, &[&member.ap, &unit.ap]))
+            });
             let left = unit
                 .movement
                 .quarters()
                 .saturating_sub(member.used.quarters());
-            lines.push((fill(&text.ap, &[&member.ap, &unit.ap]), false));
             let left = points(Quarters::from_quarters(left));
-            lines.push((fill(&text.points, &[&left, &points(unit.movement)]), false));
+            let left = fill(&text.of, &[&left, &points(unit.movement)]);
+            stats.push(stat(&text.points, left));
             let state = if member.opening == Opening::Skipped {
                 Some(&text.skipped)
             } else if member.attacked {
@@ -1290,20 +1509,20 @@ fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) 
             } else {
                 None
             };
-            lines.extend(state.map(|state| (state.clone(), true)));
+            lines.extend(state.cloned());
         }
         if own.rest {
-            lines.push((text.resting.clone(), true));
+            lines.push(text.resting.clone());
         }
         // Once the second capture is ordered, this no longer applies.
         if own.capturing.is_some() && own.activation.is_none_or(|member| member.ap > 0) {
-            lines.push((text.capture_half.clone(), true));
+            lines.push(text.capture_half.clone());
         }
         let mut frozen = screen.forecast.frozen.iter();
         if let Some((_, left)) = frozen.find(|(it, _)| *it == actor) {
-            lines.push((fill(&text.frozen, &[left]), true));
+            lines.push(fill(&text.frozen, &[left]));
         } else if own.suspended {
-            lines.push((text.occupied.clone(), true));
+            lines.push(text.occupied.clone());
         }
         if screen.ready() && own.activation.is_some() && own.kind != Kind::Hq {
             card.rest = Some(own.rest);
@@ -1313,34 +1532,33 @@ fn card_of(screen: &Screen, info: &Match, words: &Words, pointed: Option<Name>) 
     } else if let Some(other) = view.others.iter().find(|other| other.actor == actor) {
         (kind, owner) = (other.kind, other.owner);
         if !other.in_sight {
-            lines.push((text.last_seen.clone(), true));
-        }
-        if let (Some(health), Some(full)) = (other.health, full_health(data, other.kind)) {
-            lines.push((fill(&text.health, &[&percent(health, full)]), false));
+            lines.push(text.last_seen.clone());
         }
     } else {
         return card;
     }
     if let Some(entry) = entry {
-        lines.push((fill(&text.remaining, &[&entry.remaining]), false));
-        lines.push((fill(&text.speed, &[&entry.speed]), false));
+        stats.push(stat(&text.speed, entry.speed.to_string()));
+        stats.push(stat(&text.remaining, entry.remaining.to_string()));
     }
     if let Kind::Unit(unit) = kind {
         let unit = data.unit_values(unit);
-        lines.push((fill(&text.sight, &[&unit.sight]), false));
+        stats.push(stat(&text.sight, unit.sight.to_string()));
         for &weapon in &unit.weapons {
             let weapon = data.weapon(weapon);
             let name = &words.names.damage_types[weapon.damage_type.0];
-            let line = fill(&text.weapon, &[name, &weapon.range.min, &weapon.range.max]);
-            lines.push((line, false));
+            let range = fill(&text.span, &[&weapon.range.min, &weapon.range.max]);
+            stats.push(stat(&fill(&text.weapon_range, &[name]), range));
         }
     }
+    card.health = seen_health(screen, data, actor);
+    card.picture = portraits.of(kind, side(info, owner), land_under(screen, actor), data);
     card.side = side(info, owner);
     card.title = kind_name(words, kind).to_owned();
     card.owner = owner.map_or(text.neutral.clone(), |owner| {
         info.players[owner.index()].name.clone()
     });
-    card.lines = lines;
+    (card.lines, card.stats) = (lines, stats);
     if screen.ready() && pointed.is_none() {
         card.preview = preview_lines(screen, data, words);
         let found = screen.hand.preview(data, view);
@@ -1435,6 +1653,7 @@ pub fn card(
     entries: Query<(&Entry, &Hovered)>,
     focus: Res<Focus>,
     settings: Res<Settings>,
+    portraits: Res<Portraits>,
     mut commands: Commands,
     window: Single<&Window, With<PrimaryWindow>>,
     scale: Res<UiScale>,
@@ -1448,12 +1667,13 @@ pub fn card(
     let hovered = entries.iter().find(|(_, hovered)| hovered.0);
     let pointed = hovered.map(|(entry, _)| entry.0).or(focused);
     let mut now = match (&desk.screen, &desk.info) {
-        (Some(screen), Some(info)) => card_of(screen, info, &words, pointed),
+        (Some(screen), Some(info)) => card_of(screen, info, &words, &portraits, pointed),
         _ => Card::default(),
     };
     let width = window.width() / scale.0;
     let (left, right, _) = beside(width);
     now.room = width - left - right;
+    now.tight = tight(&window, &scale);
     now.speed = matches!(now.go_on, Some((false, _))).then_some(settings.speed);
     now.waypoint &= art.pad;
     let text = &words.words;
@@ -1505,47 +1725,63 @@ pub fn card(
                         });
                     }
                     let (mut node, back, edge) = panel(false);
-                    node.column_gap = px(16);
+                    node.column_gap = px(14);
                     parts.spawn((node, back, edge)).with_children(|parts| {
-                        parts
-                            .spawn((
-                                Node {
-                                    column_gap: px(8),
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|parts| {
-                                pen.emblem(parts, now.side, 26.);
-                                parts
-                                    .spawn((
-                                        Node {
-                                            flex_direction: FlexDirection::Column,
-                                            ..default()
-                                        },
-                                        Pickable::IGNORE,
-                                    ))
-                                    .with_children(|parts| {
-                                        pen.bold(parts, &now.title, 19., WHITE);
-                                        pen.write(parts, &now.owner, 13., SOFT);
-                                    });
-                            });
-                        let grid = Node {
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: px(16),
-                            row_gap: px(2),
-                            // The name, the buttons and the gaps need the rest.
-                            max_width: px((now.room - 270.).clamp(140., 430.)),
+                        // Narrow windows need the room for the numbers.
+                        let wide = now.room > 620. && !now.tight;
+                        if wide {
+                            pen.portrait(parts, &now.picture, now.side, 92.);
+                        }
+                        let middle = Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: px(5),
+                            // The picture, the buttons and the gaps need the rest.
+                            width: px((now.room - if wide { 290. } else { 170. }).clamp(200., 440.)),
                             ..default()
                         };
-                        parts
-                            .spawn((grid, Pickable::IGNORE))
-                            .with_children(|parts| {
-                                for (line, strong) in &now.lines {
-                                    pen.write(parts, line, 14., if *strong { WARM } else { WHITE });
+                        parts.spawn((middle, Pickable::IGNORE)).with_children(|parts| {
+                            let row = Node {
+                                column_gap: px(8),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            };
+                            let head = Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                ..row.clone()
+                            };
+                            parts.spawn((head, Pickable::IGNORE)).with_children(|parts| {
+                                pen.emblem(parts, now.side, 20.);
+                                pen.stencil(parts, &now.title, 20., WHITE);
+                                pen.write(parts, &now.owner, 13., SOFT);
+                                for line in &now.lines {
+                                    pen.bold(parts, line, 14., WARM);
                                 }
                             });
+                            if let Some(health) = now.health {
+                                parts.spawn((row, Pickable::IGNORE)).with_children(|parts| {
+                                    pen.write(parts, &text.health, 13., SOFT);
+                                    let rest = Node {
+                                        flex_grow: 1.,
+                                        ..default()
+                                    };
+                                    parts.spawn((rest, Pickable::IGNORE)).with_children(|parts| {
+                                        pen.health_bar(parts, health, percent_of(100.), 12.);
+                                    });
+                                    pen.bold(parts, &format!("{health}%"), 15., WHITE);
+                                });
+                            }
+                            let table = Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: px(3),
+                                row_gap: px(3),
+                                ..default()
+                            };
+                            parts.spawn((table, Pickable::IGNORE)).with_children(|parts| {
+                                for stat in &now.stats {
+                                    pen.stat(parts, stat, now.tight);
+                                }
+                            });
+                        });
                         if now.waypoint {
                             pen.button(parts, &text.waypoint, Some(Action::Waypoint), false);
                         }
@@ -1604,7 +1840,7 @@ pub fn corner(
             };
             if !now.list.is_empty() {
                 parts.spawn(panel(true)).with_children(|parts| {
-                    pen.bold(parts, &text.undo_list, 15., SOFT);
+                    pen.stencil(parts, &text.undo_list, 15., WARM);
                     for (number, line, free) in &now.list {
                         let action = free.then_some(Action::UndoOne(*number));
                         pen.button(parts, line, action, false);
@@ -1771,6 +2007,8 @@ pub fn cover(
 
 #[derive(Clone, PartialEq)]
 pub struct Mark {
+    /// In percent, as a bar.
+    health: Option<u32>,
     side: Option<Side>,
     lines: Vec<String>,
     marker: bool,
@@ -1794,10 +2032,12 @@ pub fn labels(
     if let (Some(screen), Some(info)) = (&desk.screen, &desk.info) {
         for (&actor, piece) in &screen.play.pieces {
             let mut lines = Vec::new();
-            if let (Some(health), Some(full)) = (piece.health, full_health(&info.data, piece.kind))
-                && health < full
-            {
-                lines.push(format!("{}%", percent(health, full)));
+            // A unit in the fog hides its health, also what it was when last seen (12.26).
+            let health = piece.health.filter(|_| !piece.marker);
+            let health = health.zip(full_health(&info.data, piece.kind));
+            let health = health.map(|(health, full)| percent(health, full));
+            if let Some(health) = health.filter(|&health| health < 100) {
+                lines.push(format!("{health}%"));
             }
             if piece.marker && piece.kind != Kind::Hq {
                 lines.push(kind_name(&words, piece.kind).to_owned());
@@ -1822,6 +2062,7 @@ pub fn labels(
                     side: side(info, piece.owner),
                     lines,
                     marker: piece.marker,
+                    health,
                 };
                 wanted.insert(actor, (mark, place / scale.0));
             }
@@ -1862,7 +2103,7 @@ pub fn labels(
             border_radius: BorderRadius::all(px(5)),
             ..default()
         };
-        let back = if mark.lines.is_empty() {
+        let back = if mark.lines.is_empty() && mark.health.is_none() {
             Color::NONE
         } else {
             PANEL.with_alpha(0.7)
@@ -1874,6 +2115,9 @@ pub fn labels(
                     .spawn((pill, BackgroundColor(back), Pickable::IGNORE))
                     .with_children(|parts| {
                         pen.emblem(parts, mark.side, 13.);
+                        if let Some(health) = mark.health {
+                            pen.health_bar(parts, health, px(40), 8.);
+                        }
                         if !mark.lines.is_empty() {
                             let color = if mark.marker { SOFT } else { WHITE };
                             pen.bold(parts, &mark.lines.join("\n"), 12., color);
