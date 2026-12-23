@@ -9,6 +9,7 @@
 | Corners | Reverse all diagonals with zero, one or two solid flanks. Compare bank, cliff and mountain, then layered partial corners. Check sight, damage preview and avoidance of diagonal shots. |
 | Forest | Approach a concealed occupant diagonally then orthogonally with a farther visible unit. Test marker persistence. Shoot through up to two trees with and without a scout. Compare overwatch, direct and indirect fire, target cover and long-range viability. |
 | Scouting | Sight 4 from +3 to −3 reaches 10, reverse reaches 1. Test just inside and outside both limits. Compare routes and lookout dominance. |
+| Scout vehicles | Humvee and Armored Personnel Carrier [see 5](../rules/roster.md#sight), other ground vehicles at most 4. Watch whether they replace the Sniper as a lookout, whether 50 more is a fair price, and whether players still escort them. |
 | Clearance | Raise sight and shots across two forests and mountains to respective thresholds. Keep scout vision. Reverse a sloped forest crossing from 1.5 to 0.5 clearance, then lower midpoint. Check prediction and high-ground dominance. |
 | Elevated corners | Mountains at 0 and +1 flank a corner. Shots at +1/+2/+3 should block, incur partial cover, then clear. Reverse direction. |
 

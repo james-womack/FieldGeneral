@@ -14,8 +14,8 @@
 | Barracks | Rocket Man | Advanced | Strong against armor, weak against foot |
 | Barracks | Sniper | Advanced | Long range and sight against foot. Fragile, little effect on vehicles |
 | Barracks | Mortar | Advanced | Short-range artillery, effective against foot and ground vehicles. As fragile as the Sniper |
-| Factory | Humvee | Basic | Carries one foot unit and gives light support. Vulnerable without escort |
-| Factory | Armored Personnel Carrier | Advanced | Carries two foot units and gives support. Vulnerable without escort |
+| Factory | Humvee | Basic | Fast scout. Carries one foot unit and gives light support. Vulnerable without escort |
+| Factory | Armored Personnel Carrier | Advanced | Tougher scout. Carries two foot units and gives support. Vulnerable without escort |
 | Factory | Tank | Basic | Direct-fire armor |
 | Factory | Battle Tank | Advanced | Tougher Tank |
 | Factory | Artillery | Basic | Indirect fire, vulnerable up close |
@@ -25,7 +25,7 @@
 | Factory | L2L Rockets | Basic | Wide-area rocket barrage |
 | Factory | Long-range L2L Rockets | Advanced | Longer-range barrage |
 
-**8.12** Humvee and Armored Personnel Carrier added. See their [transport rules](transport.md#ground-transports).
+**8.12** Humvee and Armored Personnel Carrier added. See their [transport rules](transport.md#ground-transports). **Revision at stage 3** Both also scout, with more [sight](#sight) than any other ground vehicle. For that they [cost](#prices-supply-and-build-time) 50 more, and their weak guns and armor stay.
 
 Any [foot unit](buildings.md#capture) can capture. Rockets differ from Artillery through blast, damage and range, since [damage is deterministic](combat.md#damage). When tuning stats, keep that separation and keep Mortar from replacing Rocket Man, Machine Gunner or Artillery.
 
@@ -120,8 +120,8 @@ All produced at the [Naval yard](buildings.md#facilities).
 | Foot | Rocket Man | 3 | 1 |
 | Foot | Sniper | 5 | 2 |
 | Foot | Mortar | 2 | 1 |
-| Ground vehicle | Humvee | 4 | 2 |
-| Ground vehicle | Armored Personnel Carrier | 3 | 1 |
+| Ground vehicle | Humvee | 5 | 2 |
+| Ground vehicle | Armored Personnel Carrier | 5 | 2 |
 | Ground vehicle | Tank | 3 | 1 |
 | Ground vehicle | Battle Tank | 3 | 1 |
 | Ground vehicle | Artillery | 2 | 1 |
@@ -207,8 +207,8 @@ All produced at the [Naval yard](buildings.md#facilities).
 | Barracks | Rocket Man | 200 | 2 | 12 |
 | Barracks | Sniper | 250 | 2 | 12 |
 | Barracks | Mortar | 250 | 2 | 14 |
-| Factory | Humvee | 200 | 2 | 10 |
-| Factory | Armored Personnel Carrier | 350 | 3 | 16 |
+| Factory | Humvee | 250 | 2 | 10 |
+| Factory | Armored Personnel Carrier | 400 | 3 | 16 |
 | Factory | Tank | 400 | 4 | 16 |
 | Factory | Battle Tank | 700 | 6 | 24 |
 | Factory | Artillery | 400 | 4 | 18 |
