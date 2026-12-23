@@ -150,7 +150,7 @@ Effects follow the [player's view](client.md#audio) like everything else: an ene
 
 Requested after stage 2: the first voices sound robotic. The [list of voice lines](../../asset-src/audio/VOICE_LINES.md) has the words of each line and a link to its file.
 
-- **Speech** Try more natural voices or livelier delivery, with varied pace, pitch and emphasis. Compare a few of the same lines and let the owner pick before making all of them. Use only voices whose license allows a released game, and ask before a paid or outside service.
+- **Speech** Try more natural voices or livelier delivery, with varied pace, pitch and emphasis. **Requested 2026-12-23** Replace Piper with a better open speech model, such as one from Hugging Face, that runs on the owner's graphics card (Radeon, 24 GB). Keep the existing lines. This follows the units of stage 3. Compare a few of the same lines and let the owner pick before making all of them. Use only voices whose license allows a released game, and ask before a paid or outside service.
 - **Walkie-talkie** A light filter over every voice, the general and foot soldiers included: a narrower sound, a little grit and a short click or hiss at the ends. Do not go overboard. Where filter and clarity conflict, clarity wins.
 - **Clarity** Every word is understood at first hearing, also over music and effects. Check each file with speech recognition on this computer against its words, and remake or reword what it gets wrong. The owner decides by ear.
 - **List** Made again with the files, so words and links always match.
