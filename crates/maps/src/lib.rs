@@ -8,6 +8,7 @@ extern crate alloc;
 mod check;
 pub mod edit;
 mod file;
+pub mod random;
 
 pub use check::{Problem, Start, What, check, start};
 pub use file::{FORMAT, LARGEST, ReadError, read, write};

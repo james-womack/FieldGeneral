@@ -104,7 +104,8 @@ The owner starts play testing with this version, so it must be usable without he
 | HQs cannot train units before [production](#economy-and-buildings) | A seat without a unit is an error until then |
 | Two seats | Maps for 2 players until teams and more seats are built |
 | No supply, exits, elevation, water or bridges yet. All land can be crossed on foot, so every HQ can be reached | Their [errors](../rules/maps.md#validation) come with their stage |
-| Symmetry, stamps, versions, export and random maps | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
+| Symmetry, stamps, versions and export | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
+| Random maps | A first [generator](storage.md#random-maps) came here at the owner's request: two seats, turned by half, with switches for buildings and units. The result opens in the editor like any map, and there it is one step that can be undone. Water, bridges, sites and more seats come with their stages, the rest stays in [6c](#stage-6c--full-editor-and-random-maps) |
 
 ### Economy and buildings
 

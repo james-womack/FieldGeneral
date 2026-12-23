@@ -58,6 +58,8 @@ pub enum Edit {
         south: i16,
     },
     Rename(String),
+    /// Takes land, size, buildings and units of another map, such as a random one.
+    Replace(Map),
 }
 
 /// Why an edit did nothing.
@@ -318,6 +320,17 @@ fn change(map: &mut Map, edit: &Edit, data: &Data) -> Result<Vec<Removed>, Refus
                 return Err(Refusal::Name);
             }
             map.name = name.to_string();
+            Ok(Vec::new())
+        }
+        Edit::Replace(other) => {
+            *map = Map {
+                id: map.id.clone(),
+                version: map.version,
+                name: map.name.clone(),
+                maker: map.maker.clone(),
+                earlier: map.earlier.clone(),
+                ..other.clone()
+            };
             Ok(Vec::new())
         }
     }
