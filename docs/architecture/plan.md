@@ -95,14 +95,14 @@ The owner starts play testing with this version, so it must be usable without he
 4. **Playing own maps** Choose any map, own or built in, with a picture when creating a shared or network match. Test play returns to the editor with map and undo steps unchanged.
 5. **[Economy and buildings](#economy-and-buildings)** Money, construction, production and Radar.
 6. **[All units](#all-units)** The whole roster, with water, sonar, and a sea map and an air map.
-7. **Windows** Build, test and run everything so far.
+7. **Windows** Build, test and run everything so far. The only part left, after the owner's first play tests.
 8. **[Voices](#voices) and [music mix](#music-mix)** Make the voices less robotic and balance the instruments. This depends on no other part.
 
 | Decided by earlier stages | Effect here |
 | --- | --- |
 | The simulation knows HQ, Infantry and Tank, and since stage 3 all land | Only these can be played until [all units](#all-units) come. Show nothing in the palette that a match would refuse. Beach waits for water |
 | HQs cannot train units before [production](#economy-and-buildings) | A seat without a unit is an error until then |
-| Two seats | Maps for 2 players until teams and more seats are built |
+| Two seats | Two to eight since [up to eight players](#up-to-eight-players) |
 | No supply, exits, elevation, water or bridges yet. All land can be crossed on foot, so every HQ can be reached | Their [errors](../rules/maps.md#validation) come with their stage |
 | Symmetry, stamps, versions and export | Stay in [6c](#stage-6c--full-editor-and-random-maps) |
 | Random maps | A first [generator](storage.md#random-maps) came here at the owner's request: two, four, six or eight seats, turned by half or mirrored so all have the same, with switches for buildings and units. The result opens in the editor like any map, and there it is one step that can be undone. Water, bridges, sites and more seats come with their stages, the rest stays in [6c](#stage-6c--full-editor-and-random-maps) |
@@ -159,7 +159,8 @@ Effects follow the [player's view](client.md#audio) like everything else: an ene
 
 Requested after stage 2: the first voices sound robotic. The [list of voice lines](../../asset-src/audio/VOICE_LINES.md) has the words of each line and a link to its file.
 
-- **Speech** Try more natural voices or livelier delivery, with varied pace, pitch and emphasis. **Requested 2026-12-23** Replace Piper with a better open speech model, such as one from Hugging Face, that runs on the owner's graphics card (Radeon, 24 GB). Keep the existing lines. [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), Apache-2.0, is on trial: `llama serve` runs it on the Radeon through Vulkan, designs each speaker from a description and keeps that speaker for every line. [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) checks the words. Four versions of six lines wait for the owner's pick. Compare a few of the same lines and let the owner pick before making all of them. Use only voices whose license allows a released game, and ask before a paid or outside service.
+- **Speech** Try more natural voices or livelier delivery, with varied pace, pitch and emphasis. **Requested 2026-12-23** Replace Piper with a better open speech model, such as one from Hugging Face, that runs on the owner's graphics card (Radeon, 24 GB). Keep the existing lines. [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), Apache-2.0, makes them: `llama serve` runs it on the Radeon through Vulkan, designs each speaker from a description and keeps that speaker for every line. [Qwen3-ASR](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) checks the words. **Decided 2026-12-23** The owner prefers the new voices, wants none of the first ones kept, and left the cast to Claude: 14 speakers for units and one for the general. Use only voices whose license allows a released game, and ask before a paid or outside service.
+- **Done 2026-12-23** All 631 files are new, and none of Piper's is left. Speech recognition understood every file, alone and over a march. It only spells some differently (aye, aweigh, brake, hup) and cannot write down glug and bomb bay reliably. Eight lines were reworded because they were misheard. The owner still judges them by ear in a match.
 - **Walkie-talkie** A light filter over every voice, the general and foot soldiers included: a narrower sound, a little grit and a short click or hiss at the ends. Do not go overboard. Where filter and clarity conflict, clarity wins.
 - **Clarity** Every word is understood at first hearing, also over music and effects. Check each file with speech recognition on this computer against its words, and remake or reword what it gets wrong. The owner decides by ear.
 - **List** Made again with the files, so words and links always match.

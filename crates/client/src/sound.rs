@@ -90,23 +90,6 @@ const MANY: &[(&str, u32)] = &[
     ("move/jet", 2),
     ("move/rotor", 2),
     ("move/sea", 2),
-    ("voice/foot-select", 11),
-    ("voice/foot-move", 10),
-    ("voice/foot-attack", 10),
-    ("voice/foot-kill", 5),
-    ("voice/foot-capture", 4),
-    ("voice/armor-select", 11),
-    ("voice/armor-move", 10),
-    ("voice/armor-attack", 10),
-    ("voice/armor-kill", 5),
-    ("voice/air-select", 10),
-    ("voice/air-move", 10),
-    ("voice/air-attack", 10),
-    ("voice/air-kill", 5),
-    ("voice/sea-select", 10),
-    ("voice/sea-move", 10),
-    ("voice/sea-attack", 10),
-    ("voice/sea-kill", 5),
     ("voice/general-turn", 4),
     ("voice/general-loss", 3),
     ("voice/general-warning", 2),
@@ -115,6 +98,51 @@ const MANY: &[(&str, u32)] = &[
 ];
 /// Lines that only one kind of unit has.
 const OWN_LINES: u32 = 3;
+/// Everyone who speaks for units, with the units. A unit keeps one voice for all of its lines. The
+/// cast is written down in asset-src/audio/scripts/speakers.py.
+const SPEAKERS: [(&str, &[&str]); 14] = [
+    ("recruit", &["infantry", "mortar"]),
+    ("tinker", &["engineer", "rocket_man"]),
+    ("gunner", &["machine_gunner"]),
+    ("marksman", &["sniper"]),
+    ("tanker", &["tank", "battle_tank", "howitzer"]),
+    (
+        "driver",
+        &["humvee", "armored_personnel_carrier", "l2l_rockets"],
+    ),
+    (
+        "battery",
+        &[
+            "artillery",
+            "sam",
+            "anti_air_machine_gunner",
+            "long_range_l2l_rockets",
+        ],
+    ),
+    ("ace", &["fighter", "close_air_support", "bomber"]),
+    (
+        "wing",
+        &["stealth_fighter", "helicopter", "transport_copter"],
+    ),
+    (
+        "hauler",
+        &["strategic_bomber", "heavy_transport_copter", "awacs"],
+    ),
+    ("captain", &["battleship", "carrier", "heavy_lander"]),
+    ("officer", &["destroyer", "cruiser", "battle_cruiser"]),
+    ("diver", &["submarine", "missile_submarine"]),
+    ("sailor", &["gun_boat", "lander"]),
+];
+/// How many lines a speaker has for each occasion.
+const ON_FOOT: [(&str, u32); 5] = [
+    ("select", 11),
+    ("move", 10),
+    ("attack", 10),
+    ("kill", 5),
+    ("capture", 4),
+];
+const IN_VEHICLES: [(&str, u32); 4] = [("select", 11), ("move", 10), ("attack", 10), ("kill", 5)];
+const IN_CRAFT: [(&str, u32); 4] = [("select", 10), ("move", 10), ("attack", 10), ("kill", 5)];
 const MENU_MARCH: &str = "music/boots-and-brass";
 const MARCHES: [&str; 9] = [
     "music/long-road-home",
@@ -317,18 +345,33 @@ fn motion(unit: UnitId, data: &Data) -> &'static str {
     }
 }
 
-fn crew(unit: UnitId, data: &Data) -> &'static str {
-    match data.unit_values(unit).class {
-        MovementClass::Foot => "foot",
-        MovementClass::Tracked | MovementClass::Wheeled => "armor",
-        MovementClass::Air => "air",
-        MovementClass::Sea => "sea",
+/// Who speaks for a unit.
+fn speaker(unit: UnitId, data: &Data) -> &'static str {
+    let id = data.unit_values(unit).id.as_str();
+    let found = SPEAKERS.iter().find(|(_, units)| units.contains(&id));
+    found.expect("every unit has a speaker").0
+}
+
+/// The lines a speaker shares with others of the same branch.
+fn occasions(speaker: &str) -> &'static [(&'static str, u32)] {
+    match SPEAKERS.iter().position(|(name, _)| *name == speaker) {
+        Some(0..=3) => &ON_FOOT,
+        Some(4..=6) => &IN_VEHICLES,
+        Some(_) => &IN_CRAFT,
+        None => &[],
     }
 }
 
 fn count(key: &str) -> u32 {
     if key.starts_with("voice/unit-") {
         return OWN_LINES;
+    }
+    let shared = key.strip_prefix("voice/").and_then(|it| it.split_once('-'));
+    if let Some((speaker, what)) = shared {
+        let mut all = occasions(speaker).iter();
+        if let Some((_, count)) = all.find(|(name, _)| *name == what) {
+            return *count;
+        }
     }
     let found = MANY.iter().find(|(name, _)| *name == key);
     found.map_or(1, |(_, count)| *count)
@@ -467,14 +510,14 @@ impl Sounds {
         if self.quiet > 0. || talking && what == "select" {
             return;
         }
-        let crew = crew(unit, data);
+        let speaker = speaker(unit, data);
         // Only soldiers on foot capture.
-        let what = if what == "capture" && crew != "foot" {
+        let what = if what == "capture" && data.unit_values(unit).class != MovementClass::Foot {
             "move"
         } else {
             what
         };
-        let common = format!("voice/{crew}-{what}");
+        let common = format!("voice/{speaker}-{what}");
         let own = format!("voice/unit-{}", data.unit_values(unit).id);
         let keys: &[&str] = match what {
             "select" => &[&common, &own],
@@ -566,7 +609,14 @@ fn everything(data: &Data) -> Vec<String> {
     let many = MANY.iter().map(|(name, _)| (*name).to_owned());
     let single = [&alerts[..], &small, &menus, &steady, &music, &MARCHES].concat();
     let keys = single.into_iter().map(str::to_owned).chain(many);
-    keys.chain(units).flat_map(|key| files(&key)).collect()
+    let shared = SPEAKERS.iter().flat_map(|(speaker, _)| {
+        let all = occasions(speaker).iter();
+        all.map(move |(what, _)| format!("voice/{speaker}-{what}"))
+    });
+    keys.chain(units)
+        .chain(shared)
+        .flat_map(|key| files(&key))
+        .collect()
 }
 
 /// Whether anything but music and menus may be heard: not when opponents share this device, unless
@@ -989,6 +1039,19 @@ mod tests {
     }
 
     #[test]
+    fn units_speak_with_the_voice_that_was_made_for_them() {
+        let cast = include_str!("../../../asset-src/audio/scripts/speakers.py");
+        for (speaker, units) in SPEAKERS {
+            let start = cast.find(&format!("'{speaker}'")).expect(speaker);
+            let entry = cast[start..].lines().next().unwrap_or_default();
+            assert!(
+                entry.contains(&format!("'{}'", units.join(" "))),
+                "{speaker}"
+            );
+        }
+    }
+
+    #[test]
     fn every_sound_has_its_file_and_every_file_its_use() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/audio");
         let mut there = BTreeSet::new();
@@ -1009,9 +1072,9 @@ mod tests {
     fn every_unit_has_ten_lines_or_more_and_two_sounds_for_each_weapon() {
         let data = data();
         for (index, unit) in data.units.iter().enumerate() {
-            let crew = crew(UnitId(index), &data);
+            let speaker = speaker(UnitId(index), &data);
             for what in ["select", "move", "attack"] {
-                assert!(count(&format!("voice/{crew}-{what}")) >= 10);
+                assert!(count(&format!("voice/{speaker}-{what}")) >= 10);
             }
             assert!(count(motion(UnitId(index), &data)) >= 2, "{}", unit.id);
         }
@@ -1027,7 +1090,7 @@ mod tests {
     #[test]
     fn all_lines_come_before_one_comes_again() {
         let mut sounds = Sounds::default();
-        let keys = ["voice/armor-select", "voice/unit-tank"];
+        let keys = ["voice/tanker-select", "voice/unit-tank"];
         let mut last = String::new();
         for _ in 0..20 {
             let round: Vec<String> = (0..14).map(|_| sounds.pick(&keys)).collect();

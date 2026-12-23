@@ -1,554 +1,574 @@
 # Voice lines
 
-[Audio](README.md) · [Plan](../../docs/architecture/plan.md#voices) · 264 lines
+[Audio](README.md) · [Plan](../../docs/architecture/plan.md#voices) · 264 lines in 631 files
 
-Written by `python scripts/voices.py list` from the lines in [voices.py](scripts/voices.py). Change them there, not here.
+Written by `python scripts/voices.py list` from the lines in [voices.py](scripts/voices.py) and the cast in [speakers.py](scripts/speakers.py). Change them there, not here.
+
+## Speakers
+
+| Speaker | Speaks for | Voice |
+| --- | --- | --- |
+| [general](speakers/general.mp3) | the general | An older commanding officer, deep resonant authoritative voice, warm and proud, clear diction |
+| [recruit](speakers/recruit.mp3) | infantry, mortar | A young American soldier in his twenties, energetic and cheerful, natural conversational voice, speaking up outdoors |
+| [tinker](speakers/tinker.mp3) | engineer, rocket man | A scrappy young infantryman with a slightly raspy, warm voice, lively and joking, talking to a friend |
+| [gunner](speakers/gunner.mp3) | machine gunner | A huge man with a very deep, slow, rumbling bass voice, calm and good humored, relaxed natural speech |
+| [marksman](speakers/marksman.mp3) | sniper | A woman in her forties with a low, smoky alto voice, quiet, cool and dry, speaking softly and slowly, clear diction |
+| [tanker](speakers/tanker.mp3) | tank, battle tank, howitzer | A gruff middle-aged tank commander with a deep gravelly voice, confident and amused, relaxed natural speech |
+| [driver](speakers/driver.mp3) | humvee, armored personnel carrier, l2l rockets | A big hearty man with a low rough Southern American voice, jovial and loud, natural speech |
+| [battery](speakers/battery.mp3) | artillery, sam, anti air machine gunner, long range l2l rockets | A sharp woman artillery officer in her thirties, crisp confident voice, wry smile, clear diction, natural speech |
+| [ace](speakers/ace.mp3) | fighter, close air support, bomber | A cocky fighter pilot in his thirties, smooth relaxed baritone, playful grin in the voice, natural speech |
+| [wing](speakers/wing.mp3) | stealth fighter, helicopter, transport copter | A confident woman pilot in her thirties, bright clear voice, quick and witty, natural speech |
+| [hauler](speakers/hauler.mp3) | strategic bomber, heavy transport copter, awacs | A veteran airline captain in his fifties, calm warm deep voice, unhurried and laconic, natural speech |
+| [captain](speakers/captain.mp3) | battleship, carrier, heavy lander | An old sea captain with a deep, weathered, hoarse voice, hearty and theatrical, natural speech |
+| [officer](speakers/officer.mp3) | destroyer, cruiser, battle cruiser | A sturdy Scottish naval officer, warm low voice, spirited and dry humored, natural speech |
+| [diver](speakers/diver.mp3) | submarine, missile submarine | A submarine commander in his forties, hushed low close voice, calm and dry, clear diction, natural speech |
+| [sailor](speakers/sailor.mp3) | gun boat, lander | A cheerful young woman sailor, bold sunny voice, a bit cheeky, natural speech |
 
 ## Soldiers on foot — chosen
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [foot-select-1](../../assets/audio/voice/foot-select-1.ogg) | Sir, yes sir! |
-| [foot-select-2](../../assets/audio/voice/foot-select-2.ogg) | Reporting for duty! |
-| [foot-select-3](../../assets/audio/voice/foot-select-3.ogg) | My boots are killing me, sir! |
-| [foot-select-4](../../assets/audio/voice/foot-select-4.ogg) | Awaiting orders! |
-| [foot-select-5](../../assets/audio/voice/foot-select-5.ogg) | Who needs sleep anyway? |
-| [foot-select-6](../../assets/audio/voice/foot-select-6.ogg) | Locked, loaded, and slightly nervous! |
-| [foot-select-7](../../assets/audio/voice/foot-select-7.ogg) | Is it chow time yet? |
-| [foot-select-8](../../assets/audio/voice/foot-select-8.ogg) | Standing tall, sir! |
-| [foot-select-9](../../assets/audio/voice/foot-select-9.ogg) | Ready when you are, chief! |
-| [foot-select-10](../../assets/audio/voice/foot-select-10.ogg) | I wrote home about you, sir! |
-| [foot-select-11](../../assets/audio/voice/foot-select-11.ogg) | Point me at the trouble! |
+| Sir, yes sir! | [recruit](../../assets/audio/voice/recruit-select-1.ogg) · [tinker](../../assets/audio/voice/tinker-select-1.ogg) · [gunner](../../assets/audio/voice/gunner-select-1.ogg) · [marksman](../../assets/audio/voice/marksman-select-1.ogg) |
+| Reporting for duty! | [recruit](../../assets/audio/voice/recruit-select-2.ogg) · [tinker](../../assets/audio/voice/tinker-select-2.ogg) · [gunner](../../assets/audio/voice/gunner-select-2.ogg) · [marksman](../../assets/audio/voice/marksman-select-2.ogg) |
+| My boots are killing me, sir! | [recruit](../../assets/audio/voice/recruit-select-3.ogg) · [tinker](../../assets/audio/voice/tinker-select-3.ogg) · [gunner](../../assets/audio/voice/gunner-select-3.ogg) · [marksman](../../assets/audio/voice/marksman-select-3.ogg) |
+| Awaiting orders! | [recruit](../../assets/audio/voice/recruit-select-4.ogg) · [tinker](../../assets/audio/voice/tinker-select-4.ogg) · [gunner](../../assets/audio/voice/gunner-select-4.ogg) · [marksman](../../assets/audio/voice/marksman-select-4.ogg) |
+| Who needs sleep anyway? | [recruit](../../assets/audio/voice/recruit-select-5.ogg) · [tinker](../../assets/audio/voice/tinker-select-5.ogg) · [gunner](../../assets/audio/voice/gunner-select-5.ogg) · [marksman](../../assets/audio/voice/marksman-select-5.ogg) |
+| Locked, loaded, and slightly nervous! | [recruit](../../assets/audio/voice/recruit-select-6.ogg) · [tinker](../../assets/audio/voice/tinker-select-6.ogg) · [gunner](../../assets/audio/voice/gunner-select-6.ogg) · [marksman](../../assets/audio/voice/marksman-select-6.ogg) |
+| Is it chow time yet? | [recruit](../../assets/audio/voice/recruit-select-7.ogg) · [tinker](../../assets/audio/voice/tinker-select-7.ogg) · [gunner](../../assets/audio/voice/gunner-select-7.ogg) · [marksman](../../assets/audio/voice/marksman-select-7.ogg) |
+| Standing tall, sir! | [recruit](../../assets/audio/voice/recruit-select-8.ogg) · [tinker](../../assets/audio/voice/tinker-select-8.ogg) · [gunner](../../assets/audio/voice/gunner-select-8.ogg) · [marksman](../../assets/audio/voice/marksman-select-8.ogg) |
+| Ready when you are, chief! | [recruit](../../assets/audio/voice/recruit-select-9.ogg) · [tinker](../../assets/audio/voice/tinker-select-9.ogg) · [gunner](../../assets/audio/voice/gunner-select-9.ogg) · [marksman](../../assets/audio/voice/marksman-select-9.ogg) |
+| I wrote home about you, sir! | [recruit](../../assets/audio/voice/recruit-select-10.ogg) · [tinker](../../assets/audio/voice/tinker-select-10.ogg) · [gunner](../../assets/audio/voice/gunner-select-10.ogg) · [marksman](../../assets/audio/voice/marksman-select-10.ogg) |
+| Point me at the trouble! | [recruit](../../assets/audio/voice/recruit-select-11.ogg) · [tinker](../../assets/audio/voice/tinker-select-11.ogg) · [gunner](../../assets/audio/voice/gunner-select-11.ogg) · [marksman](../../assets/audio/voice/marksman-select-11.ogg) |
 
 ## Soldiers on foot — moving
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [foot-move-1](../../assets/audio/voice/foot-move-1.ogg) | Double time! |
-| [foot-move-2](../../assets/audio/voice/foot-move-2.ogg) | Move out! |
-| [foot-move-3](../../assets/audio/voice/foot-move-3.ogg) | Left, right, left, right! |
-| [foot-move-4](../../assets/audio/voice/foot-move-4.ogg) | On my way, sir! |
-| [foot-move-5](../../assets/audio/voice/foot-move-5.ogg) | More walking. Wonderful! |
-| [foot-move-6](../../assets/audio/voice/foot-move-6.ogg) | Keep your heads down! |
-| [foot-move-7](../../assets/audio/voice/foot-move-7.ogg) | Hup, two, three, four! |
-| [foot-move-8](../../assets/audio/voice/foot-move-8.ogg) | Last one there digs the latrine! |
-| [foot-move-9](../../assets/audio/voice/foot-move-9.ogg) | Boots on the ground! |
-| [foot-move-10](../../assets/audio/voice/foot-move-10.ogg) | Moving like the wind, sir! |
+| Double time! | [recruit](../../assets/audio/voice/recruit-move-1.ogg) · [tinker](../../assets/audio/voice/tinker-move-1.ogg) · [gunner](../../assets/audio/voice/gunner-move-1.ogg) · [marksman](../../assets/audio/voice/marksman-move-1.ogg) |
+| Move out! | [recruit](../../assets/audio/voice/recruit-move-2.ogg) · [tinker](../../assets/audio/voice/tinker-move-2.ogg) · [gunner](../../assets/audio/voice/gunner-move-2.ogg) · [marksman](../../assets/audio/voice/marksman-move-2.ogg) |
+| Left, right, left, right! | [recruit](../../assets/audio/voice/recruit-move-3.ogg) · [tinker](../../assets/audio/voice/tinker-move-3.ogg) · [gunner](../../assets/audio/voice/gunner-move-3.ogg) · [marksman](../../assets/audio/voice/marksman-move-3.ogg) |
+| On my way, sir! | [recruit](../../assets/audio/voice/recruit-move-4.ogg) · [tinker](../../assets/audio/voice/tinker-move-4.ogg) · [gunner](../../assets/audio/voice/gunner-move-4.ogg) · [marksman](../../assets/audio/voice/marksman-move-4.ogg) |
+| More walking. Wonderful! | [recruit](../../assets/audio/voice/recruit-move-5.ogg) · [tinker](../../assets/audio/voice/tinker-move-5.ogg) · [gunner](../../assets/audio/voice/gunner-move-5.ogg) · [marksman](../../assets/audio/voice/marksman-move-5.ogg) |
+| Keep your heads down! | [recruit](../../assets/audio/voice/recruit-move-6.ogg) · [tinker](../../assets/audio/voice/tinker-move-6.ogg) · [gunner](../../assets/audio/voice/gunner-move-6.ogg) · [marksman](../../assets/audio/voice/marksman-move-6.ogg) |
+| Hup, two, three, four! | [recruit](../../assets/audio/voice/recruit-move-7.ogg) · [tinker](../../assets/audio/voice/tinker-move-7.ogg) · [gunner](../../assets/audio/voice/gunner-move-7.ogg) · [marksman](../../assets/audio/voice/marksman-move-7.ogg) |
+| Last one there digs the latrine! | [recruit](../../assets/audio/voice/recruit-move-8.ogg) · [tinker](../../assets/audio/voice/tinker-move-8.ogg) · [gunner](../../assets/audio/voice/gunner-move-8.ogg) · [marksman](../../assets/audio/voice/marksman-move-8.ogg) |
+| Boots on the ground! | [recruit](../../assets/audio/voice/recruit-move-9.ogg) · [tinker](../../assets/audio/voice/tinker-move-9.ogg) · [gunner](../../assets/audio/voice/gunner-move-9.ogg) · [marksman](../../assets/audio/voice/marksman-move-9.ogg) |
+| Moving like the wind, sir! | [recruit](../../assets/audio/voice/recruit-move-10.ogg) · [tinker](../../assets/audio/voice/tinker-move-10.ogg) · [gunner](../../assets/audio/voice/gunner-move-10.ogg) · [marksman](../../assets/audio/voice/marksman-move-10.ogg) |
 
 ## Soldiers on foot — attacking
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [foot-attack-1](../../assets/audio/voice/foot-attack-1.ogg) | Let them have it! |
-| [foot-attack-2](../../assets/audio/voice/foot-attack-2.ogg) | Open fire! |
-| [foot-attack-3](../../assets/audio/voice/foot-attack-3.ogg) | This one is for the General! |
-| [foot-attack-4](../../assets/audio/voice/foot-attack-4.ogg) | Eat lead! |
-| [foot-attack-5](../../assets/audio/voice/foot-attack-5.ogg) | Give them everything! |
-| [foot-attack-6](../../assets/audio/voice/foot-attack-6.ogg) | You picked the wrong hill, pal! |
-| [foot-attack-7](../../assets/audio/voice/foot-attack-7.ogg) | Contact! Contact! |
-| [foot-attack-8](../../assets/audio/voice/foot-attack-8.ogg) | Time to go to work! |
-| [foot-attack-9](../../assets/audio/voice/foot-attack-9.ogg) | Knuckle sandwich, coming up! |
-| [foot-attack-10](../../assets/audio/voice/foot-attack-10.ogg) | Charge! |
+| Let them have it! | [recruit](../../assets/audio/voice/recruit-attack-1.ogg) · [tinker](../../assets/audio/voice/tinker-attack-1.ogg) · [gunner](../../assets/audio/voice/gunner-attack-1.ogg) · [marksman](../../assets/audio/voice/marksman-attack-1.ogg) |
+| Open fire! | [recruit](../../assets/audio/voice/recruit-attack-2.ogg) · [tinker](../../assets/audio/voice/tinker-attack-2.ogg) · [gunner](../../assets/audio/voice/gunner-attack-2.ogg) · [marksman](../../assets/audio/voice/marksman-attack-2.ogg) |
+| This one is for the General! | [recruit](../../assets/audio/voice/recruit-attack-3.ogg) · [tinker](../../assets/audio/voice/tinker-attack-3.ogg) · [gunner](../../assets/audio/voice/gunner-attack-3.ogg) · [marksman](../../assets/audio/voice/marksman-attack-3.ogg) |
+| Take that, and that! | [recruit](../../assets/audio/voice/recruit-attack-4.ogg) · [tinker](../../assets/audio/voice/tinker-attack-4.ogg) · [gunner](../../assets/audio/voice/gunner-attack-4.ogg) · [marksman](../../assets/audio/voice/marksman-attack-4.ogg) |
+| Give them everything! | [recruit](../../assets/audio/voice/recruit-attack-5.ogg) · [tinker](../../assets/audio/voice/tinker-attack-5.ogg) · [gunner](../../assets/audio/voice/gunner-attack-5.ogg) · [marksman](../../assets/audio/voice/marksman-attack-5.ogg) |
+| You picked the wrong hill, pal! | [recruit](../../assets/audio/voice/recruit-attack-6.ogg) · [tinker](../../assets/audio/voice/tinker-attack-6.ogg) · [gunner](../../assets/audio/voice/gunner-attack-6.ogg) · [marksman](../../assets/audio/voice/marksman-attack-6.ogg) |
+| Contact! Contact! | [recruit](../../assets/audio/voice/recruit-attack-7.ogg) · [tinker](../../assets/audio/voice/tinker-attack-7.ogg) · [gunner](../../assets/audio/voice/gunner-attack-7.ogg) · [marksman](../../assets/audio/voice/marksman-attack-7.ogg) |
+| Time to go to work! | [recruit](../../assets/audio/voice/recruit-attack-8.ogg) · [tinker](../../assets/audio/voice/tinker-attack-8.ogg) · [gunner](../../assets/audio/voice/gunner-attack-8.ogg) · [marksman](../../assets/audio/voice/marksman-attack-8.ogg) |
+| Knuckle sandwich, coming up! | [recruit](../../assets/audio/voice/recruit-attack-9.ogg) · [tinker](../../assets/audio/voice/tinker-attack-9.ogg) · [gunner](../../assets/audio/voice/gunner-attack-9.ogg) · [marksman](../../assets/audio/voice/marksman-attack-9.ogg) |
+| Charge! | [recruit](../../assets/audio/voice/recruit-attack-10.ogg) · [tinker](../../assets/audio/voice/tinker-attack-10.ogg) · [gunner](../../assets/audio/voice/gunner-attack-10.ogg) · [marksman](../../assets/audio/voice/marksman-attack-10.ogg) |
 
 ## Soldiers on foot — after a kill
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [foot-kill-1](../../assets/audio/voice/foot-kill-1.ogg) | That is one for the scrapbook! |
-| [foot-kill-2](../../assets/audio/voice/foot-kill-2.ogg) | Mama would be proud! |
-| [foot-kill-3](../../assets/audio/voice/foot-kill-3.ogg) | Scratch one bad guy! |
-| [foot-kill-4](../../assets/audio/voice/foot-kill-4.ogg) | And stay down! |
-| [foot-kill-5](../../assets/audio/voice/foot-kill-5.ogg) | Drinks are on me! |
+| That is one for the scrapbook! | [recruit](../../assets/audio/voice/recruit-kill-1.ogg) · [tinker](../../assets/audio/voice/tinker-kill-1.ogg) · [gunner](../../assets/audio/voice/gunner-kill-1.ogg) · [marksman](../../assets/audio/voice/marksman-kill-1.ogg) |
+| Mama would be proud! | [recruit](../../assets/audio/voice/recruit-kill-2.ogg) · [tinker](../../assets/audio/voice/tinker-kill-2.ogg) · [gunner](../../assets/audio/voice/gunner-kill-2.ogg) · [marksman](../../assets/audio/voice/marksman-kill-2.ogg) |
+| Scratch one bad guy! | [recruit](../../assets/audio/voice/recruit-kill-3.ogg) · [tinker](../../assets/audio/voice/tinker-kill-3.ogg) · [gunner](../../assets/audio/voice/gunner-kill-3.ogg) · [marksman](../../assets/audio/voice/marksman-kill-3.ogg) |
+| And stay down! | [recruit](../../assets/audio/voice/recruit-kill-4.ogg) · [tinker](../../assets/audio/voice/tinker-kill-4.ogg) · [gunner](../../assets/audio/voice/gunner-kill-4.ogg) · [marksman](../../assets/audio/voice/marksman-kill-4.ogg) |
+| Drinks are on me! | [recruit](../../assets/audio/voice/recruit-kill-5.ogg) · [tinker](../../assets/audio/voice/tinker-kill-5.ogg) · [gunner](../../assets/audio/voice/gunner-kill-5.ogg) · [marksman](../../assets/audio/voice/marksman-kill-5.ogg) |
 
 ## Soldiers on foot — capturing
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [foot-capture-1](../../assets/audio/voice/foot-capture-1.ogg) | Planting the flag, sir! |
-| [foot-capture-2](../../assets/audio/voice/foot-capture-2.ogg) | This place is ours now! |
-| [foot-capture-3](../../assets/audio/voice/foot-capture-3.ogg) | Nobody touch the coffee machine! |
-| [foot-capture-4](../../assets/audio/voice/foot-capture-4.ogg) | Knock knock, new management! |
+| Planting the flag, sir! | [recruit](../../assets/audio/voice/recruit-capture-1.ogg) · [tinker](../../assets/audio/voice/tinker-capture-1.ogg) · [gunner](../../assets/audio/voice/gunner-capture-1.ogg) · [marksman](../../assets/audio/voice/marksman-capture-1.ogg) |
+| This place is ours now! | [recruit](../../assets/audio/voice/recruit-capture-2.ogg) · [tinker](../../assets/audio/voice/tinker-capture-2.ogg) · [gunner](../../assets/audio/voice/gunner-capture-2.ogg) · [marksman](../../assets/audio/voice/marksman-capture-2.ogg) |
+| Nobody touch the coffee machine! | [recruit](../../assets/audio/voice/recruit-capture-3.ogg) · [tinker](../../assets/audio/voice/tinker-capture-3.ogg) · [gunner](../../assets/audio/voice/gunner-capture-3.ogg) · [marksman](../../assets/audio/voice/marksman-capture-3.ogg) |
+| Knock knock, new management! | [recruit](../../assets/audio/voice/recruit-capture-4.ogg) · [tinker](../../assets/audio/voice/tinker-capture-4.ogg) · [gunner](../../assets/audio/voice/gunner-capture-4.ogg) · [marksman](../../assets/audio/voice/marksman-capture-4.ogg) |
 
 ## Vehicles — chosen
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [armor-select-1](../../assets/audio/voice/armor-select-1.ogg) | Engine is purring, sir! |
-| [armor-select-2](../../assets/audio/voice/armor-select-2.ogg) | Crew ready! |
-| [armor-select-3](../../assets/audio/voice/armor-select-3.ogg) | It is hot in here, sir! |
-| [armor-select-4](../../assets/audio/voice/armor-select-4.ogg) | Who scratched my paint? |
-| [armor-select-5](../../assets/audio/voice/armor-select-5.ogg) | All systems loud! |
-| [armor-select-6](../../assets/audio/voice/armor-select-6.ogg) | Fuel is full, coffee is empty! |
-| [armor-select-7](../../assets/audio/voice/armor-select-7.ogg) | You have got the big toys, General! |
-| [armor-select-8](../../assets/audio/voice/armor-select-8.ogg) | Seat belts are for quitters! |
-| [armor-select-9](../../assets/audio/voice/armor-select-9.ogg) | Go ahead, command! |
-| [armor-select-10](../../assets/audio/voice/armor-select-10.ogg) | Somebody call for a heavy? |
-| [armor-select-11](../../assets/audio/voice/armor-select-11.ogg) | Ready to rumble, sir! |
+| Engine is purring, sir! | [tanker](../../assets/audio/voice/tanker-select-1.ogg) · [driver](../../assets/audio/voice/driver-select-1.ogg) · [battery](../../assets/audio/voice/battery-select-1.ogg) |
+| Crew ready! | [tanker](../../assets/audio/voice/tanker-select-2.ogg) · [driver](../../assets/audio/voice/driver-select-2.ogg) · [battery](../../assets/audio/voice/battery-select-2.ogg) |
+| It is hot in here, sir! | [tanker](../../assets/audio/voice/tanker-select-3.ogg) · [driver](../../assets/audio/voice/driver-select-3.ogg) · [battery](../../assets/audio/voice/battery-select-3.ogg) |
+| Who scratched my paint? | [tanker](../../assets/audio/voice/tanker-select-4.ogg) · [driver](../../assets/audio/voice/driver-select-4.ogg) · [battery](../../assets/audio/voice/battery-select-4.ogg) |
+| All systems loud! | [tanker](../../assets/audio/voice/tanker-select-5.ogg) · [driver](../../assets/audio/voice/driver-select-5.ogg) · [battery](../../assets/audio/voice/battery-select-5.ogg) |
+| Fuel is full, coffee is empty! | [tanker](../../assets/audio/voice/tanker-select-6.ogg) · [driver](../../assets/audio/voice/driver-select-6.ogg) · [battery](../../assets/audio/voice/battery-select-6.ogg) |
+| You have got the big toys, General! | [tanker](../../assets/audio/voice/tanker-select-7.ogg) · [driver](../../assets/audio/voice/driver-select-7.ogg) · [battery](../../assets/audio/voice/battery-select-7.ogg) |
+| Seat belts are for quitters! | [tanker](../../assets/audio/voice/tanker-select-8.ogg) · [driver](../../assets/audio/voice/driver-select-8.ogg) · [battery](../../assets/audio/voice/battery-select-8.ogg) |
+| Go ahead, command! | [tanker](../../assets/audio/voice/tanker-select-9.ogg) · [driver](../../assets/audio/voice/driver-select-9.ogg) · [battery](../../assets/audio/voice/battery-select-9.ogg) |
+| Somebody call for a heavy? | [tanker](../../assets/audio/voice/tanker-select-10.ogg) · [driver](../../assets/audio/voice/driver-select-10.ogg) · [battery](../../assets/audio/voice/battery-select-10.ogg) |
+| Ready to rumble, sir! | [tanker](../../assets/audio/voice/tanker-select-11.ogg) · [driver](../../assets/audio/voice/driver-select-11.ogg) · [battery](../../assets/audio/voice/battery-select-11.ogg) |
 
 ## Vehicles — moving
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [armor-move-1](../../assets/audio/voice/armor-move-1.ogg) | Rolling out! |
-| [armor-move-2](../../assets/audio/voice/armor-move-2.ogg) | Pedal to the metal! |
-| [armor-move-3](../../assets/audio/voice/armor-move-3.ogg) | Roads are for civilians! |
-| [armor-move-4](../../assets/audio/voice/armor-move-4.ogg) | Coming through! |
-| [armor-move-5](../../assets/audio/voice/armor-move-5.ogg) | Mind the flower beds! |
-| [armor-move-6](../../assets/audio/voice/armor-move-6.ogg) | Hold on to your helmets! |
-| [armor-move-7](../../assets/audio/voice/armor-move-7.ogg) | We brake for nobody! |
-| [armor-move-8](../../assets/audio/voice/armor-move-8.ogg) | Shifting gears! |
-| [armor-move-9](../../assets/audio/voice/armor-move-9.ogg) | On our way, command! |
-| [armor-move-10](../../assets/audio/voice/armor-move-10.ogg) | Are we there yet? |
+| Rolling out! | [tanker](../../assets/audio/voice/tanker-move-1.ogg) · [driver](../../assets/audio/voice/driver-move-1.ogg) · [battery](../../assets/audio/voice/battery-move-1.ogg) |
+| Pedal to the metal! | [tanker](../../assets/audio/voice/tanker-move-2.ogg) · [driver](../../assets/audio/voice/driver-move-2.ogg) · [battery](../../assets/audio/voice/battery-move-2.ogg) |
+| Roads are for civilians! | [tanker](../../assets/audio/voice/tanker-move-3.ogg) · [driver](../../assets/audio/voice/driver-move-3.ogg) · [battery](../../assets/audio/voice/battery-move-3.ogg) |
+| Coming through! | [tanker](../../assets/audio/voice/tanker-move-4.ogg) · [driver](../../assets/audio/voice/driver-move-4.ogg) · [battery](../../assets/audio/voice/battery-move-4.ogg) |
+| Mind the flower beds! | [tanker](../../assets/audio/voice/tanker-move-5.ogg) · [driver](../../assets/audio/voice/driver-move-5.ogg) · [battery](../../assets/audio/voice/battery-move-5.ogg) |
+| Hold on to your helmets! | [tanker](../../assets/audio/voice/tanker-move-6.ogg) · [driver](../../assets/audio/voice/driver-move-6.ogg) · [battery](../../assets/audio/voice/battery-move-6.ogg) |
+| We brake for nobody! | [tanker](../../assets/audio/voice/tanker-move-7.ogg) · [driver](../../assets/audio/voice/driver-move-7.ogg) · [battery](../../assets/audio/voice/battery-move-7.ogg) |
+| Shifting gears! | [tanker](../../assets/audio/voice/tanker-move-8.ogg) · [driver](../../assets/audio/voice/driver-move-8.ogg) · [battery](../../assets/audio/voice/battery-move-8.ogg) |
+| On our way, command! | [tanker](../../assets/audio/voice/tanker-move-9.ogg) · [driver](../../assets/audio/voice/driver-move-9.ogg) · [battery](../../assets/audio/voice/battery-move-9.ogg) |
+| Are we there yet? | [tanker](../../assets/audio/voice/tanker-move-10.ogg) · [driver](../../assets/audio/voice/driver-move-10.ogg) · [battery](../../assets/audio/voice/battery-move-10.ogg) |
 
 ## Vehicles — attacking
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [armor-attack-1](../../assets/audio/voice/armor-attack-1.ogg) | Knock knock! |
-| [armor-attack-2](../../assets/audio/voice/armor-attack-2.ogg) | Special delivery! |
-| [armor-attack-3](../../assets/audio/voice/armor-attack-3.ogg) | On the way! |
-| [armor-attack-4](../../assets/audio/voice/armor-attack-4.ogg) | Fire in the hole! |
-| [armor-attack-5](../../assets/audio/voice/armor-attack-5.ogg) | Say cheese! |
-| [armor-attack-6](../../assets/audio/voice/armor-attack-6.ogg) | Target locked! |
-| [armor-attack-7](../../assets/audio/voice/armor-attack-7.ogg) | Loader, make it loud! |
-| [armor-attack-8](../../assets/audio/voice/armor-attack-8.ogg) | Let us redecorate! |
-| [armor-attack-9](../../assets/audio/voice/armor-attack-9.ogg) | Big gun, bigger smile! |
-| [armor-attack-10](../../assets/audio/voice/armor-attack-10.ogg) | Cover your ears! |
+| Knock knock! | [tanker](../../assets/audio/voice/tanker-attack-1.ogg) · [driver](../../assets/audio/voice/driver-attack-1.ogg) · [battery](../../assets/audio/voice/battery-attack-1.ogg) |
+| Special delivery! | [tanker](../../assets/audio/voice/tanker-attack-2.ogg) · [driver](../../assets/audio/voice/driver-attack-2.ogg) · [battery](../../assets/audio/voice/battery-attack-2.ogg) |
+| On the way! | [tanker](../../assets/audio/voice/tanker-attack-3.ogg) · [driver](../../assets/audio/voice/driver-attack-3.ogg) · [battery](../../assets/audio/voice/battery-attack-3.ogg) |
+| Fire in the hole! | [tanker](../../assets/audio/voice/tanker-attack-4.ogg) · [driver](../../assets/audio/voice/driver-attack-4.ogg) · [battery](../../assets/audio/voice/battery-attack-4.ogg) |
+| Say cheese! | [tanker](../../assets/audio/voice/tanker-attack-5.ogg) · [driver](../../assets/audio/voice/driver-attack-5.ogg) · [battery](../../assets/audio/voice/battery-attack-5.ogg) |
+| Target locked! | [tanker](../../assets/audio/voice/tanker-attack-6.ogg) · [driver](../../assets/audio/voice/driver-attack-6.ogg) · [battery](../../assets/audio/voice/battery-attack-6.ogg) |
+| Make it a loud one! | [tanker](../../assets/audio/voice/tanker-attack-7.ogg) · [driver](../../assets/audio/voice/driver-attack-7.ogg) · [battery](../../assets/audio/voice/battery-attack-7.ogg) |
+| Let us redecorate! | [tanker](../../assets/audio/voice/tanker-attack-8.ogg) · [driver](../../assets/audio/voice/driver-attack-8.ogg) · [battery](../../assets/audio/voice/battery-attack-8.ogg) |
+| Big gun, bigger smile! | [tanker](../../assets/audio/voice/tanker-attack-9.ogg) · [driver](../../assets/audio/voice/driver-attack-9.ogg) · [battery](../../assets/audio/voice/battery-attack-9.ogg) |
+| Cover your ears! | [tanker](../../assets/audio/voice/tanker-attack-10.ogg) · [driver](../../assets/audio/voice/driver-attack-10.ogg) · [battery](../../assets/audio/voice/battery-attack-10.ogg) |
 
 ## Vehicles — after a kill
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [armor-kill-1](../../assets/audio/voice/armor-kill-1.ogg) | Return to sender! |
-| [armor-kill-2](../../assets/audio/voice/armor-kill-2.ogg) | They will not be buffing that out! |
-| [armor-kill-3](../../assets/audio/voice/armor-kill-3.ogg) | Boom! Next! |
-| [armor-kill-4](../../assets/audio/voice/armor-kill-4.ogg) | Now that is a dent! |
-| [armor-kill-5](../../assets/audio/voice/armor-kill-5.ogg) | Scrap metal, anyone? |
+| Return that to the sender! | [tanker](../../assets/audio/voice/tanker-kill-1.ogg) · [driver](../../assets/audio/voice/driver-kill-1.ogg) · [battery](../../assets/audio/voice/battery-kill-1.ogg) |
+| They will not be buffing that out! | [tanker](../../assets/audio/voice/tanker-kill-2.ogg) · [driver](../../assets/audio/voice/driver-kill-2.ogg) · [battery](../../assets/audio/voice/battery-kill-2.ogg) |
+| Boom! Next! | [tanker](../../assets/audio/voice/tanker-kill-3.ogg) · [driver](../../assets/audio/voice/driver-kill-3.ogg) · [battery](../../assets/audio/voice/battery-kill-3.ogg) |
+| Now that is a dent! | [tanker](../../assets/audio/voice/tanker-kill-4.ogg) · [driver](../../assets/audio/voice/driver-kill-4.ogg) · [battery](../../assets/audio/voice/battery-kill-4.ogg) |
+| Scrap metal, anyone? | [tanker](../../assets/audio/voice/tanker-kill-5.ogg) · [driver](../../assets/audio/voice/driver-kill-5.ogg) · [battery](../../assets/audio/voice/battery-kill-5.ogg) |
 
 ## Aircraft — chosen
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [air-select-1](../../assets/audio/voice/air-select-1.ogg) | Flyboy, standing by! |
-| [air-select-2](../../assets/audio/voice/air-select-2.ogg) | The sky is my office! |
-| [air-select-3](../../assets/audio/voice/air-select-3.ogg) | Sunglasses on! |
-| [air-select-4](../../assets/audio/voice/air-select-4.ogg) | Tower, I am bored! |
-| [air-select-5](../../assets/audio/voice/air-select-5.ogg) | Wings are clean, sir! |
-| [air-select-6](../../assets/audio/voice/air-select-6.ogg) | Great view from up here! |
-| [air-select-7](../../assets/audio/voice/air-select-7.ogg) | Cleared for takeoff! |
-| [air-select-8](../../assets/audio/voice/air-select-8.ogg) | My scarf is ready! |
-| [air-select-9](../../assets/audio/voice/air-select-9.ogg) | Go for flight! |
-| [air-select-10](../../assets/audio/voice/air-select-10.ogg) | Peanuts, anyone? |
+| Flyboy, standing by! | [ace](../../assets/audio/voice/ace-select-1.ogg) · [wing](../../assets/audio/voice/wing-select-1.ogg) · [hauler](../../assets/audio/voice/hauler-select-1.ogg) |
+| The sky is my office! | [ace](../../assets/audio/voice/ace-select-2.ogg) · [wing](../../assets/audio/voice/wing-select-2.ogg) · [hauler](../../assets/audio/voice/hauler-select-2.ogg) |
+| Sunglasses on! | [ace](../../assets/audio/voice/ace-select-3.ogg) · [wing](../../assets/audio/voice/wing-select-3.ogg) · [hauler](../../assets/audio/voice/hauler-select-3.ogg) |
+| Tower, I am bored! | [ace](../../assets/audio/voice/ace-select-4.ogg) · [wing](../../assets/audio/voice/wing-select-4.ogg) · [hauler](../../assets/audio/voice/hauler-select-4.ogg) |
+| Wings are clean, sir! | [ace](../../assets/audio/voice/ace-select-5.ogg) · [wing](../../assets/audio/voice/wing-select-5.ogg) · [hauler](../../assets/audio/voice/hauler-select-5.ogg) |
+| Great view from up here! | [ace](../../assets/audio/voice/ace-select-6.ogg) · [wing](../../assets/audio/voice/wing-select-6.ogg) · [hauler](../../assets/audio/voice/hauler-select-6.ogg) |
+| Cleared for takeoff! | [ace](../../assets/audio/voice/ace-select-7.ogg) · [wing](../../assets/audio/voice/wing-select-7.ogg) · [hauler](../../assets/audio/voice/hauler-select-7.ogg) |
+| My scarf is ready! | [ace](../../assets/audio/voice/ace-select-8.ogg) · [wing](../../assets/audio/voice/wing-select-8.ogg) · [hauler](../../assets/audio/voice/hauler-select-8.ogg) |
+| Go for flight! | [ace](../../assets/audio/voice/ace-select-9.ogg) · [wing](../../assets/audio/voice/wing-select-9.ogg) · [hauler](../../assets/audio/voice/hauler-select-9.ogg) |
+| Peanuts, anyone? | [ace](../../assets/audio/voice/ace-select-10.ogg) · [wing](../../assets/audio/voice/wing-select-10.ogg) · [hauler](../../assets/audio/voice/hauler-select-10.ogg) |
 
 ## Aircraft — moving
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [air-move-1](../../assets/audio/voice/air-move-1.ogg) | Wheels up! |
-| [air-move-2](../../assets/audio/voice/air-move-2.ogg) | Tally ho! |
-| [air-move-3](../../assets/audio/voice/air-move-3.ogg) | Changing course! |
-| [air-move-4](../../assets/audio/voice/air-move-4.ogg) | Riding the clouds! |
-| [air-move-5](../../assets/audio/voice/air-move-5.ogg) | Watch the hair! |
-| [air-move-6](../../assets/audio/voice/air-move-6.ogg) | Up, up, and over there! |
-| [air-move-7](../../assets/audio/voice/air-move-7.ogg) | Throttle forward! |
-| [air-move-8](../../assets/audio/voice/air-move-8.ogg) | Nice day for flying! |
-| [air-move-9](../../assets/audio/voice/air-move-9.ogg) | Banking left! No, right! |
-| [air-move-10](../../assets/audio/voice/air-move-10.ogg) | Please return your trays to the upright position! |
+| Wheels up! | [ace](../../assets/audio/voice/ace-move-1.ogg) · [wing](../../assets/audio/voice/wing-move-1.ogg) · [hauler](../../assets/audio/voice/hauler-move-1.ogg) |
+| Tally ho! | [ace](../../assets/audio/voice/ace-move-2.ogg) · [wing](../../assets/audio/voice/wing-move-2.ogg) · [hauler](../../assets/audio/voice/hauler-move-2.ogg) |
+| Changing course! | [ace](../../assets/audio/voice/ace-move-3.ogg) · [wing](../../assets/audio/voice/wing-move-3.ogg) · [hauler](../../assets/audio/voice/hauler-move-3.ogg) |
+| Riding the clouds! | [ace](../../assets/audio/voice/ace-move-4.ogg) · [wing](../../assets/audio/voice/wing-move-4.ogg) · [hauler](../../assets/audio/voice/hauler-move-4.ogg) |
+| Watch the hair! | [ace](../../assets/audio/voice/ace-move-5.ogg) · [wing](../../assets/audio/voice/wing-move-5.ogg) · [hauler](../../assets/audio/voice/hauler-move-5.ogg) |
+| Up, up, and over there! | [ace](../../assets/audio/voice/ace-move-6.ogg) · [wing](../../assets/audio/voice/wing-move-6.ogg) · [hauler](../../assets/audio/voice/hauler-move-6.ogg) |
+| Throttle forward! | [ace](../../assets/audio/voice/ace-move-7.ogg) · [wing](../../assets/audio/voice/wing-move-7.ogg) · [hauler](../../assets/audio/voice/hauler-move-7.ogg) |
+| Nice day for flying! | [ace](../../assets/audio/voice/ace-move-8.ogg) · [wing](../../assets/audio/voice/wing-move-8.ogg) · [hauler](../../assets/audio/voice/hauler-move-8.ogg) |
+| Banking left! No, right! | [ace](../../assets/audio/voice/ace-move-9.ogg) · [wing](../../assets/audio/voice/wing-move-9.ogg) · [hauler](../../assets/audio/voice/hauler-move-9.ogg) |
+| Please return your trays to the upright position! | [ace](../../assets/audio/voice/ace-move-10.ogg) · [wing](../../assets/audio/voice/wing-move-10.ogg) · [hauler](../../assets/audio/voice/hauler-move-10.ogg) |
 
 ## Aircraft — attacking
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [air-attack-1](../../assets/audio/voice/air-attack-1.ogg) | Look up and smile! |
-| [air-attack-2](../../assets/audio/voice/air-attack-2.ogg) | Coming in hot! |
-| [air-attack-3](../../assets/audio/voice/air-attack-3.ogg) | Diving in! |
-| [air-attack-4](../../assets/audio/voice/air-attack-4.ogg) | Death from upstairs! |
-| [air-attack-5](../../assets/audio/voice/air-attack-5.ogg) | I have got tone! |
-| [air-attack-6](../../assets/audio/voice/air-attack-6.ogg) | Watch the birdie! |
-| [air-attack-7](../../assets/audio/voice/air-attack-7.ogg) | Special air mail! |
-| [air-attack-8](../../assets/audio/voice/air-attack-8.ogg) | Here comes the thunder! |
-| [air-attack-9](../../assets/audio/voice/air-attack-9.ogg) | Weapons free! |
-| [air-attack-10](../../assets/audio/voice/air-attack-10.ogg) | Duck! |
+| Look up and smile! | [ace](../../assets/audio/voice/ace-attack-1.ogg) · [wing](../../assets/audio/voice/wing-attack-1.ogg) · [hauler](../../assets/audio/voice/hauler-attack-1.ogg) |
+| Coming in hot! | [ace](../../assets/audio/voice/ace-attack-2.ogg) · [wing](../../assets/audio/voice/wing-attack-2.ogg) · [hauler](../../assets/audio/voice/hauler-attack-2.ogg) |
+| Diving in! | [ace](../../assets/audio/voice/ace-attack-3.ogg) · [wing](../../assets/audio/voice/wing-attack-3.ogg) · [hauler](../../assets/audio/voice/hauler-attack-3.ogg) |
+| Death from upstairs! | [ace](../../assets/audio/voice/ace-attack-4.ogg) · [wing](../../assets/audio/voice/wing-attack-4.ogg) · [hauler](../../assets/audio/voice/hauler-attack-4.ogg) |
+| I have got tone! | [ace](../../assets/audio/voice/ace-attack-5.ogg) · [wing](../../assets/audio/voice/wing-attack-5.ogg) · [hauler](../../assets/audio/voice/hauler-attack-5.ogg) |
+| Watch the birdie! | [ace](../../assets/audio/voice/ace-attack-6.ogg) · [wing](../../assets/audio/voice/wing-attack-6.ogg) · [hauler](../../assets/audio/voice/hauler-attack-6.ogg) |
+| Special air mail! | [ace](../../assets/audio/voice/ace-attack-7.ogg) · [wing](../../assets/audio/voice/wing-attack-7.ogg) · [hauler](../../assets/audio/voice/hauler-attack-7.ogg) |
+| Here comes the thunder! | [ace](../../assets/audio/voice/ace-attack-8.ogg) · [wing](../../assets/audio/voice/wing-attack-8.ogg) · [hauler](../../assets/audio/voice/hauler-attack-8.ogg) |
+| Weapons free! | [ace](../../assets/audio/voice/ace-attack-9.ogg) · [wing](../../assets/audio/voice/wing-attack-9.ogg) · [hauler](../../assets/audio/voice/hauler-attack-9.ogg) |
+| Heads down, it is raining! | [ace](../../assets/audio/voice/ace-attack-10.ogg) · [wing](../../assets/audio/voice/wing-attack-10.ogg) · [hauler](../../assets/audio/voice/hauler-attack-10.ogg) |
 
 ## Aircraft — after a kill
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [air-kill-1](../../assets/audio/voice/air-kill-1.ogg) | Paint another one on the nose! |
-| [air-kill-2](../../assets/audio/voice/air-kill-2.ogg) | And that is why we fly! |
-| [air-kill-3](../../assets/audio/voice/air-kill-3.ogg) | Smoked them! |
-| [air-kill-4](../../assets/audio/voice/air-kill-4.ogg) | Did you see that? Tell me you saw that! |
-| [air-kill-5](../../assets/audio/voice/air-kill-5.ogg) | Splash one! |
+| Paint another one on the nose! | [ace](../../assets/audio/voice/ace-kill-1.ogg) · [wing](../../assets/audio/voice/wing-kill-1.ogg) · [hauler](../../assets/audio/voice/hauler-kill-1.ogg) |
+| And that is why we fly! | [ace](../../assets/audio/voice/ace-kill-2.ogg) · [wing](../../assets/audio/voice/wing-kill-2.ogg) · [hauler](../../assets/audio/voice/hauler-kill-2.ogg) |
+| They never saw us coming! | [ace](../../assets/audio/voice/ace-kill-3.ogg) · [wing](../../assets/audio/voice/wing-kill-3.ogg) · [hauler](../../assets/audio/voice/hauler-kill-3.ogg) |
+| Did you see that? Tell me you saw that! | [ace](../../assets/audio/voice/ace-kill-4.ogg) · [wing](../../assets/audio/voice/wing-kill-4.ogg) · [hauler](../../assets/audio/voice/hauler-kill-4.ogg) |
+| Splash one! | [ace](../../assets/audio/voice/ace-kill-5.ogg) · [wing](../../assets/audio/voice/wing-kill-5.ogg) · [hauler](../../assets/audio/voice/hauler-kill-5.ogg) |
 
 ## Ships — chosen
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [sea-select-1](../../assets/audio/voice/sea-select-1.ogg) | Aye aye, General! |
-| [sea-select-2](../../assets/audio/voice/sea-select-2.ogg) | Captain on deck! |
-| [sea-select-3](../../assets/audio/voice/sea-select-3.ogg) | Ship shape, sir! |
-| [sea-select-4](../../assets/audio/voice/sea-select-4.ogg) | All hands ready! |
-| [sea-select-5](../../assets/audio/voice/sea-select-5.ogg) | Salt in my beard, sir! |
-| [sea-select-6](../../assets/audio/voice/sea-select-6.ogg) | The sea is calling! |
-| [sea-select-7](../../assets/audio/voice/sea-select-7.ogg) | Who swabbed this deck? |
-| [sea-select-8](../../assets/audio/voice/sea-select-8.ogg) | Bridge here! |
-| [sea-select-9](../../assets/audio/voice/sea-select-9.ogg) | Sea legs steady! |
-| [sea-select-10](../../assets/audio/voice/sea-select-10.ogg) | Permission to come aboard? |
+| Aye aye, General! | [captain](../../assets/audio/voice/captain-select-1.ogg) · [officer](../../assets/audio/voice/officer-select-1.ogg) · [diver](../../assets/audio/voice/diver-select-1.ogg) · [sailor](../../assets/audio/voice/sailor-select-1.ogg) |
+| Captain on deck! | [captain](../../assets/audio/voice/captain-select-2.ogg) · [officer](../../assets/audio/voice/officer-select-2.ogg) · [diver](../../assets/audio/voice/diver-select-2.ogg) · [sailor](../../assets/audio/voice/sailor-select-2.ogg) |
+| Ship shape, sir! | [captain](../../assets/audio/voice/captain-select-3.ogg) · [officer](../../assets/audio/voice/officer-select-3.ogg) · [diver](../../assets/audio/voice/diver-select-3.ogg) · [sailor](../../assets/audio/voice/sailor-select-3.ogg) |
+| All hands ready! | [captain](../../assets/audio/voice/captain-select-4.ogg) · [officer](../../assets/audio/voice/officer-select-4.ogg) · [diver](../../assets/audio/voice/diver-select-4.ogg) · [sailor](../../assets/audio/voice/sailor-select-4.ogg) |
+| Salt in my beard, sir! | [captain](../../assets/audio/voice/captain-select-5.ogg) · [officer](../../assets/audio/voice/officer-select-5.ogg) · [diver](../../assets/audio/voice/diver-select-5.ogg) · [sailor](../../assets/audio/voice/sailor-select-5.ogg) |
+| The sea is calling! | [captain](../../assets/audio/voice/captain-select-6.ogg) · [officer](../../assets/audio/voice/officer-select-6.ogg) · [diver](../../assets/audio/voice/diver-select-6.ogg) · [sailor](../../assets/audio/voice/sailor-select-6.ogg) |
+| Who cleaned this deck? | [captain](../../assets/audio/voice/captain-select-7.ogg) · [officer](../../assets/audio/voice/officer-select-7.ogg) · [diver](../../assets/audio/voice/diver-select-7.ogg) · [sailor](../../assets/audio/voice/sailor-select-7.ogg) |
+| Bridge here! | [captain](../../assets/audio/voice/captain-select-8.ogg) · [officer](../../assets/audio/voice/officer-select-8.ogg) · [diver](../../assets/audio/voice/diver-select-8.ogg) · [sailor](../../assets/audio/voice/sailor-select-8.ogg) |
+| Sea legs steady! | [captain](../../assets/audio/voice/captain-select-9.ogg) · [officer](../../assets/audio/voice/officer-select-9.ogg) · [diver](../../assets/audio/voice/diver-select-9.ogg) · [sailor](../../assets/audio/voice/sailor-select-9.ogg) |
+| Permission to come aboard? | [captain](../../assets/audio/voice/captain-select-10.ogg) · [officer](../../assets/audio/voice/officer-select-10.ogg) · [diver](../../assets/audio/voice/diver-select-10.ogg) · [sailor](../../assets/audio/voice/sailor-select-10.ogg) |
 
 ## Ships — moving
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [sea-move-1](../../assets/audio/voice/sea-move-1.ogg) | Full steam ahead! |
-| [sea-move-2](../../assets/audio/voice/sea-move-2.ogg) | Anchors aweigh! |
-| [sea-move-3](../../assets/audio/voice/sea-move-3.ogg) | Steady as she goes! |
-| [sea-move-4](../../assets/audio/voice/sea-move-4.ogg) | Hard to starboard! |
-| [sea-move-5](../../assets/audio/voice/sea-move-5.ogg) | Making waves! |
-| [sea-move-6](../../assets/audio/voice/sea-move-6.ogg) | Setting course! |
-| [sea-move-7](../../assets/audio/voice/sea-move-7.ogg) | Hoist everything! |
-| [sea-move-8](../../assets/audio/voice/sea-move-8.ogg) | Mind the gulls! |
-| [sea-move-9](../../assets/audio/voice/sea-move-9.ogg) | Into the deep blue! |
-| [sea-move-10](../../assets/audio/voice/sea-move-10.ogg) | Hold on to your lunch! |
+| Full steam ahead! | [captain](../../assets/audio/voice/captain-move-1.ogg) · [officer](../../assets/audio/voice/officer-move-1.ogg) · [diver](../../assets/audio/voice/diver-move-1.ogg) · [sailor](../../assets/audio/voice/sailor-move-1.ogg) |
+| Anchors aweigh! | [captain](../../assets/audio/voice/captain-move-2.ogg) · [officer](../../assets/audio/voice/officer-move-2.ogg) · [diver](../../assets/audio/voice/diver-move-2.ogg) · [sailor](../../assets/audio/voice/sailor-move-2.ogg) |
+| Steady as she goes! | [captain](../../assets/audio/voice/captain-move-3.ogg) · [officer](../../assets/audio/voice/officer-move-3.ogg) · [diver](../../assets/audio/voice/diver-move-3.ogg) · [sailor](../../assets/audio/voice/sailor-move-3.ogg) |
+| Hard to starboard! | [captain](../../assets/audio/voice/captain-move-4.ogg) · [officer](../../assets/audio/voice/officer-move-4.ogg) · [diver](../../assets/audio/voice/diver-move-4.ogg) · [sailor](../../assets/audio/voice/sailor-move-4.ogg) |
+| Making waves! | [captain](../../assets/audio/voice/captain-move-5.ogg) · [officer](../../assets/audio/voice/officer-move-5.ogg) · [diver](../../assets/audio/voice/diver-move-5.ogg) · [sailor](../../assets/audio/voice/sailor-move-5.ogg) |
+| Setting course! | [captain](../../assets/audio/voice/captain-move-6.ogg) · [officer](../../assets/audio/voice/officer-move-6.ogg) · [diver](../../assets/audio/voice/diver-move-6.ogg) · [sailor](../../assets/audio/voice/sailor-move-6.ogg) |
+| Hoist everything! | [captain](../../assets/audio/voice/captain-move-7.ogg) · [officer](../../assets/audio/voice/officer-move-7.ogg) · [diver](../../assets/audio/voice/diver-move-7.ogg) · [sailor](../../assets/audio/voice/sailor-move-7.ogg) |
+| Mind the gulls! | [captain](../../assets/audio/voice/captain-move-8.ogg) · [officer](../../assets/audio/voice/officer-move-8.ogg) · [diver](../../assets/audio/voice/diver-move-8.ogg) · [sailor](../../assets/audio/voice/sailor-move-8.ogg) |
+| Into the deep blue! | [captain](../../assets/audio/voice/captain-move-9.ogg) · [officer](../../assets/audio/voice/officer-move-9.ogg) · [diver](../../assets/audio/voice/diver-move-9.ogg) · [sailor](../../assets/audio/voice/sailor-move-9.ogg) |
+| Hold on to your lunch! | [captain](../../assets/audio/voice/captain-move-10.ogg) · [officer](../../assets/audio/voice/officer-move-10.ogg) · [diver](../../assets/audio/voice/diver-move-10.ogg) · [sailor](../../assets/audio/voice/sailor-move-10.ogg) |
 
 ## Ships — attacking
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [sea-attack-1](../../assets/audio/voice/sea-attack-1.ogg) | All guns, fire! |
-| [sea-attack-2](../../assets/audio/voice/sea-attack-2.ogg) | Give them a broadside! |
-| [sea-attack-3](../../assets/audio/voice/sea-attack-3.ogg) | Battle stations! |
-| [sea-attack-4](../../assets/audio/voice/sea-attack-4.ogg) | Make them walk the plank! |
-| [sea-attack-5](../../assets/audio/voice/sea-attack-5.ogg) | Sink them! |
-| [sea-attack-6](../../assets/audio/voice/sea-attack-6.ogg) | Shiver this! |
-| [sea-attack-7](../../assets/audio/voice/sea-attack-7.ogg) | Rock their boat! |
-| [sea-attack-8](../../assets/audio/voice/sea-attack-8.ogg) | Fire at will! Sorry, Will! |
-| [sea-attack-9](../../assets/audio/voice/sea-attack-9.ogg) | Loose the thunder! |
-| [sea-attack-10](../../assets/audio/voice/sea-attack-10.ogg) | Send them to the fishes! |
+| All guns, fire! | [captain](../../assets/audio/voice/captain-attack-1.ogg) · [officer](../../assets/audio/voice/officer-attack-1.ogg) · [diver](../../assets/audio/voice/diver-attack-1.ogg) · [sailor](../../assets/audio/voice/sailor-attack-1.ogg) |
+| Give them a broadside! | [captain](../../assets/audio/voice/captain-attack-2.ogg) · [officer](../../assets/audio/voice/officer-attack-2.ogg) · [diver](../../assets/audio/voice/diver-attack-2.ogg) · [sailor](../../assets/audio/voice/sailor-attack-2.ogg) |
+| Battle stations! | [captain](../../assets/audio/voice/captain-attack-3.ogg) · [officer](../../assets/audio/voice/officer-attack-3.ogg) · [diver](../../assets/audio/voice/diver-attack-3.ogg) · [sailor](../../assets/audio/voice/sailor-attack-3.ogg) |
+| Make them walk the plank! | [captain](../../assets/audio/voice/captain-attack-4.ogg) · [officer](../../assets/audio/voice/officer-attack-4.ogg) · [diver](../../assets/audio/voice/diver-attack-4.ogg) · [sailor](../../assets/audio/voice/sailor-attack-4.ogg) |
+| Sink them! | [captain](../../assets/audio/voice/captain-attack-5.ogg) · [officer](../../assets/audio/voice/officer-attack-5.ogg) · [diver](../../assets/audio/voice/diver-attack-5.ogg) · [sailor](../../assets/audio/voice/sailor-attack-5.ogg) |
+| Shiver this! | [captain](../../assets/audio/voice/captain-attack-6.ogg) · [officer](../../assets/audio/voice/officer-attack-6.ogg) · [diver](../../assets/audio/voice/diver-attack-6.ogg) · [sailor](../../assets/audio/voice/sailor-attack-6.ogg) |
+| Rock their boat! | [captain](../../assets/audio/voice/captain-attack-7.ogg) · [officer](../../assets/audio/voice/officer-attack-7.ogg) · [diver](../../assets/audio/voice/diver-attack-7.ogg) · [sailor](../../assets/audio/voice/sailor-attack-7.ogg) |
+| Fire at will! Sorry, Will! | [captain](../../assets/audio/voice/captain-attack-8.ogg) · [officer](../../assets/audio/voice/officer-attack-8.ogg) · [diver](../../assets/audio/voice/diver-attack-8.ogg) · [sailor](../../assets/audio/voice/sailor-attack-8.ogg) |
+| Loose the thunder! | [captain](../../assets/audio/voice/captain-attack-9.ogg) · [officer](../../assets/audio/voice/officer-attack-9.ogg) · [diver](../../assets/audio/voice/diver-attack-9.ogg) · [sailor](../../assets/audio/voice/sailor-attack-9.ogg) |
+| Send them to the fishes! | [captain](../../assets/audio/voice/captain-attack-10.ogg) · [officer](../../assets/audio/voice/officer-attack-10.ogg) · [diver](../../assets/audio/voice/diver-attack-10.ogg) · [sailor](../../assets/audio/voice/sailor-attack-10.ogg) |
 
 ## Ships — after a kill
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [sea-kill-1](../../assets/audio/voice/sea-kill-1.ogg) | Down to the locker with them! |
-| [sea-kill-2](../../assets/audio/voice/sea-kill-2.ogg) | Glug, glug, glug! |
-| [sea-kill-3](../../assets/audio/voice/sea-kill-3.ogg) | Abandon ship! Not us, them! |
-| [sea-kill-4](../../assets/audio/voice/sea-kill-4.ogg) | Scratch one hull! |
-| [sea-kill-5](../../assets/audio/voice/sea-kill-5.ogg) | They needed a bath! |
+| Down to the locker with them! | [captain](../../assets/audio/voice/captain-kill-1.ogg) · [officer](../../assets/audio/voice/officer-kill-1.ogg) · [diver](../../assets/audio/voice/diver-kill-1.ogg) · [sailor](../../assets/audio/voice/sailor-kill-1.ogg) |
+| Glug, glug, glug! | [captain](../../assets/audio/voice/captain-kill-2.ogg) · [officer](../../assets/audio/voice/officer-kill-2.ogg) · [diver](../../assets/audio/voice/diver-kill-2.ogg) · [sailor](../../assets/audio/voice/sailor-kill-2.ogg) |
+| Abandon ship! Not us, them! | [captain](../../assets/audio/voice/captain-kill-3.ogg) · [officer](../../assets/audio/voice/officer-kill-3.ogg) · [diver](../../assets/audio/voice/diver-kill-3.ogg) · [sailor](../../assets/audio/voice/sailor-kill-3.ogg) |
+| Scratch one hull! | [captain](../../assets/audio/voice/captain-kill-4.ogg) · [officer](../../assets/audio/voice/officer-kill-4.ogg) · [diver](../../assets/audio/voice/diver-kill-4.ogg) · [sailor](../../assets/audio/voice/sailor-kill-4.ogg) |
+| They needed a bath! | [captain](../../assets/audio/voice/captain-kill-5.ogg) · [officer](../../assets/audio/voice/officer-kill-5.ogg) · [diver](../../assets/audio/voice/diver-kill-5.ogg) · [sailor](../../assets/audio/voice/sailor-kill-5.ogg) |
 
-## Infantry — chosen, besides the lines of its crew (soldiers on foot)
+## Infantry — chosen, besides the lines of the crew. Speaker: recruit
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-infantry-1](../../assets/audio/voice/unit-infantry-1.ogg) | Backbone of the army, sir! |
-| [unit-infantry-2](../../assets/audio/voice/unit-infantry-2.ogg) | They said I would see the world! |
-| [unit-infantry-3](../../assets/audio/voice/unit-infantry-3.ogg) | One rifle, one dream! |
+| Backbone of the army, sir! | [play](../../assets/audio/voice/unit-infantry-1.ogg) |
+| They said I would see the world! | [play](../../assets/audio/voice/unit-infantry-2.ogg) |
+| One rifle, one dream! | [play](../../assets/audio/voice/unit-infantry-3.ogg) |
 
-## Engineer — chosen, besides the lines of its crew (soldiers on foot)
+## Engineer — chosen, besides the lines of the crew. Speaker: tinker
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-engineer-1](../../assets/audio/voice/unit-engineer-1.ogg) | I can fix that! Or break it! |
-| [unit-engineer-2](../../assets/audio/voice/unit-engineer-2.ogg) | Measure twice, build once! |
-| [unit-engineer-3](../../assets/audio/voice/unit-engineer-3.ogg) | Got my lucky wrench! |
+| I can fix that! Or break it! | [play](../../assets/audio/voice/unit-engineer-1.ogg) |
+| Measure twice, build once! | [play](../../assets/audio/voice/unit-engineer-2.ogg) |
+| Got my lucky wrench! | [play](../../assets/audio/voice/unit-engineer-3.ogg) |
 
-## Machine gunner — chosen, besides the lines of its crew (soldiers on foot)
+## Machine gunner — chosen, besides the lines of the crew. Speaker: gunner
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-machine_gunner-1](../../assets/audio/voice/unit-machine_gunner-1.ogg) | Belt fed and well read! |
-| [unit-machine_gunner-2](../../assets/audio/voice/unit-machine_gunner-2.ogg) | Talk is cheap. Bullets are cheaper! |
-| [unit-machine_gunner-3](../../assets/audio/voice/unit-machine_gunner-3.ogg) | She sings, I dance! |
+| Belt fed and well read! | [play](../../assets/audio/voice/unit-machine_gunner-1.ogg) |
+| Talk is cheap. Bullets are cheaper! | [play](../../assets/audio/voice/unit-machine_gunner-2.ogg) |
+| She sings, I dance! | [play](../../assets/audio/voice/unit-machine_gunner-3.ogg) |
 
-## Rocket man — chosen, besides the lines of its crew (soldiers on foot)
+## Rocket man — chosen, besides the lines of the crew. Speaker: tinker
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-rocket_man-1](../../assets/audio/voice/unit-rocket_man-1.ogg) | Got a tube and an attitude! |
-| [unit-rocket_man-2](../../assets/audio/voice/unit-rocket_man-2.ogg) | Stand behind me. Actually, do not! |
-| [unit-rocket_man-3](../../assets/audio/voice/unit-rocket_man-3.ogg) | Tank? What tank? |
+| Got a tube and an attitude! | [play](../../assets/audio/voice/unit-rocket_man-1.ogg) |
+| Stand behind me. Actually, do not! | [play](../../assets/audio/voice/unit-rocket_man-2.ogg) |
+| Tank? What tank? | [play](../../assets/audio/voice/unit-rocket_man-3.ogg) |
 
-## Sniper — chosen, besides the lines of its crew (soldiers on foot)
+## Sniper — chosen, besides the lines of the crew. Speaker: marksman
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-sniper-1](../../assets/audio/voice/unit-sniper-1.ogg) | One shot. One sandwich. |
-| [unit-sniper-2](../../assets/audio/voice/unit-sniper-2.ogg) | You never saw me. |
-| [unit-sniper-3](../../assets/audio/voice/unit-sniper-3.ogg) | Shh. I am working. |
+| One shot. One sandwich. | [play](../../assets/audio/voice/unit-sniper-1.ogg) |
+| You never saw me. | [play](../../assets/audio/voice/unit-sniper-2.ogg) |
+| Shh. I am working. | [play](../../assets/audio/voice/unit-sniper-3.ogg) |
 
-## Mortar — chosen, besides the lines of its crew (soldiers on foot)
+## Mortar — chosen, besides the lines of the crew. Speaker: recruit
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-mortar-1](../../assets/audio/voice/unit-mortar-1.ogg) | What goes up must come down! |
-| [unit-mortar-2](../../assets/audio/voice/unit-mortar-2.ogg) | Hang it! Drop it! Hooray! |
-| [unit-mortar-3](../../assets/audio/voice/unit-mortar-3.ogg) | Thump, thump, boom! |
+| What goes up must come down! | [play](../../assets/audio/voice/unit-mortar-1.ogg) |
+| Hang it! Drop it! Hooray! | [play](../../assets/audio/voice/unit-mortar-2.ogg) |
+| Thump, thump, boom! | [play](../../assets/audio/voice/unit-mortar-3.ogg) |
 
-## Armored personnel carrier — chosen, besides the lines of its crew (vehicles)
+## Armored personnel carrier — chosen, besides the lines of the crew. Speaker: driver
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-armored_personnel_carrier-1](../../assets/audio/voice/unit-armored_personnel_carrier-1.ogg) | All aboard the battle bus! |
-| [unit-armored_personnel_carrier-2](../../assets/audio/voice/unit-armored_personnel_carrier-2.ogg) | No eating on the seats! |
-| [unit-armored_personnel_carrier-3](../../assets/audio/voice/unit-armored_personnel_carrier-3.ogg) | Next stop, the front line! |
+| All aboard the battle bus! | [play](../../assets/audio/voice/unit-armored_personnel_carrier-1.ogg) |
+| No eating on the seats! | [play](../../assets/audio/voice/unit-armored_personnel_carrier-2.ogg) |
+| Next stop, the front line! | [play](../../assets/audio/voice/unit-armored_personnel_carrier-3.ogg) |
 
-## Tank — chosen, besides the lines of its crew (vehicles)
+## Tank — chosen, besides the lines of the crew. Speaker: tanker
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-tank-1](../../assets/audio/voice/unit-tank-1.ogg) | Tank here. Miss me? |
-| [unit-tank-2](../../assets/audio/voice/unit-tank-2.ogg) | Treads turning! |
-| [unit-tank-3](../../assets/audio/voice/unit-tank-3.ogg) | Did somebody order a tank? |
+| Tank here. Miss me? | [play](../../assets/audio/voice/unit-tank-1.ogg) |
+| Treads turning! | [play](../../assets/audio/voice/unit-tank-2.ogg) |
+| Did somebody order a tank? | [play](../../assets/audio/voice/unit-tank-3.ogg) |
 
-## Battle tank — chosen, besides the lines of its crew (vehicles)
+## Battle tank — chosen, besides the lines of the crew. Speaker: tanker
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-battle_tank-1](../../assets/audio/voice/unit-battle_tank-1.ogg) | Sixty tons of friendly! |
-| [unit-battle_tank-2](../../assets/audio/voice/unit-battle_tank-2.ogg) | Bigger tank, bigger problems! For them! |
-| [unit-battle_tank-3](../../assets/audio/voice/unit-battle_tank-3.ogg) | Turret is warm! |
+| Sixty tons of friendly! | [play](../../assets/audio/voice/unit-battle_tank-1.ogg) |
+| Bigger tank, bigger problems! For them! | [play](../../assets/audio/voice/unit-battle_tank-2.ogg) |
+| Turret is warm! | [play](../../assets/audio/voice/unit-battle_tank-3.ogg) |
 
-## Howitzer — chosen, besides the lines of its crew (vehicles)
+## Howitzer — chosen, besides the lines of the crew. Speaker: tanker
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-howitzer-1](../../assets/audio/voice/unit-howitzer-1.ogg) | Reach out and touch someone, far away! |
-| [unit-howitzer-2](../../assets/audio/voice/unit-howitzer-2.ogg) | Do the math, then do the boom! |
-| [unit-howitzer-3](../../assets/audio/voice/unit-howitzer-3.ogg) | Shell in the pipe! |
+| Reach out and touch someone, far away! | [play](../../assets/audio/voice/unit-howitzer-1.ogg) |
+| Do the math, then do the boom! | [play](../../assets/audio/voice/unit-howitzer-2.ogg) |
+| Shell in the pipe! | [play](../../assets/audio/voice/unit-howitzer-3.ogg) |
 
-## Humvee — chosen, besides the lines of its crew (vehicles)
+## Humvee — chosen, besides the lines of the crew. Speaker: driver
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-humvee-1](../../assets/audio/voice/unit-humvee-1.ogg) | Beep beep! |
-| [unit-humvee-2](../../assets/audio/voice/unit-humvee-2.ogg) | Shotgun! I called shotgun! |
-| [unit-humvee-3](../../assets/audio/voice/unit-humvee-3.ogg) | Fast, loud, and out of gas! |
+| Beep beep! | [play](../../assets/audio/voice/unit-humvee-1.ogg) |
+| Shotgun! I called shotgun! | [play](../../assets/audio/voice/unit-humvee-2.ogg) |
+| Fast, loud, and out of gas! | [play](../../assets/audio/voice/unit-humvee-3.ogg) |
 
-## Artillery — chosen, besides the lines of its crew (vehicles)
+## Artillery — chosen, besides the lines of the crew. Speaker: battery
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-artillery-1](../../assets/audio/voice/unit-artillery-1.ogg) | Long distance call, sir! |
-| [unit-artillery-2](../../assets/audio/voice/unit-artillery-2.ogg) | Rain is in the forecast! |
-| [unit-artillery-3](../../assets/audio/voice/unit-artillery-3.ogg) | I never see their faces. Suits me! |
+| Long distance call, sir! | [play](../../assets/audio/voice/unit-artillery-1.ogg) |
+| Rain is in the forecast! | [play](../../assets/audio/voice/unit-artillery-2.ogg) |
+| I never see their faces. Suits me! | [play](../../assets/audio/voice/unit-artillery-3.ogg) |
 
-## Anti air machine gunner — chosen, besides the lines of its crew (vehicles)
+## Anti air machine gunner — chosen, besides the lines of the crew. Speaker: battery
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-anti_air_machine_gunner-1](../../assets/audio/voice/unit-anti_air_machine_gunner-1.ogg) | Skies are closed today! |
-| [unit-anti_air_machine_gunner-2](../../assets/audio/voice/unit-anti_air_machine_gunner-2.ogg) | No fly zone, pal! |
-| [unit-anti_air_machine_gunner-3](../../assets/audio/voice/unit-anti_air_machine_gunner-3.ogg) | Swatting flies, sir! |
+| Skies are closed today! | [play](../../assets/audio/voice/unit-anti_air_machine_gunner-1.ogg) |
+| No fly zone, pal! | [play](../../assets/audio/voice/unit-anti_air_machine_gunner-2.ogg) |
+| Swatting flies, sir! | [play](../../assets/audio/voice/unit-anti_air_machine_gunner-3.ogg) |
 
-## Sam — chosen, besides the lines of its crew (vehicles)
+## Sam — chosen, besides the lines of the crew. Speaker: battery
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-sam-1](../../assets/audio/voice/unit-sam-1.ogg) | Eyes on the sky! |
-| [unit-sam-2](../../assets/audio/voice/unit-sam-2.ogg) | Is it a bird? Shoot it! |
-| [unit-sam-3](../../assets/audio/voice/unit-sam-3.ogg) | Radar is humming! |
+| Eyes on the sky! | [play](../../assets/audio/voice/unit-sam-1.ogg) |
+| Is it a bird? Shoot it! | [play](../../assets/audio/voice/unit-sam-2.ogg) |
+| Radar is humming! | [play](../../assets/audio/voice/unit-sam-3.ogg) |
 
-## L2l rockets — chosen, besides the lines of its crew (vehicles)
+## L2l rockets — chosen, besides the lines of the crew. Speaker: driver
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-l2l_rockets-1](../../assets/audio/voice/unit-l2l_rockets-1.ogg) | A whole box of rockets! |
-| [unit-l2l_rockets-2](../../assets/audio/voice/unit-l2l_rockets-2.ogg) | Fireworks night, sir! |
-| [unit-l2l_rockets-3](../../assets/audio/voice/unit-l2l_rockets-3.ogg) | One of them will hit! |
+| A whole box of rockets! | [play](../../assets/audio/voice/unit-l2l_rockets-1.ogg) |
+| Fireworks night, sir! | [play](../../assets/audio/voice/unit-l2l_rockets-2.ogg) |
+| One of them will hit! | [play](../../assets/audio/voice/unit-l2l_rockets-3.ogg) |
 
-## Long range l2l rockets — chosen, besides the lines of its crew (vehicles)
+## Long range l2l rockets — chosen, besides the lines of the crew. Speaker: battery
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-long_range_l2l_rockets-1](../../assets/audio/voice/unit-long_range_l2l_rockets-1.ogg) | Next town over? No problem! |
-| [unit-long_range_l2l_rockets-2](../../assets/audio/voice/unit-long_range_l2l_rockets-2.ogg) | Postcards by rocket! |
-| [unit-long_range_l2l_rockets-3](../../assets/audio/voice/unit-long_range_l2l_rockets-3.ogg) | You name the map square! |
+| Next town over? No problem! | [play](../../assets/audio/voice/unit-long_range_l2l_rockets-1.ogg) |
+| Postcards by rocket! | [play](../../assets/audio/voice/unit-long_range_l2l_rockets-2.ogg) |
+| You name the map square! | [play](../../assets/audio/voice/unit-long_range_l2l_rockets-3.ogg) |
 
-## Fighter — chosen, besides the lines of its crew (aircraft)
+## Fighter — chosen, besides the lines of the crew. Speaker: ace
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-fighter-1](../../assets/audio/voice/unit-fighter-1.ogg) | Fastest wings in the west! |
-| [unit-fighter-2](../../assets/audio/voice/unit-fighter-2.ogg) | Six o clock is clear! |
-| [unit-fighter-3](../../assets/audio/voice/unit-fighter-3.ogg) | Call me ace! |
+| Fastest wings in the west! | [play](../../assets/audio/voice/unit-fighter-1.ogg) |
+| Six o clock is clear! | [play](../../assets/audio/voice/unit-fighter-2.ogg) |
+| Call me ace! | [play](../../assets/audio/voice/unit-fighter-3.ogg) |
 
-## Stealth fighter — chosen, besides the lines of its crew (aircraft)
+## Stealth fighter — chosen, besides the lines of the crew. Speaker: wing
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-stealth_fighter-1](../../assets/audio/voice/unit-stealth_fighter-1.ogg) | You cannot see me, right? |
-| [unit-stealth_fighter-2](../../assets/audio/voice/unit-stealth_fighter-2.ogg) | Nobody here but us birds! |
-| [unit-stealth_fighter-3](../../assets/audio/voice/unit-stealth_fighter-3.ogg) | Whisper quiet, sir! |
+| You cannot see me, right? | [play](../../assets/audio/voice/unit-stealth_fighter-1.ogg) |
+| Nobody here but us birds! | [play](../../assets/audio/voice/unit-stealth_fighter-2.ogg) |
+| Whisper quiet, sir! | [play](../../assets/audio/voice/unit-stealth_fighter-3.ogg) |
 
-## Bomber — chosen, besides the lines of its crew (aircraft)
+## Bomber — chosen, besides the lines of the crew. Speaker: ace
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-bomber-1](../../assets/audio/voice/unit-bomber-1.ogg) | Bombs away! Soon! |
-| [unit-bomber-2](../../assets/audio/voice/unit-bomber-2.ogg) | Bomb bay is loaded! |
-| [unit-bomber-3](../../assets/audio/voice/unit-bomber-3.ogg) | Delivering in bulk! |
+| Bombs away! Soon! | [play](../../assets/audio/voice/unit-bomber-1.ogg) |
+| Bomb bay is loaded! | [play](../../assets/audio/voice/unit-bomber-2.ogg) |
+| Delivering in bulk! | [play](../../assets/audio/voice/unit-bomber-3.ogg) |
 
-## Strategic bomber — chosen, besides the lines of its crew (aircraft)
+## Strategic bomber — chosen, besides the lines of the crew. Speaker: hauler
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-strategic_bomber-1](../../assets/audio/voice/unit-strategic_bomber-1.ogg) | Eight engines and a grudge! |
-| [unit-strategic_bomber-2](../../assets/audio/voice/unit-strategic_bomber-2.ogg) | Bring a bigger map! |
-| [unit-strategic_bomber-3](../../assets/audio/voice/unit-strategic_bomber-3.ogg) | Heavy, high, and on time! |
+| Eight engines and a grudge! | [play](../../assets/audio/voice/unit-strategic_bomber-1.ogg) |
+| Bring a bigger map! | [play](../../assets/audio/voice/unit-strategic_bomber-2.ogg) |
+| Heavy, high, and on time! | [play](../../assets/audio/voice/unit-strategic_bomber-3.ogg) |
 
-## Helicopter — chosen, besides the lines of its crew (aircraft)
+## Helicopter — chosen, besides the lines of the crew. Speaker: wing
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-helicopter-1](../../assets/audio/voice/unit-helicopter-1.ogg) | Chop chop! |
-| [unit-helicopter-2](../../assets/audio/voice/unit-helicopter-2.ogg) | Keep your hats on! |
-| [unit-helicopter-3](../../assets/audio/voice/unit-helicopter-3.ogg) | Hover and out! |
+| Chop chop! | [play](../../assets/audio/voice/unit-helicopter-1.ogg) |
+| Keep your hats on! | [play](../../assets/audio/voice/unit-helicopter-2.ogg) |
+| Hover and out! | [play](../../assets/audio/voice/unit-helicopter-3.ogg) |
 
-## Close air support — chosen, besides the lines of its crew (aircraft)
+## Close air support — chosen, besides the lines of the crew. Speaker: ace
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-close_air_support-1](../../assets/audio/voice/unit-close_air_support-1.ogg) | Brrrt, sir! |
-| [unit-close_air_support-2](../../assets/audio/voice/unit-close_air_support-2.ogg) | Low, slow, and mean! |
-| [unit-close_air_support-3](../../assets/audio/voice/unit-close_air_support-3.ogg) | I am mostly gun! |
+| Here comes the noise! | [play](../../assets/audio/voice/unit-close_air_support-1.ogg) |
+| Low, slow, and mean! | [play](../../assets/audio/voice/unit-close_air_support-2.ogg) |
+| I am mostly gun! | [play](../../assets/audio/voice/unit-close_air_support-3.ogg) |
 
-## Transport copter — chosen, besides the lines of its crew (aircraft)
+## Transport copter — chosen, besides the lines of the crew. Speaker: wing
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-transport_copter-1](../../assets/audio/voice/unit-transport_copter-1.ogg) | Taxi for six! |
-| [unit-transport_copter-2](../../assets/audio/voice/unit-transport_copter-2.ogg) | Mind the blades! |
-| [unit-transport_copter-3](../../assets/audio/voice/unit-transport_copter-3.ogg) | Drop off or pick up? |
+| Taxi for six! | [play](../../assets/audio/voice/unit-transport_copter-1.ogg) |
+| Mind the blades! | [play](../../assets/audio/voice/unit-transport_copter-2.ogg) |
+| Drop off or pick up? | [play](../../assets/audio/voice/unit-transport_copter-3.ogg) |
 
-## Heavy transport copter — chosen, besides the lines of its crew (aircraft)
+## Heavy transport copter — chosen, besides the lines of the crew. Speaker: hauler
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-heavy_transport_copter-1](../../assets/audio/voice/unit-heavy_transport_copter-1.ogg) | Two rotors, no waiting! |
-| [unit-heavy_transport_copter-2](../../assets/audio/voice/unit-heavy_transport_copter-2.ogg) | If it fits, it flies! |
-| [unit-heavy_transport_copter-3](../../assets/audio/voice/unit-heavy_transport_copter-3.ogg) | I lift things, sir! |
+| Two rotors, no waiting! | [play](../../assets/audio/voice/unit-heavy_transport_copter-1.ogg) |
+| If it fits, it flies! | [play](../../assets/audio/voice/unit-heavy_transport_copter-2.ogg) |
+| I lift things, sir! | [play](../../assets/audio/voice/unit-heavy_transport_copter-3.ogg) |
 
-## Awacs — chosen, besides the lines of its crew (aircraft)
+## Awacs — chosen, besides the lines of the crew. Speaker: hauler
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-awacs-1](../../assets/audio/voice/unit-awacs-1.ogg) | I see everything. Everything! |
-| [unit-awacs-2](../../assets/audio/voice/unit-awacs-2.ogg) | Biggest hat in the sky! |
-| [unit-awacs-3](../../assets/audio/voice/unit-awacs-3.ogg) | Eye in the sky, listening! |
+| I see everything. Everything! | [play](../../assets/audio/voice/unit-awacs-1.ogg) |
+| Biggest hat in the sky! | [play](../../assets/audio/voice/unit-awacs-2.ogg) |
+| Eye in the sky, listening! | [play](../../assets/audio/voice/unit-awacs-3.ogg) |
 
-## Gun boat — chosen, besides the lines of its crew (ships)
+## Gun boat — chosen, besides the lines of the crew. Speaker: sailor
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-gun_boat-1](../../assets/audio/voice/unit-gun_boat-1.ogg) | Small boat, big mouth! |
-| [unit-gun_boat-2](../../assets/audio/voice/unit-gun_boat-2.ogg) | River rats ready! |
-| [unit-gun_boat-3](../../assets/audio/voice/unit-gun_boat-3.ogg) | Splash and dash! |
+| Small boat, big mouth! | [play](../../assets/audio/voice/unit-gun_boat-1.ogg) |
+| River rats ready! | [play](../../assets/audio/voice/unit-gun_boat-2.ogg) |
+| Splash and dash! | [play](../../assets/audio/voice/unit-gun_boat-3.ogg) |
 
-## Destroyer — chosen, besides the lines of its crew (ships)
+## Destroyer — chosen, besides the lines of the crew. Speaker: officer
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-destroyer-1](../../assets/audio/voice/unit-destroyer-1.ogg) | It is in the name, sir! |
-| [unit-destroyer-2](../../assets/audio/voice/unit-destroyer-2.ogg) | Sonar is pinging! |
-| [unit-destroyer-3](../../assets/audio/voice/unit-destroyer-3.ogg) | Depth charges are itching! |
+| It is in the name, sir! | [play](../../assets/audio/voice/unit-destroyer-1.ogg) |
+| Sonar is pinging! | [play](../../assets/audio/voice/unit-destroyer-2.ogg) |
+| Depth charges are itching! | [play](../../assets/audio/voice/unit-destroyer-3.ogg) |
 
-## Submarine — chosen, besides the lines of its crew (ships)
+## Submarine — chosen, besides the lines of the crew. Speaker: diver
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-submarine-1](../../assets/audio/voice/unit-submarine-1.ogg) | Down periscope! |
-| [unit-submarine-2](../../assets/audio/voice/unit-submarine-2.ogg) | Run silent, run deep! |
-| [unit-submarine-3](../../assets/audio/voice/unit-submarine-3.ogg) | It smells funny down here! |
+| Down periscope! | [play](../../assets/audio/voice/unit-submarine-1.ogg) |
+| Run silent, run deep! | [play](../../assets/audio/voice/unit-submarine-2.ogg) |
+| It smells funny down here! | [play](../../assets/audio/voice/unit-submarine-3.ogg) |
 
-## Missile submarine — chosen, besides the lines of its crew (ships)
+## Missile submarine — chosen, besides the lines of the crew. Speaker: diver
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-missile_submarine-1](../../assets/audio/voice/unit-missile_submarine-1.ogg) | We were never here! |
-| [unit-missile_submarine-2](../../assets/audio/voice/unit-missile_submarine-2.ogg) | Surprise is our middle name! |
-| [unit-missile_submarine-3](../../assets/audio/voice/unit-missile_submarine-3.ogg) | Tubes are full, sir! |
+| We were never here! | [play](../../assets/audio/voice/unit-missile_submarine-1.ogg) |
+| Surprise is our middle name! | [play](../../assets/audio/voice/unit-missile_submarine-2.ogg) |
+| Tubes are full, sir! | [play](../../assets/audio/voice/unit-missile_submarine-3.ogg) |
 
-## Cruiser — chosen, besides the lines of its crew (ships)
+## Cruiser — chosen, besides the lines of the crew. Speaker: officer
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-cruiser-1](../../assets/audio/voice/unit-cruiser-1.ogg) | Cruising for a bruising! |
-| [unit-cruiser-2](../../assets/audio/voice/unit-cruiser-2.ogg) | Smooth sailing, sharp shooting! |
-| [unit-cruiser-3](../../assets/audio/voice/unit-cruiser-3.ogg) | Deck chairs are stowed! |
+| Cruising for a bruising! | [play](../../assets/audio/voice/unit-cruiser-1.ogg) |
+| Smooth sailing, sharp shooting! | [play](../../assets/audio/voice/unit-cruiser-2.ogg) |
+| Deck chairs are stowed! | [play](../../assets/audio/voice/unit-cruiser-3.ogg) |
 
-## Battle cruiser — chosen, besides the lines of its crew (ships)
+## Battle cruiser — chosen, besides the lines of the crew. Speaker: officer
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-battle_cruiser-1](../../assets/audio/voice/unit-battle_cruiser-1.ogg) | Fast enough to catch them, big enough to matter! |
-| [unit-battle_cruiser-2](../../assets/audio/voice/unit-battle_cruiser-2.ogg) | Twice the guns, sir! |
-| [unit-battle_cruiser-3](../../assets/audio/voice/unit-battle_cruiser-3.ogg) | Flags are flying! |
+| Fast enough to catch them, big enough to matter! | [play](../../assets/audio/voice/unit-battle_cruiser-1.ogg) |
+| Guns, guns and more guns! | [play](../../assets/audio/voice/unit-battle_cruiser-2.ogg) |
+| Flags are flying! | [play](../../assets/audio/voice/unit-battle_cruiser-3.ogg) |
 
-## Battleship — chosen, besides the lines of its crew (ships)
+## Battleship — chosen, besides the lines of the crew. Speaker: captain
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-battleship-1](../../assets/audio/voice/unit-battleship-1.ogg) | Nine big reasons to surrender! |
-| [unit-battleship-2](../../assets/audio/voice/unit-battleship-2.ogg) | The old lady is awake! |
-| [unit-battleship-3](../../assets/audio/voice/unit-battleship-3.ogg) | They heard us coming. Good! |
+| Nine big reasons to surrender! | [play](../../assets/audio/voice/unit-battleship-1.ogg) |
+| The old lady is awake! | [play](../../assets/audio/voice/unit-battleship-2.ogg) |
+| They heard us coming. Good! | [play](../../assets/audio/voice/unit-battleship-3.ogg) |
 
-## Carrier — chosen, besides the lines of its crew (ships)
+## Carrier — chosen, besides the lines of the crew. Speaker: captain
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-carrier-1](../../assets/audio/voice/unit-carrier-1.ogg) | A city with a runway! |
-| [unit-carrier-2](../../assets/audio/voice/unit-carrier-2.ogg) | Flight deck is clear! |
-| [unit-carrier-3](../../assets/audio/voice/unit-carrier-3.ogg) | Bring your birds home! |
+| A city with a runway! | [play](../../assets/audio/voice/unit-carrier-1.ogg) |
+| Flight deck is clear! | [play](../../assets/audio/voice/unit-carrier-2.ogg) |
+| Bring your birds home! | [play](../../assets/audio/voice/unit-carrier-3.ogg) |
 
-## Lander — chosen, besides the lines of its crew (ships)
+## Lander — chosen, besides the lines of the crew. Speaker: sailor
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-lander-1](../../assets/audio/voice/unit-lander-1.ogg) | Feet will get wet! |
-| [unit-lander-2](../../assets/audio/voice/unit-lander-2.ogg) | Ramp is ready! |
-| [unit-lander-3](../../assets/audio/voice/unit-lander-3.ogg) | Beach day, everybody! |
+| Feet will get wet! | [play](../../assets/audio/voice/unit-lander-1.ogg) |
+| Ramp is ready! | [play](../../assets/audio/voice/unit-lander-2.ogg) |
+| Beach day, everybody! | [play](../../assets/audio/voice/unit-lander-3.ogg) |
 
-## Heavy lander — chosen, besides the lines of its crew (ships)
+## Heavy lander — chosen, besides the lines of the crew. Speaker: captain
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [unit-heavy_lander-1](../../assets/audio/voice/unit-heavy_lander-1.ogg) | Room for the whole family! |
-| [unit-heavy_lander-2](../../assets/audio/voice/unit-heavy_lander-2.ogg) | Tanks on a boat, sir! |
-| [unit-heavy_lander-3](../../assets/audio/voice/unit-heavy_lander-3.ogg) | Biggest door in the navy! |
+| Room for the whole family! | [play](../../assets/audio/voice/unit-heavy_lander-1.ogg) |
+| Tanks on a boat, sir! | [play](../../assets/audio/voice/unit-heavy_lander-2.ogg) |
+| Biggest door in the navy! | [play](../../assets/audio/voice/unit-heavy_lander-3.ogg) |
 
 ## The general — your turn
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [general-turn-1](../../assets/audio/voice/general-turn-1.ogg) | Your move, General! |
-| [general-turn-2](../../assets/audio/voice/general-turn-2.ogg) | The army awaits, General! |
-| [general-turn-3](../../assets/audio/voice/general-turn-3.ogg) | Time to earn those medals! |
-| [general-turn-4](../../assets/audio/voice/general-turn-4.ogg) | All eyes on you, General! |
+| Your move, General! | [general](../../assets/audio/voice/general-turn-1.ogg) |
+| The army awaits, General! | [general](../../assets/audio/voice/general-turn-2.ogg) |
+| Time to earn those medals! | [general](../../assets/audio/voice/general-turn-3.ogg) |
+| All eyes on you, General! | [general](../../assets/audio/voice/general-turn-4.ogg) |
 
 ## The general — a loss
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [general-loss-1](../../assets/audio/voice/general-loss-1.ogg) | We lost a good one! |
-| [general-loss-2](../../assets/audio/voice/general-loss-2.ogg) | Man down! Man down! |
-| [general-loss-3](../../assets/audio/voice/general-loss-3.ogg) | They will pay for that! |
+| We lost a good one! | [general](../../assets/audio/voice/general-loss-1.ogg) |
+| Man down! Man down! | [general](../../assets/audio/voice/general-loss-2.ogg) |
+| They will pay for that! | [general](../../assets/audio/voice/general-loss-3.ogg) |
 
 ## The general — your HQ in danger
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [general-warning-1](../../assets/audio/voice/general-warning-1.ogg) | They are in our headquarters! |
-| [general-warning-2](../../assets/audio/voice/general-warning-2.ogg) | General! Intruders at base! |
+| They are in our headquarters! | [general](../../assets/audio/voice/general-warning-1.ogg) |
+| General! Intruders at base! | [general](../../assets/audio/voice/general-warning-2.ogg) |
 
 ## The general — victory
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [general-win-1](../../assets/audio/voice/general-win-1.ogg) | Outstanding! Medals for everybody! |
-| [general-win-2](../../assets/audio/voice/general-win-2.ogg) | Victory! Cue the marching band! |
+| Outstanding! Medals for everybody! | [general](../../assets/audio/voice/general-win-1.ogg) |
+| Victory! Cue the marching band! | [general](../../assets/audio/voice/general-win-2.ogg) |
 
 ## The general — defeat
 
-| File | Line |
+| Line | Files |
 | --- | --- |
-| [general-defeat-1](../../assets/audio/voice/general-defeat-1.ogg) | This never happened, understood? |
-| [general-defeat-2](../../assets/audio/voice/general-defeat-2.ogg) | Retreat! I mean, advance in the other direction! |
+| This never happened, understood? | [general](../../assets/audio/voice/general-defeat-1.ogg) |
+| Retreat! I mean, advance in the other direction! | [general](../../assets/audio/voice/general-defeat-2.ogg) |
